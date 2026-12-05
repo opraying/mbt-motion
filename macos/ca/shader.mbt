@@ -1,202 +1,80 @@
 ///|
-/// Shader nodes on WebGPU (opraying/mbt-webgpu over wgpu-native, Metal on
-/// macOS). One device serves every node; a node presents to its own
-/// `CAMetalLayer` surface (live) or renders into a texture that is read
-/// back into its layer's contents (offscreen).
+/// Shader nodes on Metal. Each shader's MSL was translated from its WGSL at
+/// build time (`moon run dev.mbtx shaders`, naga), so here it is only
+/// compiled (`newLibraryWithSource`) into a pipeline, once per program and
+/// pixel format. The uniform block is bound at `buffer(0)`. A node draws
+/// into a `CAMetalLayer` sublayer (live) or into a texture read back into
+/// its layer's contents (offscreen).
 
 ///|
-/// The surfaces shader nodes present to, by surface id. The runtime keeps
-/// this host and asks it for an id's `CAMetalLayer` when a node first
-/// presents.
-priv struct Surfaces {
-  layers : Map[Int32, @QuartzCore.CAMetalLayer]
-  sizes : Map[Int32, (Int32, Int32)]
-}
-
-///|
-impl @gpu.GpuSurfaceHost for Surfaces with fn gpu_surface_source(self, id) {
-  self.layers
-  .get(id)
-  .map(l => {
-    let cf = @Objc2Runtime.bridge_to_cf(l)
-    let addr = @Objc2Runtime.ptr_addr(cf.as_cftype().as_ptr())
-    @gpu.GpuSurfaceSource::MetalLayer(addr.reinterpret_as_uint64())
-  })
-}
-
-///|
-impl @gpu.GpuSurfaceHost for Surfaces with fn gpu_surface_size(self, id) {
-  self.sizes.get(id).unwrap_or((0, 0))
-}
-
-///|
-impl @gpu.GpuSurfaceHost for Surfaces with fn present_readback(_, _, _, _, _) {
-  ()
-}
-
-///|
-/// A compiled shader program: its pipeline for one target format and the
-/// layout of its single uniform binding.
-priv struct Program {
-  pipeline : @gpu.GpuRenderPipeline
-  layout : @gpu.GpuBindGroupLayout
-}
-
-///|
-/// The WebGPU runtime and device every shader node draws with.
+/// The Metal device and queue every shader node draws with.
 priv struct Gpu {
-  runtime : @native.WgpuRuntime
-  device : @gpu.GpuDevice
-  surfaces : Surfaces
-  programs : Map[String, Result[Program, String]]
-  mut next_surface : Int32
+  device : @Metal.MTLDevice
+  queue : @Metal.MTLCommandQueue
+  pipelines : Map[String, Result[@Metal.MTLRenderPipelineState, String]]
 }
 
 ///|
-let gpu_state : Ref[Result[Gpu, String]?] = Ref(None)
+let gpu_state : Ref[Gpu?] = Ref(None)
 
 ///|
 fn gpu() -> Gpu? {
-  match gpu_state.val {
-    Some(Ok(g)) => return Some(g)
-    Some(Err(_)) => return None
-    None => ()
+  if gpu_state.val is Some(g) {
+    return Some(g)
   }
-  let surfaces = { layers: Map([]), sizes: Map([]), }
-  let made = try {
-    let runtime = @native.WgpuRuntime::new(surfaces, backend="metal")
-    let device = runtime.context().device()
-    Ok({ runtime, device, surfaces, programs: Map([]), next_surface: 1, })
-  } catch {
-    e => Err("\{e}")
+  guard @Metal.mtl_create_system_default_device() is Some(device) else {
+    return None
   }
-  if made is Err(e) {
-    println("shader: no WebGPU device: \{e}")
-  }
-  gpu_state.val = Some(made)
-  match made {
-    Ok(g) => Some(g)
-    Err(_) => None
-  }
+  guard device.new_command_queue() is Some(queue) else { return None }
+  let g = { device, queue, pipelines: Map([]), }
+  gpu_state.val = Some(g)
+  Some(g)
 }
 
 ///|
-/// The WGSL type a uniform's value is declared as.
-fn wgsl_type(init : @core.Value) -> String {
-  match init {
-    Num(_) => "f32"
-    Vec(_, _) => "vec2f"
-    _ => "vec4f"
-  }
-}
-
-///|
-/// The full WGSL program for a shader node: the `Uniforms` struct its
-/// uniforms define (laid out by WGSL's uniform rules, which
-/// `NodeFrame::uniform_block` follows), the binding, the node's source
-/// (which defines `shade`), and a full-box quad whose fragment
-/// premultiplies `shade`'s straight colour.
-pub fn wgsl_program(shader : @core.Shader) -> String {
-  let fields = StringBuilder()
-  for u in shader.uniforms {
-    fields.write_string("  \{u.name}: \{wgsl_type(u.init)},\n")
-  }
-  let head =
-    #|struct Uniforms {
-    #|  time: f32,
-    #|  size: vec2f,
-    #|
-  let tail =
-    #|struct MotionVertex {
-    #|  @builtin(position) position: vec4f,
-    #|  @location(0) uv: vec2f,
-    #|}
-    #|@vertex
-    #|fn motion_vertex(@builtin(vertex_index) vid: u32) -> MotionVertex {
-    #|  let p = vec2f(f32(vid & 1u), f32(vid >> 1u));
-    #|  var out: MotionVertex;
-    #|  out.position = vec4f(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
-    #|  out.uv = p;
-    #|  return out;
-    #|}
-    #|@fragment
-    #|fn motion_fragment(v: MotionVertex) -> @location(0) vec4f {
-    #|  let c = clamp(shade(v.uv, motion_uniforms), vec4f(0.0), vec4f(1.0));
-    #|  return vec4f(c.rgb * c.a, c.a);
-    #|}
-    #|
-  let binding = "@group(0) @binding(0) var<uniform> motion_uniforms: Uniforms;\n"
-  "\{head}\{fields}};\n\{binding}\{shader.source}\n\{tail}"
-}
-
-///|
-/// Errors the device reported for the calls in `body`, as one message.
-fn scoped(device : @gpu.GpuDevice, body : () -> Unit raise) -> String? {
-  device.push_error_scope()
-  let raised = try {
-    body()
-    None
-  } catch {
-    e => Some("\{e}")
-  }
-  let reports = device.pop_error_scope()
-  let messages = reports.map(r => r.message)
-  if raised is Some(e) {
-    messages.push(e)
-  }
-  if messages.is_empty() {
-    None
-  } else {
-    Some(messages.join("\n"))
-  }
-}
-
-///|
-fn program(
+/// The program's pipeline for `format`, compiled on first use. `key` names
+/// the format in the cache.
+fn pipeline(
   g : Gpu,
-  shader : @core.Shader,
-  format : @gpu.TextureFormat,
-) -> Result[Program, String] {
-  let source = wgsl_program(shader)
-  let key = "\{format is BGRA8Unorm}\n\{source}"
-  if g.programs.get(key) is Some(p) {
+  program : @core.ShaderProgram,
+  format : @Metal.MTLPixelFormat,
+  key : String,
+) -> Result[@Metal.MTLRenderPipelineState, String] {
+  let cache = "\{key}\n\{program.msl}"
+  if g.pipelines.get(cache) is Some(p) {
     return p
   }
-  let mut made : Program? = None
-  let error = scoped(g.device, () => {
-    let code = g.device.create_shader_module(source, label="motion shader")
-    let layout = g.device.create_bind_group_layout([
-      {
-        binding: 0U,
-        visibility: @gpu.SHADER_STAGE_FRAGMENT,
-        layout: @gpu.BindingLayout::Buffer(@gpu.BufferBindingType::Uniform),
-        has_dynamic_offset: false,
-        min_binding_size: None,
-      },
-    ])
-    let pipeline = g.device.create_render_pipeline(
-      layout=g.device.create_pipeline_layout([layout]),
-      code,
-      vertex_entry_point="motion_vertex",
-      fragment_module=code,
-      fragment_entry_point="motion_fragment",
-      targets=[Some({ format, blend: None, write_mask: @gpu.COLOR_WRITE_ALL, })],
-      topology=TriangleStrip,
-      label="motion shader",
-    )
-    made = Some({ pipeline, layout, })
-  })
-  let result = match (error, made) {
-    (None, Some(p)) => Ok(p)
-    (Some(e), _) => Err(e)
-    (None, None) => Err("no pipeline")
+  let made = try {
+    let library = g.device.new_library_with_source(program.msl)
+    match
+      (
+        library.new_function_with_name(program.vertex),
+        library.new_function_with_name(program.fragment),
+      ) {
+      (Some(v), Some(f)) => {
+        let desc = @Metal.MTLRenderPipelineDescriptor::new()
+        desc.set_vertex_function(Some(v))
+        desc.set_fragment_function(Some(f))
+        desc
+        .color_attachments()
+        .object_at_indexed_subscript(0UL)
+        .set_pixel_format(format)
+        Ok(g.device.new_render_pipeline_state_with_descriptor(desc))
+      }
+      _ =>
+        Err(
+          "shader \{program.name}: no entry points \{program.vertex}/\{program.fragment}",
+        )
+    }
+  } catch {
+    e => Err("shader \{program.name}: \{e}")
   }
-  g.programs[key] = result
-  result
+  g.pipelines[cache] = made
+  made
 }
 
 ///|
-/// A block of float slots as the bytes the GPU reads (32-bit, little endian).
+/// A block of float slots as the bytes Metal reads (32-bit, little endian).
 fn pack(block : Array[Double]) -> Bytes {
   Bytes::makei(block.length() * 4, i => {
     let bits = Float::from_double(block[i / 4]).reinterpret_as_uint()
@@ -216,30 +94,18 @@ fn unpack(bytes : Bytes) -> Array[Double] {
 }
 
 ///|
-/// The GPU objects of one node: its uniform buffer and bind group, and
-/// where it draws: a configured surface (live) or a texture (offscreen),
-/// each with the pixel size it was made for.
-priv struct Target {
-  buffer : @gpu.GpuBuffer
-  group : @gpu.GpuBindGroup
-  mut canvas : (@gpu.GpuCanvasContext, Int32, Int32)?
-  mut texture : (@gpu.GpuTexture, Int32, Int32)?
-}
-
-///|
-/// How a shader node reaches the screen: a `CAMetalLayer` sublayer that
-/// WebGPU presents to each frame (live), or an offscreen texture read back
-/// into the node layer's contents (snapshots, where `renderInContext`
+/// How a shader node reaches the screen: a `CAMetalLayer` sublayer
+/// presented each frame (live), or an offscreen texture read back into the
+/// node layer's contents (snapshots and film, where `renderInContext`
 /// cannot see Metal layers).
 priv struct ShaderView {
   shader : @core.Shader
   host : @QuartzCore.CALayer
   metal : @QuartzCore.CAMetalLayer?
   scale : Double
-  /// Surface id of `metal` in `Gpu::surfaces`.
-  surface : Int32
-  mut target : Target?
-  /// The uniform block last handed to the GPU, as it reads it.
+  /// The offscreen texture and its pixel size, reused while the size holds.
+  mut texture : (@Metal.MTLTexture, Int32, Int32)?
+  /// The uniform block last handed to the GPU, as Metal reads it.
   mut sent : Array[Double]
   mut error : String?
 }
@@ -251,10 +117,14 @@ fn ShaderView::new(
   scale : Double,
   offscreen : Bool,
 ) -> ShaderView {
-  let (metal, surface) = if offscreen {
-    (None, 0)
+  let metal = if offscreen {
+    None
   } else {
     let m = @QuartzCore.CAMetalLayer::new()
+    if gpu() is Some(g) {
+      m.set_device(Some(g.device))
+    }
+    m.set_pixel_format(@Metal.MTLPixelFormat::bgra8_unorm())
     m.set_framebuffer_only(true)
     m.set_allows_next_drawable_timeout(true)
     let layer = m.as_calayer()
@@ -262,18 +132,9 @@ fn ShaderView::new(
     layer.set_contents_scale(scale)
     layer.set_anchor_point(@CoreFoundation.CGPoint::new(0.0, 0.0))
     host.add_sublayer(layer)
-    let id = match gpu() {
-      Some(g) => {
-        let id = g.next_surface
-        g.next_surface += 1
-        g.surfaces.layers[id] = m
-        id
-      }
-      None => 0
-    }
-    (Some(m), id)
+    Some(m)
   }
-  { shader, host, metal, scale, surface, target: None, sent: [], error: None, }
+  { shader, host, metal, scale, texture: None, sent: [], error: None, }
 }
 
 ///|
@@ -285,137 +146,122 @@ fn ShaderView::fail(self : ShaderView, e : String) -> Unit {
 }
 
 ///|
-/// The node's uniform buffer and bind group, made on first use.
-fn ShaderView::target(
+/// Encodes one draw of the shader into `target`, cleared first.
+fn ShaderView::encode(
   self : ShaderView,
   g : Gpu,
-  p : Program,
-  size : Int32,
-) -> Target raise {
-  if self.target is Some(t) {
-    return t
+  target : @Metal.MTLTexture,
+  format : @Metal.MTLPixelFormat,
+  key : String,
+  bytes : Bytes,
+) -> @Metal.MTLCommandBuffer? {
+  let state = match pipeline(g, self.shader.program, format, key) {
+    Ok(s) => s
+    Err(e) => {
+      self.fail(e)
+      return None
+    }
   }
-  let buffer = g.device.create_buffer(
-    size=size.to_uint64(),
-    usage=@gpu.BUFFER_USAGE_UNIFORM | @gpu.BUFFER_USAGE_COPY_DST,
-    label="motion uniforms",
+  guard g.queue.command_buffer() is Some(cb) else { return None }
+  let pass = @Metal.MTLRenderPassDescriptor::render_pass_descriptor()
+  let color = pass.color_attachments().object_at_indexed_subscript(0UL)
+  let attachment = color.as_mtlrenderpassattachmentdescriptor()
+  attachment.set_texture(Some(target))
+  attachment.set_load_action(@Metal.MTLLoadAction::clear())
+  attachment.set_store_action(@Metal.MTLStoreAction::store())
+  color.set_clear_color((0.0, 0.0, 0.0, 0.0))
+  guard cb.render_command_encoder_with_descriptor(pass) is Some(enc) else {
+    return None
+  }
+  enc.set_render_pipeline_state(state)
+  enc.set_fragment_bytes(bytes, length=bytes.length().to_uint64(), at_index=0UL)
+  enc.draw_primitives_vertex_start(
+    @Metal.MTLPrimitiveType::triangle_strip(),
+    0UL,
+    vertex_count=4UL,
   )
-  let group = g.device.create_bind_group(p.layout, [
-    { binding: 0U, resource: buffer.as_binding(), },
-  ])
-  let t = { buffer, group, canvas: None, texture: None, }
-  self.target = Some(t)
-  t
+  enc.as_mtlcommandencoder().end_encoding()
+  Some(cb)
 }
 
 ///|
-/// Encodes and submits one draw of the shader into `view`.
-fn draw_into(
+/// Renders the uniform block `bytes` offscreen: premultiplied RGBA8 rows of
+/// `(pw, ph)` pixels, or `None` when there is nothing to draw.
+fn ShaderView::render(
+  self : ShaderView,
   g : Gpu,
-  p : Program,
-  t : Target,
-  view : @gpu.GpuTextureView,
-) -> Unit raise {
-  let enc = g.device.create_command_encoder(label="motion shader")
-  let pass = enc.begin_render_pass([
-    Some(@gpu.color_attachment(view, clear={ r: 0.0, g: 0.0, b: 0.0, a: 0.0, })),
-  ])
-  pass.set_pipeline(p.pipeline)
-  pass.set_bind_group(0U, t.group)
-  pass.draw(4U)
-  pass.end()
-  ignore(g.device.submit([enc.finish()]))
+  pw : Int32,
+  ph : Int32,
+  bytes : Bytes,
+) -> Bytes? {
+  let format = @Metal.MTLPixelFormat::rgba8_unorm()
+  let texture = match self.texture {
+    Some((t, tw, th)) if tw == pw && th == ph => t
+    _ => {
+      let desc = @Metal.MTLTextureDescriptor::texture2_d_descriptor_with_pixel_format(
+        format,
+        width=pw.to_uint64(),
+        height=ph.to_uint64(),
+        mipmapped=false,
+      )
+      desc.set_usage(@Metal.MTLTextureUsage::render_target())
+      desc.set_storage_mode(@Metal.MTLStorageMode::shared())
+      guard g.device.new_texture_with_descriptor(desc) is Some(t) else {
+        return None
+      }
+      self.texture = Some((t, pw, ph))
+      t
+    }
+  }
+  guard self.encode(g, texture, format, "rgba", bytes) is Some(cb) else {
+    return None
+  }
+  cb.commit()
+  cb.wait_until_completed()
+  let pixels = Bytes::make(pw * ph * 4, b'\x00')
+  texture.get_bytes(
+    pixels,
+    bytes_per_row=(pw * 4).to_uint64(),
+    from_region=@Metal.MTLRegion::new_2d(
+      0UL,
+      0UL,
+      pw.to_uint64(),
+      ph.to_uint64(),
+    ),
+    mipmap_level=0UL,
+  )
+  Some(pixels)
 }
 
 ///|
 /// Draws the node's shader for frame node `n` at its current size.
 fn ShaderView::draw(self : ShaderView, n : @core.NodeFrame) -> Unit {
   let bytes = pack(n.uniform_block())
+  self.sent = unpack(bytes)
   let (w, h) = n.size
   let pw = (w * self.scale).ceil().to_int()
   let ph = (h * self.scale).ceil().to_int()
   guard pw > 0 && ph > 0 && gpu() is Some(g) else { return }
-  let format : @gpu.TextureFormat = if self.metal is Some(_) {
-    BGRA8Unorm
-  } else {
-    RGBA8Unorm
-  }
-  let p = match program(g, self.shader, format) {
-    Ok(p) => p
-    Err(e) => {
-      self.fail(e)
-      return
-    }
-  }
-  let error = scoped(g.device, () => {
-    let t = self.target(g, p, bytes.length())
-    g.device.write_buffer(t.buffer, bytes[:])
-    self.sent = unpack(bytes)
-    let (uw, uh) = (pw.reinterpret_as_uint(), ph.reinterpret_as_uint())
-    match self.metal {
-      Some(m) => {
-        m.as_calayer().set_bounds(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
-        m.as_calayer().set_position(@CoreFoundation.CGPoint::new(0.0, 0.0))
-        g.surfaces.sizes[self.surface] = (pw, ph)
-        let canvas = match t.canvas {
-          Some((c, cw, ch)) if cw == pw && ch == ph => c
-          old => {
-            let c = match old {
-              Some((c, _, _)) => c
-              None => {
-                let c = g.device.get_canvas_context(
-                  self.surface,
-                  width=uw,
-                  height=uh,
-                  format~,
-                  usage=@gpu.TEXTURE_USAGE_RENDER_ATTACHMENT,
-                )
-                c.set_preserve_drawing_buffer(false)
-                c
-              }
-            }
-            c.configure(
-              width=uw,
-              height=uh,
-              format~,
-              usage=@gpu.TEXTURE_USAGE_RENDER_ATTACHMENT,
-            )
-            t.canvas = Some((c, pw, ph))
-            c
-          }
-        }
-        let view = canvas.get_current_texture_view()
-        draw_into(g, p, t, view)
-        g.runtime.end_frame()
+  match self.metal {
+    Some(m) => {
+      m.as_calayer().set_bounds(@CoreFoundation.CGRect::new(0.0, 0.0, w, h))
+      m.as_calayer().set_position(@CoreFoundation.CGPoint::new(0.0, 0.0))
+      m.set_drawable_size(
+        @CoreFoundation.CGSize::new(pw.to_double(), ph.to_double()),
+      )
+      guard m.next_drawable() is Some(drawable) else { return }
+      let format = @Metal.MTLPixelFormat::bgra8_unorm()
+      guard self.encode(g, drawable.texture(), format, "bgra", bytes)
+        is Some(cb) else {
+        return
       }
-      None => {
-        let texture = match t.texture {
-          Some((tex, tw, th)) if tw == pw && th == ph => tex
-          old => {
-            if old is Some((tex, _, _)) {
-              tex.destroy()
-            }
-            let tex = g.device.create_texture(
-              width=uw,
-              height=uh,
-              format~,
-              usage=@gpu.TEXTURE_USAGE_RENDER_ATTACHMENT |
-                @gpu.TEXTURE_USAGE_COPY_SRC,
-              label="motion shader offscreen",
-            )
-            t.texture = Some((tex, pw, ph))
-            tex
-          }
-        }
-        let view = texture.create_view()
-        draw_into(g, p, t, view)
-        view.release()
-        let pixels = texture.read_rgba8()
+      cb.present_drawable(drawable.as_mtldrawable())
+      cb.commit()
+      cb.wait_until_completed()
+    }
+    None =>
+      if self.render(g, pw, ph, bytes) is Some(pixels) {
         ignore(self.host.set_contents_rgba8(pw, ph, pixels, premultiplied=true))
       }
-    }
-  })
-  if error is Some(e) {
-    self.fail(e)
   }
 }

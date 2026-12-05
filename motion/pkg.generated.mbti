@@ -12,6 +12,8 @@ pub fn click(Double, Double, Double, hold? : Double) -> Array[@core.Event]
 
 pub fn film_grain(amount? : Double, tint? : @core.Color, fps? : Double) -> Effect
 
+pub let film_grain_shader : @core.ShaderProgram
+
 pub fn float(String, Double) -> @core.Uniform
 
 pub fn float2(String, (Double, Double)) -> @core.Uniform
@@ -20,7 +22,11 @@ pub fn frame(@core.Scene, Array[@core.Event], Double) -> @core.Frame
 
 pub fn frost(tint? : @core.Color, frost? : Double, highlight? : Double, radius? : Double) -> Effect
 
+pub let frost_shader : @core.ShaderProgram
+
 pub fn gradient_mesh(top_left? : @core.Color, top_right? : @core.Color, bottom_left? : @core.Color, bottom_right? : @core.Color, speed? : Double) -> Effect
+
+pub let gradient_mesh_shader : @core.ShaderProgram
 
 pub fn hex(Int32, alpha? : Double) -> @core.Color
 
@@ -29,6 +35,8 @@ pub fn hover(Double, Double, Double) -> @core.Event
 pub fn linear(Array[(Double, @core.Color)], start? : (Double, Double), end? : (Double, Double)) -> @core.Paint
 
 pub fn noise_glow(color? : @core.Color, intensity? : Double, speed? : Double, scale? : Double) -> Effect
+
+pub let noise_glow_shader : @core.ShaderProgram
 
 pub fn par(Array[@core.Clip]) -> @core.Clip
 
@@ -41,6 +49,8 @@ pub fn release(Double, Double, Double) -> @core.Event
 pub fn rgba(String, @core.Color) -> @core.Uniform
 
 pub fn ripple(color? : @core.Color, center? : (Double, Double), width? : Double) -> Effect
+
+pub let ripple_shader : @core.ShaderProgram
 
 pub fn scene(width~ : Double, height~ : Double, background? : @core.Color, measure? : &@core.Measure) -> Builder
 
@@ -94,7 +104,7 @@ pub fn Builder::rect(Self, size~ : (Double, Double), radius? : Double, name? : S
 pub fn Builder::replicator(Self, count~ : Int32, children? : Array[Node], offset? : (Double, Double), step_rotation? : Double, step_scale? : (Double, Double), delay? : Double, color? : @core.Color, color_step? : (Double, Double, Double, Double), name? : String, parent? : Node, at? : (Double, Double), size? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32) -> Node
 pub fn Builder::root(Self) -> Node
 pub fn Builder::scrub(Self, NumberInput, @core.Clip) -> Unit
-pub fn Builder::shader(Self, size~ : (Double, Double), source~ : String, uniforms? : Array[@core.Uniform], name? : String, parent? : Node, at? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32, clip? : Bool, shadow? : @core.Shadow) -> ShaderNode
+pub fn Builder::shader(Self, size~ : (Double, Double), program~ : @core.ShaderProgram, uniforms? : Array[@core.Uniform], name? : String, parent? : Node, at? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32, clip? : Bool, shadow? : @core.Shadow) -> ShaderNode
 pub fn Builder::text(Self, String, font? : String, size? : Double, weight? : Double, align? : @core.Align, box? : (Double, Double), color? : @core.Color, name? : String, parent? : Node, at? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32, shadow? : @core.Shadow) -> Node
 pub fn Builder::trigger(Self, String) -> TriggerInput
 
@@ -107,7 +117,7 @@ pub fn ChoiceInput::is_not(Self, String) -> @core.Cond
 pub fn ChoiceInput::set(Self, String) -> @core.Action
 
 pub struct Effect {
-  source : String
+  program : @core.ShaderProgram
   uniforms : Array[@core.Uniform]
 }
 

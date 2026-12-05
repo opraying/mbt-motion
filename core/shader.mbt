@@ -9,11 +9,72 @@ pub(all) struct Uniform {
 }
 
 ///|
-/// A fragment shader filling the node's box. `source` is WGSL defining
-/// `shade`; see DESIGN.md.
+/// The WGSL type of a shader uniform: `f32`, `vec2f` or `vec4f`.
+#derive(Eq, Debug)
+pub(all) enum UniformType {
+  F32
+  Vec2f
+  Vec4f
+}
+
+///|
+/// The type a uniform's value has on the GPU.
+pub fn UniformType::of(v : Value) -> UniformType? {
+  match v {
+    Num(_) => Some(F32)
+    Vec(_, _) => Some(Vec2f)
+    Color(_) => Some(Vec4f)
+    _ => None
+  }
+}
+
+///|
+/// A uniform's value before anything sets it: zero.
+pub fn UniformType::zero(self : UniformType) -> Value {
+  match self {
+    F32 => Num(0.0)
+    Vec2f => Vec(0.0, 0.0)
+    Vec4f => Color(clear)
+  }
+}
+
+///|
+/// A shader compiled at build time: `moon run dev.mbtx shaders` translates
+/// a package's `shaders/<name>.wgsl` to MSL with naga and generates
+/// `pub let <name>_shader : ShaderProgram` in its `shaders_generated.mbt`.
+/// `fields` are the WGSL `Uniforms` struct's fields after `time` and
+/// `size`, in order; `wgsl` is the complete module (for WebGPU targets),
+/// `msl` naga's Metal translation with entry points `vertex` and
+/// `fragment`, the uniform block bound at `buffer(0)`.
+#derive(Eq, Debug)
+pub struct ShaderProgram {
+  name : String
+  fields : Array[(String, UniformType)]
+  wgsl : String
+  msl : String
+  vertex : String
+  fragment : String
+}
+
+///|
+/// For generated code (`shaders_generated.mbt`) only.
+pub fn ShaderProgram::generated(
+  name~ : String,
+  fields~ : Array[(String, UniformType)],
+  wgsl~ : String,
+  msl~ : String,
+  vertex~ : String,
+  fragment~ : String,
+) -> ShaderProgram {
+  { name, fields, wgsl, msl, vertex, fragment, }
+}
+
+///|
+/// A fragment shader filling the node's box: a build-time `program` and a
+/// value for each of its fields, in the same order; see DESIGN.md.
 #derive(Eq, Debug)
 pub(all) struct Shader {
-  source : String
+  program : ShaderProgram
   uniforms : Array[Uniform]
 }
 

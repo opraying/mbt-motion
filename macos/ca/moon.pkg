@@ -10,8 +10,7 @@ import {
   "opraying/objc2/Foundation",
   "opraying/objc2/QuartzCore",
   "opraying/objc2/AppKit",
-  "opraying/webgpu/WebGPU" @gpu,
-  "opraying/webgpu/WebGPUNative" @native,
+  "opraying/objc2/Metal",
 }
 
 import {

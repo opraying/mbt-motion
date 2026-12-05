@@ -17,9 +17,10 @@ pub fn rgba(name : String, init : Color) -> Uniform {
 }
 
 ///|
-/// Shader source and the uniforms it reads, ready for `Builder::shader`.
+/// A build-time shader program and values for its uniforms, ready for
+/// `Builder::shader`.
 pub struct Effect {
-  source : String
+  program : @core.ShaderProgram
   uniforms : Array[Uniform]
 }
 
@@ -69,28 +70,58 @@ pub fn ShaderNode::color(self : ShaderNode, name : String) -> Prop[Color] {
 }
 
 ///|
-fn is_identifier(s : String) -> Bool {
-  if s.is_empty() {
-    return false
+fn wgsl_type(t : @core.UniformType) -> String {
+  match t {
+    F32 => "f32"
+    Vec2f => "vec2f"
+    Vec4f => "vec4f"
   }
-  for i, c in s {
-    let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
-    if !(letter || (i > 0 && c >= '0' && c <= '9')) {
-      return false
+}
+
+///|
+/// `given` in the program's field order, a field nobody gave at zero.
+/// Aborts on a name the program does not declare, a wrong type or a
+/// duplicate.
+fn resolve_uniforms(
+  program : @core.ShaderProgram,
+  given : Array[Uniform],
+) -> Array[Uniform] {
+  if program.fields.length() > @core.max_uniforms {
+    abort("a shader takes at most \{@core.max_uniforms} uniforms")
+  }
+  let declared = program.fields.map(f => "\{f.0}: \{wgsl_type(f.1)}").join(", ")
+  for i, u in given {
+    if given[:i].iter().any(o => o.name == u.name) {
+      abort("duplicate uniform \{u.name}")
+    }
+    guard program.fields.iter().find_first(f => f.0 == u.name) is Some((_, ty)) else {
+      abort(
+        "shader \{program.name} has no uniform \{u.name} (it declares \{declared})",
+      )
+    }
+    if @core.UniformType::of(u.init) != Some(ty) {
+      abort("uniform \{u.name} of shader \{program.name} is a \{wgsl_type(ty)}")
     }
   }
-  true
+  program.fields.map(f => {
+    match given.iter().find_first(u => u.name == f.0) {
+      Some(u) => u
+      None => { name: f.0, init: f.1.zero(), }
+    }
+  })
 }
 
 ///|
 /// A box of `size` centred on `at`, filled by a GPU fragment shader.
-/// `source` defines `fn shade(uv: vec2f, u: Uniforms) -> vec4f`
-/// (WGSL; see DESIGN.md); `u.time`, `u.size` and every
-/// declared uniform are read each frame from the scene.
+/// `program` is a build-time shader (`<name>_shader` generated from
+/// `shaders/<name>.wgsl` by `moon run dev.mbtx shaders`; see DESIGN.md);
+/// `uniforms` give its fields' initial values by name (missing ones start
+/// at zero). `u.time`, `u.size` and every uniform are read each frame
+/// from the scene.
 pub fn Builder::shader(
   self : Builder,
   size~ : (Double, Double),
-  source~ : String,
+  program~ : @core.ShaderProgram,
   uniforms~ : Array[Uniform] = [],
   name? : String,
   parent? : Node,
@@ -104,22 +135,9 @@ pub fn Builder::shader(
   clip? : Bool,
   shadow? : Shadow,
 ) -> ShaderNode {
-  if uniforms.length() > @core.max_uniforms {
-    abort("a shader takes at most \{@core.max_uniforms} uniforms")
-  }
-  for i, u in uniforms {
-    if !is_identifier(u.name) || u.name == "time" || u.name == "size" {
-      abort("bad uniform name '\{u.name}'")
-    }
-    if uniforms[:i].iter().any(o => o.name == u.name) {
-      abort("duplicate uniform \{u.name}")
-    }
-    guard u.init is (Num(_) | Vec(_, _) | Color(_)) else {
-      abort("uniform \{u.name} must be a float, float2 or colour")
-    }
-  }
+  let uniforms = resolve_uniforms(program, uniforms)
   let n = self.create(
-    Shader({ source, uniforms, }),
+    Shader({ program, uniforms, }),
     "shader",
     size~,
     name?,

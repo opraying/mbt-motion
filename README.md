@@ -53,9 +53,9 @@ macOS); see DESIGN.md.
 ## Run
 
 ```sh
-moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2, ui-native (+deps) and mbt-webgpu at pinned SHAs
-moon run dev.mbtx fetch-wgpu                  # builds the wgpu-native kit mbt-webgpu links (cargo, ~1 min; skipped when present)
-moon run dev.mbtx check                       # fmt, check, tests (native + js), .mbti drift
+moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 and ui-native (+deps) at pinned SHAs
+moon run dev.mbtx shaders                     # shaders/*.wgsl -> MSL with naga (installs naga-cli into _tools)
+moon run dev.mbtx check                       # shader drift, fmt, check, tests (native + js), .mbti drift
 moon run dev.mbtx verify [example...]         # native and sampled layers vs core, headless
 moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5 (add --native for the native stage)
 moon run dev.mbtx film [example...]                # docs/film/<name>.webp + .mp4, 60 fps, 2x
@@ -97,21 +97,24 @@ stage.apply(native.react(player, event.at))
 ## Shader nodes
 
 A shader node is a box drawn by a GPU fragment shader written in WGSL,
-rendered with WebGPU (opraying/mbt-webgpu over wgpu-native, Metal on macOS)
-into a `CAMetalLayer`. Its uniforms are ordinary animatable
+translated to Metal at build time with naga and drawn into a
+`CAMetalLayer`. Its uniforms are ordinary animatable
 properties, so they tween, take state targets and follow number inputs:
 
 ```moonbit
 let glow = @motion.noise_glow(color=@motion.hex(0x7D7AFF))
-let orb = s.shader(size=(200, 200), at=(120, 120), source=glow.source, uniforms=glow.uniforms)
+let orb = s.shader(size=(200, 200), at=(120, 120), program=glow.program, uniforms=glow.uniforms)
 let level = s.number("level", smooth=@motion.spring(duration=0.35, bounce=0.25))
 s.drive(level, orb.num("intensity"), 0.2, 1.0)
 s.drive(level, orb.node.scale, 0.86, 1.08)
 ```
 
 Built-in effects: `noise_glow`, `frost`, `ripple`, `gradient_mesh`,
-`film_grain`; or pass your own `source` with `@motion.float`/`float2`/`rgba`
-uniforms. Snapshots render shaders offscreen; `verify` checks the uniform
+`film_grain`. Your own shader: put `<name>.wgsl` (a `struct Uniforms`
+starting `time: f32, size: vec2f` and `fn shade(uv: vec2f, u: Uniforms) ->
+vec4f`) in a `shaders/` directory of your package, run `moon run dev.mbtx
+shaders`, commit `shaders_generated.mbt`, and pass `program=<name>_shader`
+with `@motion.float`/`float2`/`rgba` uniforms. Snapshots render shaders offscreen; `verify` checks the uniform
 values sent to the GPU against the core (pixels are not verified). See
 DESIGN.md, "Shader nodes".
 
@@ -120,7 +123,7 @@ DESIGN.md, "Shader nodes".
 Every example, recorded offscreen at 2x and 60 fps from its scripted event
 trace (`moon run dev.mbtx film`, which writes `docs/film/<name>.webp` and
 `.mp4`). The cursor and click rings show pointer events; a caption shows
-other input changes. Shader nodes render through the offscreen WebGPU path.
+other input changes. Shader nodes render through the offscreen Metal path.
 Pull requests get every recording as a sticky comment
 (`.github/workflows/film.yml`).
 

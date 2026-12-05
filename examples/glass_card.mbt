@@ -21,7 +21,7 @@ pub fn glass_card() -> (@motion.Scene, GlassCard) {
       name="backdrop",
       size=(w, h),
       at=(w / 2, h / 2),
-      source=mesh.source,
+      program=mesh.program,
       uniforms=mesh.uniforms,
     ),
   )
@@ -31,7 +31,7 @@ pub fn glass_card() -> (@motion.Scene, GlassCard) {
     name="glass",
     parent=card,
     size=(240, 150),
-    source=frosted.source,
+    program=frosted.program,
     uniforms=frosted.uniforms,
     shadow=@motion.shadow(opacity=0.25, radius=18, y=8),
   )
@@ -43,7 +43,7 @@ pub fn glass_card() -> (@motion.Scene, GlassCard) {
     name="ripple",
     parent=card,
     size=(240, 150),
-    source=wave.source,
+    program=wave.program,
     uniforms=wave.uniforms,
   )
   let shape = s.rect(
@@ -72,7 +72,7 @@ pub fn glass_card() -> (@motion.Scene, GlassCard) {
       name="grain",
       size=(w, h),
       at=(w / 2, h / 2),
-      source=grain.source,
+      program=grain.program,
       uniforms=grain.uniforms,
     ),
   )

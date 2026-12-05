@@ -13,5 +13,4 @@ import {
   "opraying/ui@0.5.0",
   "opraying/reactive@0.1.2",
   "opraying/taffy@0.3.2",
-  "opraying/webgpu@0.6.2",
 }
