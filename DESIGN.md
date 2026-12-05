@@ -259,3 +259,25 @@ every presentation layer with the core frame (native tracks separately);
 tolerances: position/size/outline 0.01 pt, transform/opacity/colour/trim 1e-4,
 line width 1e-3, shadow 0.01. `demo --snapshot out.png --at T` renders
 headless.
+
+### Film recordings (`macos/film`)
+
+`dev.mbtx film [example...]` records each example (all of `@examples.all()`
+by default) to `docs/film/<name>.webp` and `.mp4` with
+[mbt-film](https://github.com/saiashirwad/mbt-film). Frame i is scene time
+i / fps (60 by default, `FILM_FPS` and the other `FILM_*` variables
+apply): the sampler sets every layer to `Player::frame(t)` with no native
+animation attached, so output does not depend on wall-clock time and is
+byte-identical between runs. The layer tree is drawn with `renderInContext`
+into the bitmap that `Camera::from_renderer` hands to the draw callback; no
+window is created. The script is replayed into one `Player`: pointer events
+become a cursor that glides to each target (arriving at the event time, with
+a ring for 0.25 s after a press); other events show a caption of the inputs
+they changed (diffed in a second player), for 1 s. Recording length is
+`max(cycle, last pointer event + 0.8, last caption + 1)`, capped at 10 s.
+
+mbt-film is vendored at a pinned SHA (`film_vendor` in `dev.mbtx`, with the
+`mbt-ui-native` chain its module depends on; `moon.work` lists the members).
+The pinned commit is on the mbt-film branch `from-renderer-camera` (adds
+`Camera::from_renderer` and `Camera::tick(click~)`) and has to be pushed
+before CI can fetch it.
