@@ -29,14 +29,18 @@ let scene = s.build()
 | `lower/` | Pure: autoplay timeline to exact Core Animation keyframe tracks; replay test against `core`. |
 | `macos/ca/` | Layer tree, native animations, sampler, presentation-layer measuring. |
 | `macos/demo/` | Side-by-side window, headless snapshots, `--verify`. |
+| `widget/` | Pure `Controller` (playback, inputs, callbacks), fit math, loop and Reduce Motion policy. |
+| `macos/motionview/` | `MotionView` for [opraying/ui-native](https://github.com/opraying/mbt-ui-native): `motion_view` + `MotionHost`. |
+| `macos/uidemo/` | ui-native settings screen with a MotionView switch and success badge. |
 
 ## Run
 
 ```sh
-moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 at the pinned SHA
+moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 and ui-native (+deps) at pinned SHAs
 moon run dev.mbtx check                       # fmt, check, tests (native + js), .mbti drift
 moon run dev.mbtx verify [example...]         # native and sampled layers vs core, headless
 moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5
+moon run dev.mbtx ui-snapshot --snapshot out.png --toggle --save --at 1   # headless ui-native demo
 moon run dev.mbtx run toggle [--script] [--at T] [--seconds N] # window (pointer drives it)
 ```
 

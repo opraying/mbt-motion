@@ -11,6 +11,7 @@ import {
 /// MoonBit automation for mbt-motion:
 ///   moon run dev.mbtx <check|run|verify|fetch-vendor> [args...]
 ///   run [example] [--script] [--seconds N]; verify [example...]
+///   ui-snapshot --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]
 
 ///|
 let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
@@ -19,12 +20,30 @@ let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
 let objc2_generated_sha : String = "3d87f9cae70a6e270ad80371773f2ca43db6a490"
 
 ///|
-let native_pkgs : Array[String] = [
-  "core", "motion", "examples", "lower", "macos/ca", "macos/demo",
+/// opraying/ui-native and its dependencies at the SHAs sendpoint-mbt pins
+/// (for the MotionView widget).
+let ui_repos : Array[(String, String)] = [
+  ("mbt-ui-native", "f2e171435326da67bd05c9115174267d6dfd8770"),
+  ("mbt-ui", "4cb90988a54bf97435f3ad777e0238ca2201699e"),
+  ("mbt-reactive", "3ad250c1b55d257f25c9a27b3ce9a4872e52bdb5"),
+  ("mbt-reconciler", "8c075f0d0e9e479814d6b9055d6f7273730e7b3d"),
+  ("mbt-taffy", "d086ef345be9d960618c321b6eda14eb5769e492"),
+  ("mbt-tailwind", "25b72569de9c107311c939a9307ee63663ee9b02"),
+  ("mbt-fabric", "5fcd9092296ba21350016468c2a6f62ac50c530a"),
+  ("mbt-js", "20bb779d454e574d76085d6204a8a90ba9970d7f"),
 ]
 
 ///|
-let pure_pkgs : Array[String] = ["core", "motion", "examples", "lower"]
+let native_pkgs : Array[String] = [
+  "core", "motion", "examples", "lower", "widget", "macos/ca", "macos/demo",
+  "macos/motionview", "macos/uidemo",
+]
+
+///|
+let pure_pkgs : Array[String] = ["core", "motion", "examples", "lower", "widget"]
+
+///|
+let ui_demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/uidemo/uidemo.exe"
 
 ///|
 let demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/demo/demo.exe"
@@ -125,11 +144,54 @@ async fn cmd_fetch_vendor() -> Unit {
     run_cmd("git", ["-C", generated, "checkout", "-q", "--detach", objc2_generated_sha])
   }
   println("vendor/mbt-objc2 at \{objc2_sha}")
+  for entry in ui_repos {
+    let (repo, sha) = entry
+    git_pin("vendor/\{repo}", "https://github.com/opraying/\{repo}.git", sha)
+  }
+  // Unused OS backends, as in sendpoint-mbt.
+  for p in [
+    "vendor/mbt-ui-native/UiGtk", "vendor/mbt-ui-native/UiAndroid",
+    "vendor/mbt-ui-native/UiWin32", "vendor/mbt-ui-native/examples/notebook/linux",
+    "vendor/mbt-ui-native/examples/notebook/android",
+    "vendor/mbt-ui-native/examples/notebook/windows",
+    "vendor/mbt-ui-native/examples/notebook/win32",
+  ] {
+    @fs.remove(p, recursive=true, allow_missing=true)
+  }
+  let mod_path = "vendor/mbt-ui-native/moon.mod"
+  let orig = @fs.read_text(mod_path)
+  let kept = orig
+    .split("\n")
+    .filter(fn(l) {
+      !l.contains("\"opraying/linux@") &&
+      !l.contains("\"opraying/jni@") &&
+      !l.contains("\"opraying/win32@")
+    })
+    .map(fn(l) { l.to_owned() })
+    .collect()
+    .join("\n")
+  if kept != orig {
+    @fs.write_text(mod_path, kept, create_mode=CreateOrTruncate)
+  }
+  println("vendor/mbt-ui-native and deps pinned")
+}
+
+///|
+async fn git_pin(dir : String, url : String, sha : String) -> Unit {
+  if !@fs.exists("\{dir}/.git") {
+    run_cmd("git", ["init", "-q", dir])
+    run_cmd("git", ["-C", dir, "remote", "add", "origin", url])
+  }
+  if capture_opt("git", ["-C", dir, "rev-parse", "HEAD"]) != Some(sha) {
+    run_cmd("git", ["-C", dir, "fetch", "--depth", "1", "origin", sha])
+    run_cmd("git", ["-C", dir, "checkout", "-q", "--detach", sha])
+  }
 }
 
 ///|
 async fn ensure_vendor() -> Unit {
-  if !@fs.exists("vendor/mbt-objc2/QuartzCore") {
+  if !@fs.exists("vendor/mbt-objc2/QuartzCore") ||
+    !@fs.exists("vendor/mbt-ui-native/.git") {
     cmd_fetch_vendor()
   }
 }
@@ -191,6 +253,20 @@ async fn cmd_run(args : Array[String]) -> Unit {
 }
 
 ///|
+async fn cmd_ui_snapshot(args : Array[String]) -> Unit {
+  ensure_vendor()
+  run_cmd(
+    "moon",
+    ["build", "--target", "native", "--release", "macos/uidemo"],
+    extra_env=mac_env(),
+  )
+  let code = run_status(ui_demo_exe, args)
+  if code != 0 {
+    fail("uidemo exited with status \{code}")
+  }
+}
+
+///|
 async fn cmd_verify(args : Array[String]) -> Unit {
   build_demo()
   let code = run_status(demo_exe, with_pkgs(["--verify"], args))
@@ -203,7 +279,7 @@ async fn cmd_verify(args : Array[String]) -> Unit {
 async fn main {
   let args = @env.args()
   guard args.length() >= 2 else {
-    fail("usage: moon run dev.mbtx <check|run|verify|fetch-vendor> [args...]")
+    fail("usage: moon run dev.mbtx <check|run|verify|ui-snapshot|fetch-vendor> [args...]")
     return
   }
   let rest = args[2:].to_owned()
@@ -211,6 +287,7 @@ async fn main {
     "check" => cmd_check()
     "run" => cmd_run(rest)
     "verify" => cmd_verify(rest)
+    "ui-snapshot" => cmd_ui_snapshot(rest)
     "fetch-vendor" => cmd_fetch_vendor()
     other => fail("unknown command '\{other}'")
   }

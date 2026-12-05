@@ -14,11 +14,14 @@ Animation. This file is the contract between the packages; keep it current.
 | `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, plus the per-property native/sampler decision. |
 | `macos/ca` | Layer tree (`Stage`), native animations, sampler (`Stage::show`), presentation-layer measuring. |
 | `macos/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
+| `widget` (`@widget`) | Pure (native + js). `Controller` (playback, inputs, callbacks), fit math, loop override and Reduce Motion policy. |
+| `macos/motionview` | `MotionView` for opraying/ui-native: `motion_view` and `MotionHost` (AppKit). |
+| `macos/uidemo` | Settings screen as a ui-native app (switch and badge are MotionViews), headless `--snapshot`. |
 
-No external packages beyond mbt-objc2 (macOS only). opraying/taffy (layout
-helpers), opraying/reactive (binding inputs to app signals) and
-opraying/ui-native (a `MotionView` widget) are the intended integration points;
-none is needed by the core.
+The core depends on nothing. Only mbt-objc2 is needed for `macos/ca`;
+`macos/motionview` adds opraying/ui-native (pinned by `fetch-vendor`, the same
+SHAs as sendpoint-mbt). opraying/taffy and opraying/reactive remain intended
+integration points.
 
 ## Scene model (`@core.Scene`)
 
@@ -259,3 +262,94 @@ every presentation layer with the core frame (native tracks separately);
 tolerances: position/size/outline 0.01 pt, transform/opacity/colour/trim 1e-4,
 line width 1e-3, shadow 0.01. `demo --snapshot out.png --at T` renders
 headless.
+
+## MotionView (`widget`, `macos/motionview`)
+
+A ui-native view that plays a scene. The scene is rendered by the sampler
+(`Stage::show` each tick), not by native animations: rate, pause, seek and
+the loop override must stay exact, and native tracks cannot follow them.
+
+```moonbit
+let ctl = @widget.Controller::new(scene)
+ctl.on_state_change((layer, from, to) => ...)  // a machine layer changed state
+ctl.on_complete(() => ...)                     // the timeline reached its end
+ctl.send(sw.on.set(true))                      // typed action, or set_bool(name, v),
+ctl.fire("pop")                                // set_number, set_choice, toggle, fire
+ctl.seek(1.5); ctl.pause(); ctl.play(); ctl.restart()
+
+// in a view
+@motionview.motion_view(ctl, bools=[("switch.on", m.enabled)], fires=[("pop", m.saves)],
+  props=@widget.Props::new(fit=Cover, alignment=TopLeft, loop_=Once, rate=1.5),
+  radius=10.0, width=56.0, height=34.0)
+```
+
+- **Props** (`@widget.Props`): `fit` (`Contain`, `Cover`, `Fill`, `Natural` = none),
+  `alignment` (nine positions), `autoplay`, `loop_`, `paused`, `rate`,
+  `essential`, `rest_at`. Props and bindings are ui-native custom props, which
+  carry only strings, numbers and flags, so the view names its controller by id
+  (a registry fills when `motion_view` runs).
+- **Bindings**: `bools`/`numbers`/`choices` set an input when it differs;
+  `fires` fires a trigger when its counter grows; `restart` restarts the timeline
+  when its counter grows. First values are baselines (nothing fires on mount).
+- **Fit**: `placement` maps scene space to view space (`Contain`/`Cover` keep
+  the aspect, `Fill` stretches, `Natural` keeps the size; free space is split
+  by the alignment). The view clips to its bounds (and `radius`). Without
+  `width`/`height` the view is the scene's size.
+- **Clock**: scene seconds, advanced by the 60 Hz `MotionHost` tick times `rate`
+  while the controller runs (not paused by app code or prop, visible, rate > 0).
+  Inputs are events stamped with the clock. `seek(t)` rewinds the clock and drops
+  input events after `t`. A scene at rest is not redrawn.
+- **Autoplay**: with `autoplay: false` the autoplay timeline waits at its first
+  pose until `play`/`restart` (the machine runs regardless). `restart` plays the
+  timeline from now.
+- **Loop override** (`loop_`): `Authored` as written; `Once` one pass (the first
+  pass of loops that repeat forever), holding the last pose; `Forever` repeats
+  one pass. Implemented by prepending one repeat level to every autoplay track
+  (`effective_scene`), so frames keep the same layout. Approximation: a property
+  animated by several tracks picks its track by raw clock time, so under
+  `Forever` it stays on the last track after the first pass.
+- **Completion**: `on_complete` fires once when a timeline that ends (`Once`, or
+  authored without forever loops) reaches its end; `restart` re-arms it.
+  `on_state_change(layer, from, to)` fires when a layer's active state changes.
+- **Visibility**: the controller's clock stops while the view has no window, a
+  hidden ancestor, an empty size, or its window is minimised or occluded
+  (`NSWindow.occlusionState`), and resumes where it stopped.
+  `MotionHost::override_visibility` is for windows never ordered in.
+- **Reduce Motion** (`NSWorkspace.accessibilityDisplayShouldReduceMotion`, polled
+  each tick; `override_reduce_motion` for tests), unless the view is
+  `essential`:
+  1. the autoplay timeline shows its rest pose from the moment it starts: its
+     end, or `rest_at` (a pose that reads well, such as the drawn checkmark, when
+     the end is a fade-out); loops that repeat forever are skipped (one pass);
+  2. an input shows its result at once: after each action the clock jumps by the
+     scene's settle time (longest transition blend, number smoothing, one-shot),
+     so springs, blends and trigger one-shots are over;
+  3. `on_complete` fires at the jump for a timeline that has an end;
+  4. essential motion (a progress spinner) plays as authored.
+  A change of the setting while views are live applies at the next tick.
+
+### Hosting in ui-native (v0.7.1)
+
+ui-native already has the escape hatch: `@UiNative.custom_view(name, props~)`
+builds `NativeKind::Custom(name)`, and `AppKitSurface::define_view` registers a
+`CustomViewSpec` (`create`, `set_prop`, `measure_leaf`, `destroy`). No fork is
+needed. The AppKit backend gives a custom node a flipped `NSView`
+(`surface.view_of(id)`); `MotionHost` adds the `Stage` container to its layer
+and places it with `placement` from the view's bounds each tick (inside a flipped
+backing layer the container's own flip is turned off, or it would be mirrored).
+Rough edges, with proposed upstream changes:
+
+1. `AppKitSurface` has no `register_view` (UIKit has), so a spec's `create` calls
+   `host_ops().create_node(Custom(name))` itself. Propose `register_view` on AppKit.
+2. `mount_window` creates the surface and mounts before the app can call
+   `define_view`. We mount with `AppKitSurface::new` + `mount_root` and relayout on
+   resize ourselves. Propose a `setup : (AppKitSurface) -> Unit` hook on `mount_window`.
+3. `CustomViewSpec` has no frame callback, so bounds are read each tick. Propose
+   `set_frame : (Node, x, y, w, h) -> Unit` on the spec.
+4. Custom nodes get no pointer events: scene listeners (Click on the switch) are
+   not wired; the app drives inputs from its own state.
+
+`dev.mbtx ui-snapshot --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]`
+mounts the settings demo on a window that is never ordered in and renders its
+content view (`capture_window_png`). The host is stepped by hand, so the output
+is deterministic and nothing is shown or activated.
