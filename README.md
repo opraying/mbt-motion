@@ -1,14 +1,14 @@
 # mbt-motion
 
-Code-first motion graphics in MoonBit for Apple platforms: micro-interactions,
-state-driven icons, loaders. Scenes are written next to app code, evaluated
-exactly by a pure core, and played by Core Animation. See [DESIGN.md](DESIGN.md)
-for the model, the API and the lowering contract.
+Rive- and Lottie-style animations, such as like buttons, toggles, loaders and onboarding illustrations, written as MoonBit code next to your app and played natively by Core Animation on macOS.
+
+<img src="docs/film/like-button.webp" width="320" alt="like button">
 
 ```moonbit
 let s = @motion.scene(width=200, height=150)
 let track = s.rect(size=(104, 60), radius=30, at=(100, 62), fill=Solid(grey))
 let knob = s.rect(size=(52, 52), radius=26, at=(72, 62), fill=Solid(white))
+
 let on = s.bool("on")
 let flip = s.layer("flip")
 let off_ = flip.state("off", set=[knob.position.set((72, 62))])
@@ -16,205 +16,105 @@ let on_ = flip.state("on", set=[knob.position.set((128, 62)), track.color.set(gr
 flip.transition(off_, on_, when=[on.is_true()], ease=@motion.spring(bounce=0.3))
 flip.transition(on_, off_, when=[on.is_false()], ease=@motion.spring(bounce=0.3))
 s.listen(track, Click, [on.toggle()])
+
 let scene = s.build()
 ```
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["your scene code<br/>@motion · @svg"] --> C["@core<br/>pure evaluator"]
+    E["click / input change"] --> C
+    C -- "once per event" --> L["@lower<br/>Core Animation keyframes"]
+    L --> CA["Core Animation<br/>render server (Metal)"]
+    C -. "verify: compare within 0.01 pt" .- CA
+```
+
+1. **Describe a scene in code:** shapes, bezier paths, text, gradients, masks, replicators, imported SVG and shader nodes. Animate them with tweens, springs, loops and staggers, and add a state machine with typed inputs and pointer listeners.
+2. **Evaluate it with a pure core.** `@core` computes every property at any time for any sequence of events, including interrupted springs that keep their velocity. It runs on the native and js targets.
+3. **Play it natively.** When a click or input change arrives, `@lower` turns the result into Core Animation keyframes and hands them to the system. Apple's render server then plays them with Metal, off your main thread.
+4. **Check it.** `verify` reads what Core Animation actually renders and compares it to the core.
+
+Rive and Lottie compute every frame in your app's process. mbt-motion computes once per event, and the OS does the rest.
+
+### Main-thread stalls
+
+`moon run dev.mbtx bench` blocks the main thread for 500 ms during an animation. Distinct frames produced during the stall:
+
+| | native (mbt-motion) | per-frame sampler (Rive/Lottie-style) |
+|---|---|---|
+| like-button | **30 / 30** | 1 / 30, frozen 492 ms |
+| progress-ring | **30 / 30** | 1 / 30, frozen 498 ms |
+
+The default run is headless: Core Animation's own renderer, on a background thread. `--visible` records a real window with ScreenCaptureKit to show what reaches the screen.
+
+## Features
+
+- **State machines:** bool, number, trigger and choice inputs; parallel layers; exit times; triggers and one-shots; number inputs that drive properties or scrub timelines; click, press and hover listeners hit-tested against the real shape.
+- **Motion:** closed-form springs, cubic eases, `seq` / `par` / `stagger` / `loop`, path morphs between any two paths, trim, dashes, and animated gradient stops.
+- **SVG import:** each SVG `id` becomes a typed handle you can animate, e.g. `art.node("leaf-1").scale.to(1, from=0)`.
+- **Text:** measured with CoreText; animated labels like "42%" switch on native keyframes.
+- **Shader nodes:** WGSL fragment shaders, translated to Metal at build time with naga. Their uniforms are ordinary animatable properties. Built-in effects: `noise_glow`, `frost`, `ripple`, `gradient_mesh`, `film_grain`.
+- **Embedding:** `MotionView` for [opraying/ui-native](https://github.com/opraying/mbt-ui-native) apps, with play, seek, inputs, callbacks, fit modes and Reduce Motion support.
+- **Tooling:** a preview window with a scrubber, generated input controls and hot reload; deterministic WebP/MP4 recordings via [mbt-film](https://github.com/saiashirwad/mbt-film), posted on every PR.
+
+## Gallery
+
+Every example, recorded from its scripted interaction (`moon run dev.mbtx film`).
+
+| | | |
+|---|---|---|
+| <img src="docs/film/like-button.webp" width="260" alt="like-button"> | <img src="docs/film/toggle.webp" width="260" alt="toggle"> | <img src="docs/film/loader-to-result.webp" width="260" alt="loader-to-result"> |
+| **like-button**<br>Press squash, outline-to-fill morph, replicated burst, rolling count | **toggle**<br>Spring flip, pressed stretch, interruptible mid-flight | **loader-to-result**<br>Spinner arc that morphs into a check or a shaking cross |
+| <img src="docs/film/tab-bar.webp" width="260" alt="tab-bar"> | <img src="docs/film/progress-ring.webp" width="260" alt="progress-ring"> | <img src="docs/film/download-button.webp" width="260" alt="download-button"> |
+| **tab-bar**<br>Indicator on two springs stretches toward the target tab | **progress-ring**<br>Spring-smoothed gradient ring, completion pulse and check | **download-button**<br>Pill → progress circle → check → pill; stop cancels |
+| <img src="docs/film/notification-stack.webp" width="260" alt="notification-stack"> | <img src="docs/film/checkmark.webp" width="260" alt="checkmark"> | <img src="docs/film/confetti.webp" width="260" alt="confetti"> |
+| **notification-stack**<br>Cards drop in on staggered springs and swipe away | **checkmark**<br>Disc pop, ripple, replicated burst, trim draw-on | **confetti**<br>Five replicators of shapes and tints, then streamers |
+| <img src="docs/film/skeleton-shimmer.webp" width="260" alt="skeleton-shimmer"> | <img src="docs/film/onboarding.webp" width="260" alt="onboarding"> | <img src="docs/film/voice-orb.webp" width="260" alt="voice-orb"> |
+| **skeleton-shimmer**<br>Gradient glint loop crossfading to real content | **onboarding**<br>Imported SVG springs in; a scroll input drives parallax | **voice-orb**<br>Metal noise-glow shader driven by a smoothed level |
+| <img src="docs/film/glass-card.webp" width="260" alt="glass-card"> | <img src="docs/film/lab.webp" width="260" alt="lab"> | <img src="docs/film/gallery.webp" width="260" alt="gallery"> |
+| **glass-card**<br>Frosted-glass shader card with a ripple on press | **lab**<br>Test scene for every native-lowering feature | **gallery**<br>Test sheet: outline clamp, morph, trim, shadow, nested loops |
+
+## Getting started
+
+Requires macOS, [MoonBit](https://www.moonbitlang.com), and Xcode command line tools.
+
+```sh
+moon run dev.mbtx fetch-vendor            # vendored deps at pinned SHAs
+moon run dev.mbtx check                   # fmt, type check, tests (native + js), generated-file drift
+moon run dev.mbtx preview like-button     # authoring window: scrubber, inputs, hot reload
+moon run dev.mbtx run like-button         # demo window, native vs sampler side by side
+moon run dev.mbtx verify                  # native output vs core, every example (headless)
+moon run dev.mbtx bench [--visible]       # main-thread stall benchmark
+moon run dev.mbtx film [example...]       # docs/film/<name>.webp + .mp4
+moon run dev.mbtx shaders                 # shaders/*.wgsl → Metal (installs naga-cli if needed)
+```
+
+Headless commands (`verify`, `bench`, `film`, `--snapshot`) never show a window or take focus.
 
 ## Layout
 
 | Path | What |
-| --- | --- |
-| `core/` | Pure (native + js): values, paths, eases and springs, timelines, state machine, `Player`, frames, hit testing. |
-| `motion/` | Authoring API (`@motion`): builder and typed handles. |
-| `svg/` | Pure: SVG import into a `Builder` with id handles (`svg.node("leaf-1").rotation.to(...)`), arcs, gradients, warnings. |
-| `examples/` | `toggle`, `checkmark`, `gallery`, `voice-orb`, `glass-card`, `lab`, `onboarding` (SVG illustration, staggered springs, parallax) and the designer gallery (`like-button`, `loader-to-result`, `tab-bar`, `progress-ring`, `download-button`, `notification-stack`, `confetti`, `skeleton-shimmer`), each with a scripted event trace and tests. |
-| `lower/` | Pure: autoplay timeline to exact Core Animation keyframe tracks; replay test against `core`. |
-| `macos/ca/` | Layer tree, native animations, sampler, CoreText text measuring, presentation-layer measuring. |
-| `macos/demo/` | Side-by-side window, headless snapshots, `--verify`. |
-| `macos/film/` | Deterministic WebP + MP4 recordings of every example, via [mbt-film](https://github.com/saiashirwad/mbt-film). |
-| `macos/preview/` | Authoring preview: scrubber, speed, generated input controls, state readout, hot reload. |
-| `widget/` | Pure `Controller` (playback, inputs, callbacks), fit math, loop and Reduce Motion policy. |
-| `macos/motionview/` | `MotionView` for [opraying/ui-native](https://github.com/opraying/mbt-ui-native): `motion_view` + `MotionHost`. |
-| `macos/uidemo/` | ui-native settings screen with a MotionView switch and success badge. |
+|---|---|
+| `core/` | Pure model and evaluator: values, paths, springs, timelines, state machine, `Player`, hit testing |
+| `motion/` | Authoring API (`@motion`) and built-in shader effects |
+| `svg/` | SVG import |
+| `lower/` | Scene and events → Core Animation keyframes |
+| `examples/` | All 15 examples, with scripted interactions and tests |
+| `widget/` | `MotionView` controller, fit and Reduce Motion policy |
+| `macos/ca/` | Core Animation stage, Metal shader nodes, CoreText |
+| `macos/{demo,preview,film,bench}/` | Tools |
+| `macos/{motionview,uidemo}/` | ui-native integration and demo |
 
-## SVG and text
+[DESIGN.md](DESIGN.md) documents the model, the lowering contract and every design decision.
 
-```moonbit
-let s = @motion.scene(width=320, height=520)
-let art = @svg.import_svg(s, svg_source, name="art", clip=true)
-s.play(art.node("leaf-1").scale.to(1, from=0, ease=@motion.spring(bounce=0.4)))
-let (x, y) = art.home("hills")
-s.drive(scroll, art.node("hills").position, (x, y), (x, y - 40))
-```
+## Status
 
-Unsupported SVG features land in `art.warnings`. Text without a box is
-measured through `@motion.Measure` (an estimate in pure code, CoreText on
-macOS); see DESIGN.md.
+macOS only for now. iOS can reuse the same `CALayer` and Metal code with a UIKit host. Other platforms would need a new renderer; scenes, the core and `.wgsl` shaders are already portable.
 
-## Run
+Known limits:
+- Shader nodes are drawn by the app each frame, so their pixels pause during a main-thread stall; their layer motion keeps playing.
+- A few rare cases still use the per-frame sampler (nested replicators, dash-count changes, gradient kind switches); no example hits them.
 
-```sh
-moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 and ui-native (+deps) at pinned SHAs
-moon run dev.mbtx shaders                     # shaders/*.wgsl -> MSL with naga (installs naga-cli into _tools)
-moon run dev.mbtx check                       # shader drift, fmt, check, tests (native + js), .mbti drift
-moon run dev.mbtx verify [example...]         # native and sampled layers vs core, headless
-moon run dev.mbtx bench [example]             # 500 ms main-thread stall: native vs sampler frames, headless (CARenderer)
-moon run dev.mbtx bench [example] --visible   # same, on screen, recorded with ScreenCaptureKit (Screen Recording permission)
-moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5 (add --native for the native stage)
-moon run dev.mbtx film [example...]                # docs/film/<name>.webp + .mp4, 60 fps, 2x
-moon run dev.mbtx ui-snapshot --snapshot out.png --toggle --save --at 1   # headless ui-native demo
-moon run dev.mbtx run toggle [--script] [--at T] [--seconds N] # window (pointer drives it)
-moon run dev.mbtx preview [example]           # authoring window; rebuilds and relaunches on .mbt changes
-# headless preview window (controls included), built by `preview`:
-_build/native/release/build/saiashirwad/motion/macos/preview/preview.exe inputs --snapshot out.png --at 0.6 --set size=1.3 mood=warm
-```
-
-`--snapshot` never shows a window or activates the app: the sampler sets
-the layer tree to the frame at `--at` (script events included) and it is
-drawn with `renderInContext`. `verify` uses an offscreen, transparent,
-ordered-back window only because presentation layers need one.
-
-## What is native today
-
-Nearly everything plays in Core Animation without per-frame work
-(`@lower.Native`): autoplay timelines (springs, gradients with moving
-stops, dashes, path morphs, properties in several loops), replicators
-(`CAReplicatorLayer`), and at every event the state machine (targets as
-model values, blends as additive offsets decaying to zero, so interruptions
-stay continuous), state timelines, trigger one-shots and number drives
-(scrubs as paused animations). The sampler only draws what `plan.sampled`
-lists, with reasons (today: smoothed label text, dash count changes,
-linear/radial gradient switches). `verify` replays every example's
-script and reports the worst native error per kind.
-
-```moonbit
-let native = @lower.Native::new(scene)
-let stage = @ca.Stage::new(scene, native~)
-let player = @core.Player::new(scene)
-stage.start(player)
-// on each event (and each player.next_pass(t) time):
-player.send(event)
-stage.apply(native.react(player, event.at))
-```
-
-## Shader nodes
-
-A shader node is a box drawn by a GPU fragment shader written in WGSL,
-translated to Metal at build time with naga and drawn into a
-`CAMetalLayer`. Its uniforms are ordinary animatable
-properties, so they tween, take state targets and follow number inputs:
-
-```moonbit
-let glow = @motion.noise_glow(color=@motion.hex(0x7D7AFF))
-let orb = s.shader(size=(200, 200), at=(120, 120), program=glow.program, uniforms=glow.uniforms)
-let level = s.number("level", smooth=@motion.spring(duration=0.35, bounce=0.25))
-s.drive(level, orb.num("intensity"), 0.2, 1.0)
-s.drive(level, orb.node.scale, 0.86, 1.08)
-```
-
-Built-in effects: `noise_glow`, `frost`, `ripple`, `gradient_mesh`,
-`film_grain`. Your own shader: put `<name>.wgsl` (a `struct Uniforms`
-starting `time: f32, size: vec2f` and `fn shade(uv: vec2f, u: Uniforms) ->
-vec4f`) in a `shaders/` directory of your package, run `moon run dev.mbtx
-shaders`, commit `shaders_generated.mbt`, and pass `program=<name>_shader`
-with `@motion.float`/`float2`/`rgba` uniforms. Snapshots render shaders offscreen; `verify` checks the uniform
-values sent to the GPU against the core (pixels are not verified). See
-DESIGN.md, "Shader nodes".
-
-## Gallery
-
-Every example, recorded offscreen at 2x and 60 fps from its scripted event
-trace (`moon run dev.mbtx film`, which writes `docs/film/<name>.webp` and
-`.mp4`). The cursor and click rings show pointer events; a caption shows
-other input changes. Shader nodes render through the offscreen Metal path.
-Pull requests get every recording as a sticky comment
-(`.github/workflows/film.yml`).
-
-### toggle
-
-Switch: spring flip, pressed stretch, interrupted mid-flight.
-
-![toggle](docs/film/toggle.webp)
-
-### checkmark
-
-Badge: disc pop, ripple, replicated burst and trim draw-on; click to squash.
-
-![checkmark](docs/film/checkmark.webp)
-
-### gallery
-
-Test sheet of every natively lowered channel: outline clamp, morph, trim, shadow, nested loops.
-
-![gallery](docs/film/gallery.webp)
-
-### lab
-
-Native-lowering lab: state machine, springs, gradients, dashes, morphs, replicators and drives, all played by Core Animation.
-
-![lab](docs/film/lab.webp)
-
-### voice-orb
-
-Recording orb: GPU noise-glow shader driven by a smoothed level, pulsing rings.
-
-![voice-orb](docs/film/voice-orb.webp)
-
-### glass-card
-
-Frosted-glass shader card on a mesh gradient; press ripples, hover lights the rim.
-
-![glass-card](docs/film/glass-card.webp)
-
-### onboarding
-
-Imported SVG illustration springs in; a scroll input parallaxes its layers (CoreText-measured text).
-
-![onboarding](docs/film/onboarding.webp)
-
-### like-button
-
-Heart: press squash, outline-to-fill morph, ring and replicated burst, rolling count.
-
-![like-button](docs/film/like-button.webp)
-
-### loader-to-result
-
-Spinner arc chases its tail, then morphs into a check or a shaking cross.
-
-![loader-to-result](docs/film/loader-to-result.webp)
-
-### tab-bar
-
-Pill indicator on two springs stretches to the target tab; icons scale, tint and rise.
-
-![tab-bar](docs/film/tab-bar.webp)
-
-### progress-ring
-
-Spring-smoothed gradient ring and percentage; completion pulse and check.
-
-![progress-ring](docs/film/progress-ring.webp)
-
-### download-button
-
-Pill to circular progress to check and back; the stop square cancels.
-
-![download-button](docs/film/download-button.webp)
-
-### notification-stack
-
-Cards drop in on staggered springs, stack with depth, swipe away on dismiss.
-
-![notification-stack](docs/film/notification-stack.webp)
-
-### confetti
-
-One-shot burst: five replicators of shapes and tints, then streamers rain down.
-
-![confetti](docs/film/confetti.webp)
-
-### skeleton-shimmer
-
-Placeholder rows with a staggered gradient glint, crossfading to real content.
-
-![skeleton-shimmer](docs/film/skeleton-shimmer.webp)
+Built on [opraying](https://github.com/opraying)'s MoonBit packages (`objc2`, `ui-native`).
