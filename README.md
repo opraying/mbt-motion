@@ -30,6 +30,7 @@ let scene = s.build()
 | `macos/ca/` | Layer tree, native animations, sampler, presentation-layer measuring. |
 | `macos/demo/` | Side-by-side window, headless snapshots, `--verify`. |
 | `macos/film/` | Deterministic WebP + MP4 recordings of every example, via [mbt-film](https://github.com/saiashirwad/mbt-film). |
+| `macos/preview/` | Authoring preview: scrubber, speed, generated input controls, state readout, hot reload. |
 
 ## Run
 
@@ -40,6 +41,9 @@ moon run dev.mbtx verify [example...]         # native and sampled layers vs cor
 moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5
 moon run dev.mbtx film [example...]                # docs/film/<name>.webp + .mp4, 60 fps, 2x
 moon run dev.mbtx run toggle [--script] [--at T] [--seconds N] # window (pointer drives it)
+moon run dev.mbtx preview [example]           # authoring window; rebuilds and relaunches on .mbt changes
+# headless preview window (controls included), built by `preview`:
+_build/native/release/build/saiashirwad/motion/macos/preview/preview.exe inputs --snapshot out.png --at 0.6 --set size=1.3 mood=warm
 ```
 
 `--snapshot` never shows a window or activates the app: the sampler sets

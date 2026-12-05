@@ -9,9 +9,11 @@ import {
 
 ///|
 /// MoonBit automation for mbt-motion:
-///   moon run dev.mbtx <check|run|verify|film|fetch-vendor> [args...]
+///   moon run dev.mbtx <check|run|verify|film|preview|fetch-vendor> [args...]
 ///   run [example] [--script] [--seconds N]; verify [example...]
 ///   film [example...] [--out docs/film]: WebP + MP4 recordings (FILM_* env)
+///   preview [example]: builds and opens the authoring preview, then rebuilds
+///   and relaunches it (same example, time and inputs) when a .mbt changes
 
 ///|
 let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
@@ -37,6 +39,7 @@ let film_vendor : Array[(String, String, String)] = [
 ///|
 let native_pkgs : Array[String] = [
   "core", "motion", "examples", "lower", "macos/ca", "macos/demo", "macos/film",
+  "macos/preview",
 ]
 
 ///|
@@ -47,6 +50,12 @@ let film_exe : String = "_build/native/release/build/saiashirwad/motion/macos/fi
 
 ///|
 let demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/demo/demo.exe"
+
+///|
+let preview_exe : String = "_build/native/release/build/saiashirwad/motion/macos/preview/preview.exe"
+
+///|
+let preview_state : String = "_build/preview-state.txt"
 
 ///|
 fn fail(msg : String) -> Unit {
@@ -82,13 +91,11 @@ async fn run_status(
 
 ///|
 async fn capture_opt(prog : String, args : Array[String]) -> String? {
-  let res = @process.run(
-    prog,
-    args,
-    stdout=Collect,
-    stderr=Discard,
-    accepted_exit_code=fn(_) { true },
-  )
+  let res = @process.run(prog, args, stdout=Collect, stderr=Discard, accepted_exit_code=fn(
+    _,
+  ) {
+    true
+  })
   if res.exit_code == 0 {
     Some(res.stdout_text().trim().to_owned())
   } else {
@@ -141,7 +148,9 @@ async fn cmd_fetch_vendor() -> Unit {
     run_cmd("git", [
       "-C", generated, "fetch", "--depth", "1", "origin", objc2_generated_sha,
     ])
-    run_cmd("git", ["-C", generated, "checkout", "-q", "--detach", objc2_generated_sha])
+    run_cmd("git", [
+      "-C", generated, "checkout", "-q", "--detach", objc2_generated_sha,
+    ])
   }
   println("vendor/mbt-objc2 at \{objc2_sha}")
   for entry in film_vendor {
@@ -150,7 +159,11 @@ async fn cmd_fetch_vendor() -> Unit {
     if !@fs.exists("\{dir}/.git") {
       run_cmd("git", ["init", "-q", dir])
       run_cmd("git", [
-        "-C", dir, "remote", "add", "origin",
+        "-C",
+        dir,
+        "remote",
+        "add",
+        "origin",
         "https://github.com/\{owner}/\{repo}.git",
       ])
     }
@@ -186,9 +199,24 @@ async fn cmd_check() -> Unit {
   js_env["MBT_TARGET"] = "js"
   let steps : Array[(String, Array[String], Map[String, String])] = [
     ("moon", with_pkgs(["fmt", "--check"], native_pkgs), env),
-    ("moon", with_pkgs(["check", "--deny-warn", "--target", "native"], native_pkgs), env),
-    ("moon", with_pkgs(["check", "--deny-warn", "--target", "js"], pure_pkgs), js_env),
-    ("moon", with_pkgs(["test", "--target", "native", "macos/ca"], pure_pkgs), env),
+    (
+      "moon",
+      with_pkgs(["check", "--deny-warn", "--target", "native"], native_pkgs),
+      env,
+    ),
+    (
+      "moon",
+      with_pkgs(["check", "--deny-warn", "--target", "js"], pure_pkgs),
+      js_env,
+    ),
+    (
+      "moon",
+      with_pkgs(
+        ["test", "--target", "native", "macos/ca", "macos/preview"],
+        pure_pkgs,
+      ),
+      env,
+    ),
     ("moon", with_pkgs(["test", "--target", "js"], pure_pkgs), js_env),
     ("moon", with_pkgs(["info", "--target", "native"], native_pkgs), env),
   ]
@@ -253,10 +281,99 @@ async fn cmd_verify(args : Array[String]) -> Unit {
 }
 
 ///|
+async fn build_preview() -> Bool {
+  ensure_vendor()
+  run_status(
+    "moon",
+    ["build", "--target", "native", "--release", "macos/preview"],
+    extra_env=mac_env(),
+  ) ==
+  0
+}
+
+///|
+/// Every source file with its modification time; it changes when any does.
+async fn source_stamp() -> String {
+  let out = StringBuilder()
+  let skip = ["_build", "vendor", ".git", ".mooncakes", ".moon"]
+  @fs.walk(
+    ".",
+    (dir, names) => {
+      for name in names {
+        if name.has_suffix(".mbt") || name == "moon.pkg" || name == "moon.mod" {
+          let path = "\{dir}/\{name}"
+          out.write_string("\{path}:\{@fs.mtime(path).msec()};")
+        }
+      }
+    },
+    exclude=path => path.split("/").any(part => skip.contains(part.to_owned())),
+    max_concurrency=1,
+  )
+  out.to_string()
+}
+
+///|
+/// Builds and opens the preview, then polls the sources: on a change it
+/// rebuilds and relaunches, and the new window picks up the example, time,
+/// speed and input values from `preview_state`. A failed build leaves the
+/// running window alone. Exits when the window is closed.
+async fn cmd_preview(args : Array[String]) -> Unit {
+  if !build_preview() {
+    fail("preview build failed")
+  }
+  @fs.mkdir("_build", recursive=true, allow_existing=true)
+  @fs.remove(preview_state, allow_missing=true)
+  let exe = match @env.get_env_var("MOTION_PREVIEW_EXE") {
+    Some(path) if !path.is_empty() => path
+    _ => preview_exe
+  }
+  @async.with_task_group(group => {
+    let launch = () => {
+      @process.spawn(
+        group,
+        exe,
+        with_pkgs(["--state", preview_state], args),
+        stdout=Inherit,
+        stderr=Inherit,
+        no_wait=true,
+      )
+    }
+    let mut proc = launch()
+    let mut last = source_stamp()
+    println("preview: watching .mbt files (close the window to stop)")
+    for ;; {
+      @async.sleep(400)
+      if proc.try_wait() is Some(_) {
+        println("preview: window closed")
+        break
+      }
+      let now = source_stamp()
+      if now == last {
+        continue
+      }
+      last = now
+      println("preview: change detected, rebuilding")
+      if build_preview() {
+        proc.cancel()
+        ignore(proc.wait()) catch {
+          _ => ()
+        }
+        proc = launch()
+        println("preview: relaunched")
+      } else {
+        println("preview: build failed, keeping the running window")
+      }
+    }
+  })
+}
+
+///|
 async fn main {
   let args = @env.args()
   guard args.length() >= 2 else {
-    fail("usage: moon run dev.mbtx <check|run|verify|film|fetch-vendor> [args...]")
+    fail(
+      "usage: moon run dev.mbtx <check|run|verify|film|preview|fetch-vendor> [args...]",
+    )
     return
   }
   let rest = args[2:].to_owned()
@@ -265,6 +382,7 @@ async fn main {
     "run" => cmd_run(rest)
     "verify" => cmd_verify(rest)
     "film" => cmd_film(rest)
+    "preview" => cmd_preview(rest)
     "fetch-vendor" => cmd_fetch_vendor()
     other => fail("unknown command '\{other}'")
   }

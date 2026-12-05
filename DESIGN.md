@@ -14,6 +14,7 @@ Animation. This file is the contract between the packages; keep it current.
 | `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, plus the per-property native/sampler decision. |
 | `macos/ca` | Layer tree (`Stage`), native animations, sampler (`Stage::show`), presentation-layer measuring. |
 | `macos/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
+| `macos/preview` | Authoring preview: transport, scrubber, generated input controls, state readout, hot reload. |
 
 No external packages beyond mbt-objc2 (macOS only). opraying/taffy (layout
 helpers), opraying/reactive (binding inputs to app signals) and
@@ -281,3 +282,34 @@ mbt-film is vendored at a pinned SHA (`film_vendor` in `dev.mbtx`, with the
 The pinned commit is on the mbt-film branch `from-renderer-camera` (adds
 `Camera::from_renderer` and `Camera::tick(click~)`) and has to be pushed
 before CI can fetch it.
+
+### Preview (`macos/preview`)
+
+`moon run dev.mbtx preview [example]` builds and opens one window for authoring a
+scene; it then polls the mtimes of every `.mbt` (plus `moon.pkg`/`moon.mod`)
+outside `_build` and `vendor`, and on a change rebuilds and relaunches. A failed
+build leaves the running window alone. The new process restores example, time,
+speed, play state, input values and window position from
+`_build/preview-state.txt` (`--state`; the app rewrites it every 0.5 s and on
+close).
+
+- Transport: play/pause, restart, speed 0.25x/0.5x/1x, a scrubber over
+  `Example.cycle` seconds. Reaching the end restarts at 0 keeping the input values.
+  Scrubbing pauses and seeks: the native clock gets `speed = 0` and
+  `timeOffset = origin + t` (`Stage::seek`), the sampler draws `frame(t)`.
+  Playing uses `Stage::play(from: t)` and sets the layer speed to the chosen one.
+- Inputs: `controls(scene)` maps each input to a widget: `BoolIn` to a checkbox,
+  `NumberIn` to a slider over its range, `TriggerIn` to a button, `ChoiceIn` to
+  a segmented control. A change is an `Act` event at the current time. Editing
+  an earlier time drops the events after it (a branch), so scrubbing back shows
+  history. Pointer events over the stage reach the scene as in the demo.
+- Readout: the active state of every layer and every input value at `t`.
+- Picker: the library examples plus `inputs`, a preview-only scene with a number,
+  choice, bool and trigger.
+- Headless: `preview [example] --snapshot out.png [--at T] [--set name=value ...]`
+  draws the whole window (controls included) into a PNG without showing it. It
+  uses the sampler only; `--set` inputs apply at time 0 (a trigger is fired at 0).
+  `--state file` and `--seconds N` serve the relaunch loop.
+- Pure and tested: `controls`, `Control::action`, `parse_action`, `Clock`,
+  `Session` (event log, restart, restore) and `Saved` (the state file, `key=value`
+  lines; inputs as `set.<name>=<value>`).
