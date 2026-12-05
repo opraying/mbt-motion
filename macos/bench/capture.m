@@ -189,9 +189,10 @@ int32_t mbtm_bench_renderer_start(void *layer_obj, int32_t w, int32_t h, double 
 }
 @end
 
-int32_t mbtm_bench_window_start(int64_t window_number, double fps, double scale) {
-  frames_lock = [NSLock new];
-  running = 1;
+// The window server lists a newly ordered-front window only after it has
+// actually reached the screen, which can take a few run-loop turns. So the
+// lookup retries every 100 ms for up to 3 s before giving up.
+static void start_window_capture(int64_t window_number, double fps, double scale, int attempt) {
   [SCShareableContent getShareableContentExcludingDesktopWindows:YES
                                              onScreenWindowsOnly:YES
                                                completionHandler:^(SCShareableContent *content, NSError *error) {
@@ -204,7 +205,17 @@ int32_t mbtm_bench_window_start(int64_t window_number, double fps, double scale)
     for (SCWindow *w in content.windows) {
       if ((int64_t)w.windowID == window_number) found = w;
     }
-    if (!found) { fail_with(@"window not found among on-screen windows"); return; }
+    if (!found) {
+      if (attempt < 30 && running) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC),
+                       dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+          start_window_capture(window_number, fps, scale, attempt + 1);
+        });
+      } else {
+        fail_with(@"window not found among on-screen windows after 3 s");
+      }
+      return;
+    }
     SCContentFilter *filter = [[SCContentFilter alloc] initWithDesktopIndependentWindow:found];
     SCStreamConfiguration *config = [SCStreamConfiguration new];
     config.width = (size_t)(found.frame.size.width * scale);
@@ -228,6 +239,12 @@ int32_t mbtm_bench_window_start(int64_t window_number, double fps, double scale)
       else state = 1;
     }];
   }];
+}
+
+int32_t mbtm_bench_window_start(int64_t window_number, double fps, double scale) {
+  frames_lock = [NSLock new];
+  running = 1;
+  start_window_capture(window_number, fps, scale, 0);
   return 0;
 }
 
