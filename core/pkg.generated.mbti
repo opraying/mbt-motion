@@ -496,9 +496,20 @@ pub fn Segment::end(Self) -> (Double, Double)
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Shader {
-  source : String
+  program : ShaderProgram
   uniforms : Array[Uniform]
 }
+
+#derive(Eq, @debug.Debug)
+pub struct ShaderProgram {
+  name : String
+  fields : Array[(String, UniformType)]
+  wgsl : String
+  msl : String
+  vertex : String
+  fragment : String
+}
+pub fn ShaderProgram::generated(name~ : String, fields~ : Array[(String, UniformType)], wgsl~ : String, msl~ : String, vertex~ : String, fragment~ : String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Shadow {
@@ -591,6 +602,15 @@ pub(all) struct Uniform {
   name : String
   init : Value
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UniformType {
+  F32
+  Vec2f
+  Vec4f
+}
+pub fn UniformType::of(Value) -> Self?
+pub fn UniformType::zero(Self) -> Value
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Value {

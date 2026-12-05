@@ -9,13 +9,14 @@ import {
 
 ///|
 /// MoonBit automation for mbt-motion:
-///   moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor|fetch-wgpu> [args...]
+///   moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor|shaders> [args...]
 ///   run [example] [--script] [--seconds N]; verify [example...]
 ///   film [example...] [--out docs/film]: WebP + MP4 recordings (FILM_* env)
 ///   preview [example]: builds and opens the authoring preview, then rebuilds
 ///   and relaunches it (same example, time and inputs) when a .mbt changes
 ///   ui-snapshot --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]
-///   fetch-wgpu: builds the wgpu-native kit opraying/webgpu links (cargo)
+///   shaders [--check]: translates each package's shaders/*.wgsl to MSL with
+///   naga and writes its shaders_generated.mbt (see DESIGN.md, Shader nodes)
 
 ///|
 let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
@@ -37,7 +38,6 @@ let vendor_repos : Array[(String, String, String)] = [
   ("opraying", "mbt-tailwind", "25b72569de9c107311c939a9307ee63663ee9b02"),
   ("opraying", "mbt-fabric", "5fcd9092296ba21350016468c2a6f62ac50c530a"),
   ("opraying", "mbt-js", "20bb779d454e574d76085d6204a8a90ba9970d7f"),
-  ("opraying", "mbt-webgpu", "afc001258f837c11aa97943afb8ecbe003a64119"),
 ]
 
 ///|
@@ -206,105 +206,431 @@ async fn git_pin(dir : String, url : String, sha : String) -> Unit {
 }
 
 ///|
-/// The wgpu-native static kit opraying/webgpu links (its
-/// `holt-wgpu30-589e6ca-extras` pin): wgpu-native at this commit with the
-/// patches vendored in mbt-webgpu, built with cargo for this target.
-let wgpu_base_commit : String = "589e6caa4e9fa5596f601e82ca5d3937a1afc829"
+/// The naga-cli release `shaders` translates WGSL to MSL with. Installed
+/// into `_tools/bin` with cargo when neither it nor a `naga` of this version
+/// on PATH is found.
+let naga_version : String = "31.0.1"
 
 ///|
-let wgpu_version : String = "30.0.1.1"
+/// The generated file `shaders` writes into each package with shaders.
+let shaders_file : String = "shaders_generated.mbt"
 
 ///|
-let wgpu_target : String = "aarch64-apple-darwin"
+/// Appended to every shader file before translation: the uniform binding
+/// and a full-box quad whose fragment premultiplies `shade`'s clamped
+/// straight colour. naga-cli cannot be given an MSL binding map, so it
+/// writes the binding as `[[user(fake0)]]`; `translate` rewrites that to
+/// `[[buffer(0)]]`, the slot the macOS backend binds the block to.
+let shader_epilogue : String =
+  #|
+  #|@group(0) @binding(0) var<uniform> motion_uniforms: Uniforms;
+  #|
+  #|struct MotionVertex {
+  #|  @builtin(position) position: vec4f,
+  #|  @location(0) uv: vec2f,
+  #|}
+  #|
+  #|@vertex
+  #|fn motion_vertex(@builtin(vertex_index) vid: u32) -> MotionVertex {
+  #|  let p = vec2f(f32(vid & 1u), f32(vid >> 1u));
+  #|  var out: MotionVertex;
+  #|  out.position = vec4f(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
+  #|  out.uv = p;
+  #|  return out;
+  #|}
+  #|
+  #|@fragment
+  #|fn motion_fragment(v: MotionVertex) -> @location(0) vec4f {
+  #|  let c = clamp(shade(v.uv, motion_uniforms), vec4f(0.0), vec4f(1.0));
+  #|  return vec4f(c.rgb * c.a, c.a);
+  #|}
+  #|
 
 ///|
-/// Where mbt-webgpu's prebuild finds the kit: `$WGPU_NATIVE_DIR/macos-aarch64`
-/// when set, else `~/.cache/mbt-webgpu/wgpu-native/macos-aarch64`.
-fn wgpu_kit_dir() -> String {
-  match @env.get_env_var("WGPU_NATIVE_DIR") {
-    Some(d) if !d.is_empty() => "\{d}/macos-aarch64"
-    _ => {
-      let home = @env.get_env_var("HOME").unwrap_or(".")
-      "\{home}/.cache/mbt-webgpu/wgpu-native/macos-aarch64"
+/// One shader file ready to embed: its composed WGSL (includes expanded,
+/// epilogue appended), uniform fields after `time` and `size` (name and
+/// `@core.UniformType` constructor), and, once translated, its MSL and
+/// entry points.
+priv struct ShaderSource {
+  stem : String
+  wgsl : String
+  fields : Array[(String, String)]
+  mut msl : String
+  mut vertex : String
+  mut fragment : String
+}
+
+///|
+/// The pinned naga, if one is installed.
+async fn find_naga() -> String? {
+  for exe in ["_tools/bin/naga", "naga"] {
+    let version = capture_opt(exe, ["--version"]) catch { _ => None }
+    if version == Some(naga_version) {
+      return Some(exe)
+    }
+  }
+  None
+}
+
+///|
+async fn ensure_naga() -> String {
+  match find_naga() {
+    Some(exe) => exe
+    None => {
+      let root = "\{@env.current_dir().unwrap_or(".")}/_tools"
+      println("Installing naga-cli \{naga_version} into _tools (cargo)...")
+      let code = run_status("cargo", [
+        "install", "naga-cli", "--version", naga_version, "--locked", "--root", root,
+      ])
+      if code != 0 {
+        fail("cargo install naga-cli failed")
+      }
+      "_tools/bin/naga"
     }
   }
 }
 
 ///|
-/// Builds the wgpu-native kit into `wgpu_kit_dir()` unless it is there:
-/// clone at the base commit, apply mbt-webgpu's patches (holt-extras first;
-/// it already carries wgpu-core-30's src/lib.rs hunks, so that file is
-/// excluded from the second patch), `cargo build --release`, copy the
-/// static library and headers.
-async fn cmd_fetch_wgpu() -> Unit {
-  let kit = wgpu_kit_dir()
-  let files = [
-    "\{kit}/lib/libwgpu_native.a", "\{kit}/include/webgpu/webgpu.h", "\{kit}/include/webgpu/wgpu.h",
+/// Every package with shaders: a `shaders/` directory holding `.wgsl` files
+/// directly inside a MoonBit package directory (one with `moon.pkg`), as
+/// (package directory, sorted file names).
+async fn shader_packages() -> Array[(String, Array[String])] {
+  let found : Array[(String, Array[String])] = []
+  let skip = [
+    "_build", "vendor", ".git", ".mooncakes", ".moon", "_tools", "node_modules",
   ]
-  let mut present = true
-  for f in files {
-    if !@fs.exists(f) {
-      present = false
+  @fs.walk(
+    ".",
+    (dir, names) => {
+      let wgsl = names.filter(n => n.has_suffix(".wgsl"))
+      if dir.has_suffix("/shaders") && !wgsl.is_empty() {
+        let mut pkg = dir[:dir.length() - "/shaders".length()].to_owned()
+        if pkg.has_prefix("./") {
+          pkg = pkg[2:].to_owned()
+        }
+        if @fs.exists("\{pkg}/moon.pkg") {
+          found.push((pkg, wgsl))
+        }
+      }
+    },
+    exclude=path => path.split("/").any(part => skip.contains(part.to_owned())),
+    max_concurrency=1,
+  )
+  found.sort_by((a, b) => alphabetical(a.0, b.0))
+  found
+}
+
+///|
+/// Character-by-character order (`String::compare` puts shorter first).
+fn alphabetical(a : String, b : String) -> Int {
+  let (x, y) = (a.to_array(), b.to_array())
+  let n = if x.length() < y.length() { x.length() } else { y.length() }
+  for i in 0..<n {
+    if x[i] != y[i] {
+      return x[i].compare(y[i])
     }
   }
-  if present {
-    println("wgpu-native kit present at \{kit}")
-    return
+  x.length().compare(y.length())
+}
+
+///|
+/// The shader file with every `// #include _name.wgsl` line replaced by
+/// that file of the same directory (partials start with `_`).
+async fn expand_includes(dir : String, file : String, depth : Int) -> String {
+  if depth > 8 {
+    fail("\{dir}/\{file}: includes nest too deep")
   }
-  if !@fs.exists("vendor/mbt-webgpu/.git") {
-    cmd_fetch_vendor()
+  let out = StringBuilder()
+  let text = @fs.read_text("\{dir}/\{file}")
+  for line in text.split("\n") {
+    let t = line.trim().to_owned()
+    if t.has_prefix("// #include ") {
+      let name = t["// #include ".length():].trim().to_owned()
+      if !name.has_prefix("_") || !name.has_suffix(".wgsl") {
+        fail("\{dir}/\{file}: can only include _*.wgsl partials, not '\{name}'")
+      }
+      out.write_string(expand_includes(dir, name, depth + 1).trim_end(chars="\n").to_owned())
+      out.write_string("\n")
+    } else {
+      out.write_string("\{line}\n")
+    }
   }
-  let cwd = @env.current_dir().unwrap_or(".")
-  let patches = "\{cwd}/vendor/mbt-webgpu/WebGPUWgpuFfi/native/patches"
-  let home = @env.get_env_var("HOME").unwrap_or(".")
-  let src = "\{home}/.cache/mbt-webgpu/src/wgpu-native"
-  @fs.mkdir(src, recursive=true, allow_existing=true)
-  if !@fs.exists("\{src}/.git") {
-    run_cmd("git", ["init", "-q", src])
-    run_cmd("git", [
-      "-C", src, "remote", "add", "origin", "https://github.com/gfx-rs/wgpu-native.git",
-    ])
+  out.to_string()
+}
+
+///|
+fn is_shader_name(s : String) -> Bool {
+  if s.is_empty() {
+    return false
   }
-  println("Building wgpu-native \{wgpu_base_commit} for \{wgpu_target}...")
-  run_cmd("git", ["-C", src, "fetch", "--depth", "1", "origin", wgpu_base_commit])
-  run_cmd("git", ["-C", src, "reset", "-q", "--hard", wgpu_base_commit])
-  run_cmd("git", ["-C", src, "clean", "-q", "-fd"])
-  run_cmd("git", [
-    "-C", src, "submodule", "update", "--init", "--depth", "1",
-  ])
-  run_cmd("git", ["-C", src, "apply", "\{patches}/holt-extras.patch"])
-  run_cmd("git", [
-    "-C", src, "apply", "--exclude=src/lib.rs", "\{patches}/wgpu-core-30.patch",
-  ])
-  let built = run_status(
-    "cargo",
-    [
-      "build", "--release", "--target", wgpu_target, "--manifest-path", "\{src}/Cargo.toml",
-    ],
-    extra_env={ "WGPU_NATIVE_VERSION": wgpu_version },
+  for i, c in s {
+    let ok = (c >= 'a' && c <= 'z') || c == '_' || (i > 0 && c >= '0' && c <= '9')
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// The fields of the file's `struct Uniforms` after the `time: f32, size:
+/// vec2f` header, typed `F32`, `Vec2f` or `Vec4f`. Fails on anything else:
+/// the block layout (`NodeFrame::uniform_block`) knows only these.
+fn uniform_fields(path : String, src : String) -> Array[(String, String)] {
+  let code = src
+    .split("\n")
+    .map(l => match l.find("//") {
+      Some(i) => l[:i].to_owned()
+      None => l.to_owned()
+    })
+    .collect()
+    .join("\n")
+  guard code.find("struct Uniforms") is Some(at) else {
+    fail("\{path}: no 'struct Uniforms'")
+    return []
+  }
+  let rest = code[at:].to_owned()
+  guard rest.find("{") is Some(open) && rest.find("}") is Some(close) else {
+    fail("\{path}: malformed 'struct Uniforms'")
+    return []
+  }
+  let fields : Array[(String, String)] = []
+  for item in rest[open + 1:close].split(",") {
+    let item = item.trim().to_owned()
+    if item.is_empty() {
+      continue
+    }
+    let parts = item.split(":").map(p => p.trim().to_owned()).collect()
+    let ty = if parts.length() == 2 {
+      match parts[1] {
+        "f32" => "F32"
+        "vec2f" | "vec2<f32>" => "Vec2f"
+        "vec4f" | "vec4<f32>" => "Vec4f"
+        _ => ""
+      }
+    } else {
+      ""
+    }
+    if ty == "" {
+      fail("\{path}: uniform '\{item}' must be 'name: f32', 'vec2f' or 'vec4f'")
+    }
+    fields.push((parts[0], ty))
+  }
+  if fields.length() < 2 ||
+    fields[0] != ("time", "F32") ||
+    fields[1] != ("size", "Vec2f") {
+    fail("\{path}: Uniforms must start with 'time: f32, size: vec2f'")
+  }
+  if fields.length() - 2 > 32 {
+    fail("\{path}: at most 32 uniforms besides time and size")
+  }
+  fields[2:].to_owned()
+}
+
+///|
+/// The package's shader programs, composed and checked, not yet translated.
+async fn shader_sources(
+  pkg : String,
+  files : Array[String],
+) -> Array[ShaderSource] {
+  let dir = "\{pkg}/shaders"
+  let out = []
+  let files = files.copy()
+  files.sort_by(alphabetical)
+  for file in files {
+    if file.has_prefix("_") {
+      continue
+    }
+    let stem = file[:file.length() - ".wgsl".length()].to_owned()
+    if !is_shader_name(stem) {
+      fail("\{dir}/\{file}: shader file names are snake_case identifiers")
+    }
+    let body = expand_includes(dir, file, 0)
+    if !body.contains("fn shade(") {
+      fail("\{dir}/\{file}: no 'fn shade(uv: vec2f, u: Uniforms) -> vec4f'")
+    }
+    let fields = uniform_fields("\{dir}/\{file}", body)
+    let wgsl = "\{body.trim_end(chars="\n")}\n\{shader_epilogue}"
+    out.push({ stem, wgsl, fields, msl: "", vertex: "", fragment: "" })
+  }
+  out
+}
+
+///|
+/// Translates the shader with naga (which validates it first) and fills in
+/// its MSL and entry points.
+async fn translate(naga : String, pkg : String, s : ShaderSource) -> Unit {
+  let dir = "_build/shaders/\{pkg.replace_all(old="/", new="__")}"
+  @fs.mkdir(dir, recursive=true, allow_existing=true)
+  let input = "\{dir}/\{s.stem}.wgsl"
+  let output = "\{dir}/\{s.stem}.metal"
+  @fs.write_text(input, s.wgsl, create_mode=CreateOrTruncate)
+  if run_status(naga, [input, output]) != 0 {
+    fail("naga rejected \{pkg}/shaders/\{s.stem}.wgsl (composed: \{input})")
+  }
+  let msl = @fs.read_text(output)
+  let fake = "constant Uniforms& motion_uniforms [[user(fake0)]]"
+  let lines = msl.split("\n").map(l => l.trim_end().to_owned()).collect()
+  if lines.filter(l => l.contains(fake)).length() != 1 {
+    fail("\{input}: expected one '\{fake}' in naga's MSL")
+  }
+  let entry = (l : String) => {
+    let head = l[:l.find("(").unwrap_or(l.length())]
+    head.split(" ").map(p => p.to_owned()).collect().last().unwrap_or("")
+  }
+  for line in lines {
+    if line.has_prefix("vertex ") {
+      s.vertex = entry(line)
+    } else if line.has_prefix("fragment ") {
+      s.fragment = entry(line)
+    }
+  }
+  if s.vertex == "" || s.fragment == "" {
+    fail("\{input}: no vertex or fragment entry point in naga's MSL")
+  }
+  s.msl = lines
+    .join("\n")
+    .trim_end(chars="\n")
+    .to_owned()
+    .replace(
+      old="motion_uniforms [[user(fake0)]]",
+      new="motion_uniforms [[buffer(0)]]",
+    )
+}
+
+///|
+/// FNV-1a (64-bit) of the characters, as 16 hex digits.
+fn fnv1a64(s : String) -> String {
+  let mut h = 0xcbf29ce484222325UL
+  for c in s {
+    h = (h ^ c.to_int().to_uint64()) * 0x100000001b3UL
+  }
+  let out = StringBuilder()
+  for k = 15; k >= 0; k = k - 1 {
+    let d = ((h >> (k * 4)) & 15UL).to_int()
+    out.write_char(Int::unsafe_to_char(if d < 10 { 48 + d } else { 87 + d }))
+  }
+  out.to_string()
+}
+
+///|
+/// The generated file's stamp lines: one per shader, the hash of its
+/// composed WGSL. The check compares these when naga is not installed.
+fn shader_stamps(sources : Array[ShaderSource]) -> Array[String] {
+  sources.map(s => "// wgsl \{s.stem}.wgsl fnv1a64 \{fnv1a64(s.wgsl)}")
+}
+
+///|
+fn raw_string(out : StringBuilder, text : String) -> Unit {
+  for line in text.split("\n") {
+    out.write_string("  #|\{line.trim_end()}\n")
+  }
+}
+
+///|
+/// The MoonBit file embedding the package's shaders: per shader `<stem>_wgsl`
+/// and `<stem>_msl` sources and the `pub let <stem>_shader :
+/// @core.ShaderProgram` handle `Builder::shader` takes.
+fn shaders_mbt(sources : Array[ShaderSource]) -> String {
+  let out = StringBuilder()
+  out.write_string(
+    "// Generated by `moon run dev.mbtx shaders` from shaders/*.wgsl with naga\n",
   )
-  if built != 0 {
-    fail("cargo build of wgpu-native failed")
+  out.write_string(
+    "// \{naga_version}. Do not edit: change the .wgsl files and rerun it.\n",
+  )
+  for line in shader_stamps(sources) {
+    out.write_string("\{line}\n")
   }
-  @fs.mkdir("\{kit}/lib", recursive=true, allow_existing=true)
-  @fs.mkdir("\{kit}/include/webgpu", recursive=true, allow_existing=true)
-  run_cmd("cp", [
-    "\{src}/target/\{wgpu_target}/release/libwgpu_native.a", "\{kit}/lib/",
-  ])
-  run_cmd("cp", [
-    "\{src}/ffi/webgpu-headers/webgpu.h", "\{src}/ffi/wgpu.h", "\{kit}/include/webgpu/",
-  ])
-  println("wgpu-native kit at \{kit}")
+  for s in sources {
+    out.write_string("\n///|\nlet \{s.stem}_wgsl : String =\n")
+    raw_string(out, s.wgsl)
+    out.write_string("\n///|\nlet \{s.stem}_msl : String =\n")
+    raw_string(out, s.msl)
+    let fields = s.fields.map(f => "(\"\{f.0}\", \{f.1})").join(", ")
+    out.write_string("\n///|\n/// `shaders/\{s.stem}.wgsl` and its MSL translation.\n")
+    out.write_string(
+      "pub let \{s.stem}_shader : @core.ShaderProgram = @core.ShaderProgram::generated(\n",
+    )
+    out.write_string("  name=\"\{s.stem}\",\n")
+    // As moon fmt lays it out: one line when it fits in 80 columns.
+    let one = "  fields=[\{fields}],"
+    if one.length() <= 80 {
+      out.write_string("\{one}\n")
+    } else {
+      out.write_string("  fields=[\n")
+      for f in s.fields {
+        out.write_string("    (\"\{f.0}\", \{f.1}),\n")
+      }
+      out.write_string("  ],\n")
+    }
+    out.write_string("  wgsl=\{s.stem}_wgsl,\n  msl=\{s.stem}_msl,\n")
+    out.write_string(
+      "  vertex=\"\{s.vertex}\",\n  fragment=\"\{s.fragment}\",\n)\n",
+    )
+  }
+  out.to_string()
+}
+
+///|
+/// Translates every package's `shaders/*.wgsl` to MSL with naga and writes
+/// its `shaders_generated.mbt`. With `check`, writes nothing and fails if a
+/// generated file is stale: compared in full when the pinned naga is
+/// installed, else by the stamp (hash) of each shader's WGSL.
+async fn cmd_shaders(check~ : Bool) -> Unit {
+  let naga = if check { find_naga() } else { Some(ensure_naga()) }
+  if check && naga is None {
+    println(
+      "shaders: naga \{naga_version} not installed; checking WGSL hashes only",
+    )
+  }
+  let stale = []
+  for entry in shader_packages() {
+    let (pkg, files) = entry
+    let sources = shader_sources(pkg, files)
+    let path = "\{pkg}/\{shaders_file}"
+    let current = if @fs.exists(path) { @fs.read_text(path) } else { "" }
+    match naga {
+      Some(exe) => {
+        for s in sources {
+          translate(exe, pkg, s)
+        }
+        let text = shaders_mbt(sources)
+        if text != current {
+          if check {
+            stale.push(path)
+          } else {
+            @fs.write_text(path, text, create_mode=CreateOrTruncate)
+            println("shaders: wrote \{path}")
+          }
+        }
+      }
+      None => {
+        let have = current
+          .split("\n")
+          .filter(l => l.has_prefix("// wgsl "))
+          .map(l => l.to_owned())
+          .collect()
+        if have != shader_stamps(sources) {
+          stale.push(path)
+        }
+      }
+    }
+    println("shaders: \{pkg}: \{sources.length()} shader(s)")
+  }
+  if !stale.is_empty() {
+    fail(
+      "stale \{stale.join(", ")}; run 'moon run dev.mbtx shaders' and commit",
+    )
+  }
 }
 
 ///|
 async fn ensure_vendor() -> Unit {
   if !@fs.exists("vendor/mbt-objc2/QuartzCore") ||
-    !@fs.exists("vendor/mbt-ui-native/.git") ||
-    !@fs.exists("vendor/mbt-webgpu/.git") {
+    !@fs.exists("vendor/mbt-ui-native/.git") {
     cmd_fetch_vendor()
   }
-  cmd_fetch_wgpu()
 }
 
 ///|
@@ -322,6 +648,8 @@ async fn cmd_check() -> Unit {
   let env = mac_env()
   let js_env = env.copy()
   js_env["MBT_TARGET"] = "js"
+  println("==> shaders --check")
+  cmd_shaders(check=true)
   let steps : Array[(String, Array[String], Map[String, String])] = [
     ("moon", with_pkgs(["fmt", "--check"], native_pkgs), env),
     (
@@ -514,7 +842,7 @@ async fn main {
   let args = @env.args()
   guard args.length() >= 2 else {
     fail(
-      "usage: moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor|fetch-wgpu> [args...]",
+      "usage: moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor|shaders> [args...]",
     )
     return
   }
@@ -527,7 +855,7 @@ async fn main {
     "preview" => cmd_preview(rest)
     "ui-snapshot" => cmd_ui_snapshot(rest)
     "fetch-vendor" => cmd_fetch_vendor()
-    "fetch-wgpu" => cmd_fetch_wgpu()
+    "shaders" => cmd_shaders(check=rest.contains("--check"))
     other => fail("unknown command '\{other}'")
   }
 }

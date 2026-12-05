@@ -34,7 +34,7 @@ pub fn sample_object(@lower.Channel, @lower.Sample) -> @Foundation.NSObject
 
 pub fn shape_distance(Array[(Double, Double)], Array[(Double, Double)]) -> Double
 
-pub fn wgsl_program(@core.Shader) -> String
+pub let uniform_probe_shader : @core.ShaderProgram
 
 // Errors
 

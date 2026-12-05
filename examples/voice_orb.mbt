@@ -37,7 +37,7 @@ pub fn voice_orb() -> (@motion.Scene, VoiceOrb) {
     name="orb",
     size=(200, 200),
     at=(120, 120),
-    source=glow.source,
+    program=glow.program,
     uniforms=glow.uniforms,
   )
   let mic = s.group(name="mic", at=(120, 120))

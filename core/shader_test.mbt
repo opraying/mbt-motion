@@ -17,7 +17,14 @@ test "uniform block: header then uniforms at WGSL alignment" {
   let node = @core.Node::new(
     "fx",
     Shader({
-      source: "",
+      program: @core.ShaderProgram::generated(
+        name="test",
+        fields=[("a", F32), ("b", Vec2f), ("c", Vec4f)],
+        wgsl="",
+        msl="",
+        vertex="v",
+        fragment="f",
+      ),
       uniforms: [
         { name: "a", init: Num(0.5), },
         { name: "b", init: Vec(1.0, 2.0), },

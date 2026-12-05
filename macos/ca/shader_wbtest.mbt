@@ -1,5 +1,5 @@
 ///|
-test "built-in effects compile to WebGPU pipelines" {
+test "built-in effects compile to Metal pipelines" {
   guard gpu() is Some(g) else { return }
   let effects = [
     @motion.noise_glow(),
@@ -8,26 +8,91 @@ test "built-in effects compile to WebGPU pipelines" {
     @motion.gradient_mesh(),
     @motion.film_grain(),
   ]
+  let format = @Metal.MTLPixelFormat::rgba8_unorm()
   for fx in effects {
-    let shader : @core.Shader = { source: fx.source, uniforms: fx.uniforms, }
-    match program(g, shader, RGBA8Unorm) {
+    match pipeline(g, fx.program, format, "test") {
       Ok(_) => ()
-      Err(e) => fail("\{e}\n\{wgsl_program(shader)}")
+      Err(e) => fail("\{e}\n\{fx.program.msl}")
     }
   }
-  let broken : @core.Shader = { source: "fn shade(", uniforms: [], }
-  assert_true(program(g, broken, RGBA8Unorm) is Err(_))
+  assert_true(pipeline(g, uniform_probe_shader, format, "test") is Ok(_))
+  let broken = @core.ShaderProgram::generated(
+    name="broken",
+    fields=[],
+    wgsl="",
+    msl="float4 shade(",
+    vertex="motion_vertex",
+    fragment="motion_fragment",
+  )
+  assert_true(pipeline(g, broken, format, "test") is Err(_))
 }
 
 ///|
-test "a live shader node presents to its CAMetalLayer surface" {
+test "the GPU reads every uniform where uniform_block puts it" {
+  guard gpu() is Some(g) else { return }
+  let s = @motion.scene(width=100, height=100)
+  let want = [
+    0.05,
+    18.0 / 64.0,
+    0.5,
+    0.11,
+    0.17,
+    0.23,
+    0.29,
+    0.31,
+    0.37,
+    0.41,
+    0.43,
+    0.47,
+    0.53,
+    0.59,
+    0.61,
+    0.67,
+    0.71,
+    0.73,
+  ]
+  let probe = s.shader(
+    size=(18, 1),
+    at=(50, 50),
+    program=uniform_probe_shader,
+    uniforms=[
+      @motion.float("a", want[3]),
+      @motion.float2("b", (want[4], want[5])),
+      @motion.rgba("c", @core.Color::rgba(want[6], want[7], want[8], a=want[9])),
+      @motion.float("d", want[10]),
+      @motion.float2("e", (want[11], want[12])),
+      @motion.float("f", want[13]),
+      @motion.rgba(
+        "g",
+        @core.Color::rgba(want[14], want[15], want[16], a=want[17]),
+      ),
+    ],
+  )
+  let n = @core.Player::new(s.build()).frame(0.05).node(probe.node.id)
+  guard n.kind is Shader(shader) else { fail("not a shader") }
+  // time, size, a, pad, b, c, d, pad, e, f, pad x3, g: 24 slots.
+  assert_eq(n.uniform_block().length(), 24)
+  let view = ShaderView::new(shader, @QuartzCore.CALayer::new(), 1.0, true)
+  guard view.render(g, 18, 1, pack(n.uniform_block())) is Some(pixels) else {
+    fail("no pixels")
+  }
+  assert_eq(view.error, None)
+  for k, x in want {
+    let red = pixels[k * 4].to_int().to_double() / 255.0
+    assert_true((red - x).abs() <= 1.0 / 255.0, msg="slot \{k}: \{red} != \{x}")
+    assert_eq(pixels[k * 4 + 3], b'\xFF')
+  }
+}
+
+///|
+test "a live shader node presents to its CAMetalLayer" {
   guard gpu() is Some(_) else { return }
   let s = @motion.scene(width=100, height=100)
   let fx = @motion.ripple()
   let r = s.shader(
     size=(40, 30),
     at=(50, 50),
-    source=fx.source,
+    program=fx.program,
     uniforms=fx.uniforms,
   )
   let scene = s.build()

@@ -10,5 +10,4 @@ members = [
   "./vendor/mbt-tailwind",
   "./vendor/mbt-fabric",
   "./vendor/mbt-js",
-  "./vendor/mbt-webgpu",
 ]
