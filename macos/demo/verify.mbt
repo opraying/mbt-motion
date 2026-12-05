@@ -38,6 +38,56 @@ fn verify_times(example : @examples.Example) -> Array[Double] {
 }
 
 ///|
+/// Discrete windows the lowering emits while replaying the script (pure,
+/// no stage): each `(begin, end, change instants)`, e.g. a smoothed
+/// label's string at every rounding step. An interrupted window's later
+/// instants are never shown; checking near them is harmless.
+fn discrete_windows(
+  example : @examples.Example,
+) -> Array[(Double, Double, Array[Double])] {
+  let native = @lower.Native::new(example.scene)
+  let player = @core.Player::new(example.scene)
+  let out = []
+  let take = (ops : Array[@lower.Op]) => {
+    for op in ops {
+      for a in op.anims {
+        guard a.track.discrete && !a.hold && a.track.levels is [Span(b, l)] else {
+          continue
+        }
+        let instants = []
+        for k in 1..<a.track.values.length() {
+          if a.track.values[k] != a.track.values[k - 1] {
+            instants.push(b + a.track.times[k] * l)
+          }
+        }
+        if !instants.is_empty() {
+          out.push((b, b + l, instants))
+        }
+      }
+    }
+  }
+  take(native.react(player, 0.0))
+  let script = example.script
+  let mut next = 0
+  while true {
+    let at = if next < script.length() { script[next].at } else { 1.0e9 }
+    if player.next_pass(at) is Some(x) && x < 1.0e8 {
+      player.advance_to(x)
+      take(native.react(player, x))
+      continue
+    }
+    if next < script.length() {
+      player.send(script[next])
+      next += 1
+      take(native.react(player, at))
+      continue
+    }
+    break
+  }
+  out
+}
+
+///|
 fn fmt(x : Double) -> String {
   if x == 0.0 {
     "0"
@@ -128,7 +178,39 @@ fn verify(examples : Array[@examples.Example]) -> Int32 {
         times.push(e.at + d)
       }
     }
+    // Around every instant a discrete window (a smoothed label) changes
+    // its value, and between consecutive ones. The instant itself may
+    // round either way (Core Animation keeps key times in single
+    // precision), so times within 1e-4 s of one are skipped.
+    let windows = discrete_windows(example)
+    let instants = []
+    for w in windows {
+      let cs = w.2
+      for k, c in cs {
+        instants.push(c)
+        for d in [2.0e-4, 1.0e-3, 4.0e-3] {
+          times.push(c - d)
+          times.push(c + d)
+        }
+        if k + 1 < cs.length() {
+          times.push((c + cs[k + 1]) / 2.0)
+        }
+      }
+    }
+    instants.sort()
+    let near = (t : Double, eps : Double) => {
+      instants.iter().any(c => (t - c).abs() < eps)
+    }
+    let before = times.length()
+    let times = times.filter(t => !near(t, 1.0e-4))
+    let skipped = before - times.length()
     times.sort()
+    let words = scene.nodes
+      .mapi((id, _) => id)
+      .filter(id => native.owns(id, Words))
+    let mut text_checks = 0
+    let mut text_mid = 0
+    let mut text_near = 0
     let next = Ref(0)
     for t in times {
       catch_up(player, native, stage, example.script, next, t)
@@ -141,6 +223,13 @@ fn verify(examples : Array[@examples.Example]) -> Int32 {
       @QuartzCore.CATransaction::flush()
       stage.measure(frame, native_errors, native_only=true)
       stage.measure(frame, all)
+      text_checks += words.length()
+      if windows.iter().any(w => t > w.0 && t < w.1) {
+        text_mid += words.length()
+      }
+      if near(t, 5.0e-3) {
+        text_near += words.length()
+      }
     }
     stage.measure_replicators(native_errors)
     stage.container.remove_from_superlayer()
@@ -166,6 +255,11 @@ fn verify(examples : Array[@examples.Example]) -> Int32 {
     println(
       "    rendered: \{all_line}; discrete mismatches \{native_errors.flags + all.flags}",
     )
+    if !instants.is_empty() || !words.is_empty() {
+      println(
+        "    text:     \{text_checks} native string checks (\{text_mid} inside discrete windows, \{text_near} within 5 ms of one of \{instants.length()} change instants; \{skipped} times within 1e-4 s of one skipped)",
+      )
+    }
     for reason in sampled {
       println("    sampled:  \{reason}")
     }

@@ -322,9 +322,17 @@ node's layer) into three groups:
   drives: a scrub without smoothing is the scrubbed timeline's animation
   paused at `x * duration` (speed 0, `timeOffset`); a set-property drive
   without smoothing sets the model value; with smoothing, a fitted window
-  until it settles.
+  until it settles. A discrete channel driven through smoothing (a label's
+  `string` formatted from a smoothed number, a flag) cannot be fitted:
+  it gets a discrete window instead (`bake_discrete`), a
+  `CAKeyframeAnimation` in discrete calculation mode whose key times are
+  every instant the shown value changes over the blend (scanned at 1 ms,
+  each change halved down to 1e-9 s; "41%" to "42%" is one key). The
+  window lasts until the smoothed input is within 1e-9 of its range from
+  its target; the model holds the final value. An interruption lowers a
+  new window from the displayed (smoothed) value, like any live op.
 - **Sampled** (`plan.sampled`, each with its reason): what is left for
-  `Stage::show`. Today: smoothed label text, dash count changes, gradients
+  `Stage::show`. Today: dash count changes, gradients
   switching between linear and radial (or solids between differently shaped
   gradients), clipped cubics with no timing function, and replicated nodes
   of replicators that cannot be native.
@@ -372,6 +380,12 @@ every event: mid-blend, mid-interruption), applies the sampler and compares
 every presentation layer with the core frame (native channels separately,
 native replicator layers structurally); tolerances: position/size/outline
 0.01 pt, transform/opacity/colour/trim 1e-4, line width 1e-3, shadow 0.01.
+Strings and flags must match exactly. For discrete windows (smoothed
+labels) verify replays the script through a second, pure `Native` to
+collect every change instant and also checks 0.2, 1 and 4 ms either side
+of each and midway between neighbours; times within 0.1 ms of an instant
+are skipped (key times are single precision in Core Animation, so the
+exact instant may round either way). Its `text:` line counts them.
 `demo --snapshot out.png --at T` renders the sampler headless; with
 `--native` it draws the native stage's presentation layers (offscreen
 window, as verify; `renderInContext` ignores replicator instance colour and

@@ -303,7 +303,7 @@ test "live channels replay to the core evaluator through every event" {
 test "lab: everything interactive is live, a scrub is a paused animation" {
   let (scene, lab) = @examples.lab()
   let native = @lower.Native::new(scene)
-  assert_eq(native.plan.sampled, ["value.content: smoothed label text"])
+  assert_eq(native.plan.sampled, [])
   for
     entry in [
       (lab.card.id, @lower.Channel::Position),
@@ -336,4 +336,52 @@ test "lab: everything interactive is live, a scrub is a paused animation" {
   assert_true(
     ops[i].anims.length() > 0 && ops[i].anims.iter().all(a => a.additive),
   )
+}
+
+///|
+test "a smoothed label lowers to discrete string keyframes at every change" {
+  let (scene, r) = @examples.ring()
+  let native = @lower.Native::new(scene)
+  assert_eq(native.plan.sampled, [])
+  assert_true(native.live.contains((r.percent.id, @lower.Channel::Words)))
+  let player = @core.Player::new(scene)
+  ignore(native.react(player, 0.0))
+  let check = (at : Double) => {
+    let ops = native.react(player, at)
+    guard ops.search_by(op => op.node == r.percent.id && op.channel is Words)
+      is Some(i) else {
+      fail("no string op at \{at}")
+    }
+    guard ops[i].anims is [{ track, additive: false, hold: false, .. }] else {
+      fail("not one discrete window")
+    }
+    assert_true(track.discrete)
+    assert_eq(track.times.length(), track.values.length() + 1)
+    guard track.levels is [Span(begin, length)] else { fail("not a span") }
+    assert_eq(begin, at)
+    let text = (t : Double) => {
+      @lower.expected(player.frame(t).node(r.percent.id))
+    }
+    let words = (t : Double) => {
+      let all = text(t)
+      all[all.search_by(c => c.0 == @lower.Channel::Words).unwrap()].1
+    }
+    assert_eq(track.values[0], words(at + 1.0e-7))
+    // Each key is a change instant of the core's string, to 1e-9 s.
+    for k in 1..<track.values.length() {
+      let c = begin + track.times[k] * length
+      assert_eq(words(c - 2.0e-8), track.values[k - 1])
+      assert_eq(words(c + 2.0e-8), track.values[k])
+    }
+    // After the window the model holds the final string.
+    assert_eq(ops[i].model, Some(words(begin + length + 0.5)))
+    track.values.length()
+  }
+  player.send(@motion.at(0.3, r.progress.set(0.35)))
+  let first = check(0.3)
+  // 0% to 35% with spring overshoot: every percent is a key.
+  assert_true(first >= 36, msg="only \{first} strings")
+  // Interrupted mid-blend: the new window starts from the shown string.
+  player.send(@motion.at(0.45, r.progress.set(0.9)))
+  assert_true(check(0.45) > 20)
 }
