@@ -15,6 +15,10 @@ pub fn find(String) -> Example?
 
 pub fn gallery() -> @core.Scene
 
+pub fn lab() -> (@core.Scene, Lab)
+
+pub fn lab_script() -> Array[@core.Event]
+
 pub fn switch_(@motion.Builder, at~ : (Double, Double), name? : String) -> Switch
 
 pub fn toggle() -> (@core.Scene, Switch)
@@ -41,6 +45,20 @@ pub struct Example {
   scene : @core.Scene
   script : Array[@core.Event]
   cycle : Double
+}
+
+pub struct Lab {
+  card : @motion.Node
+  badge : @motion.Node
+  ring : @motion.Node
+  blob : @motion.Node
+  knob : @motion.Node
+  meter : @motion.Node
+  hot : @motion.BoolInput
+  mode : @motion.ChoiceInput
+  level : @motion.NumberInput
+  progress : @motion.NumberInput
+  pop : @motion.TriggerInput
 }
 
 pub struct Switch {

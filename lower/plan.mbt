@@ -88,7 +88,7 @@ pub(all) enum Sample {
 
 ///|
 /// One native animation: keyframes of one channel under nested levels.
-#derive(Debug)
+#derive(Eq, Debug)
 pub(all) struct Track {
   node : Int32
   channel : Channel
@@ -110,103 +110,179 @@ pub(all) struct Plan {
 ///|
 priv enum Source {
   Fixed(@core.Value)
-  Animated(Curve)
+  Animated(Array[Curve])
   Sampled(String)
+  Live
 }
 
 ///|
-fn replicated(scene : @core.Scene) -> @set.Set[Int32] {
-  let out = @set.Set([])
+/// Nodes inside each replicator's subtree (children, recursively).
+fn subtree(scene : @core.Scene, id : Int32) -> Array[Int32] {
+  let out = []
   fn mark(id : Int32) {
-    out.insert(id)
+    out.push(id)
     for c in scene.nodes[id].children {
       mark(c)
     }
   }
 
-  for node in scene.nodes {
-    if node.kind is Replicator(_) {
-      for c in node.children {
-        mark(c)
+  for c in scene.nodes[id].children {
+    mark(c)
+  }
+  out
+}
+
+///|
+/// Shape nodes whose fill is a gradient somewhere (base, any timeline,
+/// state target or drive): they draw their fill with a gradient layer.
+pub fn gradient_nodes(scene : @core.Scene) -> Array[Int32] {
+  let out = @set.Set([])
+  let check = (node : Int32, v : @core.Value) => {
+    if v is Paint(Linear(..) | Radial(..)) {
+      out.insert(node)
+    }
+  }
+  let timeline = (t : @core.Timeline) => {
+    for track in t.tracks {
+      if track.prop is Fill {
+        for k in track.keys {
+          if k.value is Set(v) {
+            check(track.node, v)
+          }
+        }
       }
     }
   }
-  out
+  for id, node in scene.nodes {
+    check(id, node.base_value(Fill))
+  }
+  timeline(scene.autoplay)
+  for layer in scene.layers {
+    for state in layer.states {
+      for target in state.set {
+        if target.prop is Fill {
+          check(target.node, target.value)
+        }
+      }
+      if state.play is Some(t) {
+        timeline(t)
+      }
+    }
+  }
+  for drive in scene.drives {
+    match drive.target {
+      SetProp(node, Fill, low, high, _) => {
+        check(node, low)
+        check(node, high)
+      }
+      Scrub(t) => timeline(t)
+      _ => ()
+    }
+  }
+  for shot in scene.oneshots {
+    timeline(shot.timeline)
+  }
+  let list = out.iter().to_array()
+  list.sort()
+  list.filter(id => scene.nodes[id].kind is (Rect | Ellipse | Path))
+}
+
+///|
+fn shift_levels(levels : Array[Level], by : Double) -> Array[Level] {
+  levels.mapi((i, level) => {
+    if i > 0 {
+      return level
+    }
+    match level {
+      Span(b, d) => Span(b + by, d)
+      Repeat(b, p, c, r) => Repeat(b + by, p, c, r)
+      From(b) => From(b + by)
+    }
+  })
+}
+
+///|
+/// Keyframe curves for the tracks `timeline` has for a property, read from
+/// scene time `origin`, `Start` resolving to `start`. A later track takes
+/// over at its first tween's start (a `From` level).
+fn timed(
+  timeline : @core.Timeline,
+  node : Int32,
+  prop : @core.Prop,
+  origin : Double,
+  start : @core.Value,
+) -> Source {
+  guard timeline.index.get(@core.slot(node, prop)) is Some(ids) else {
+    return Fixed(start)
+  }
+  let tracks = ids.map(i => timeline.tracks[i])
+  @core.stable_sort(tracks, t => t.begins)
+  if prop is Dashes {
+    let lengths = @set.Set([])
+    for track in tracks {
+      for k in track.keys {
+        let v = match k.value {
+          Start => start
+          Set(v) => v
+        }
+        lengths.insert(v.dashes().length())
+      }
+    }
+    if lengths.length() > 1 {
+      return Sampled("dash count changes")
+    }
+  }
+  let curves = []
+  for k, track in tracks {
+    let mut levels : Array[Level] = track.levels.map(r => {
+      Level::Repeat(r.begin, r.period, r.count, r.reverse)
+    })
+    if levels.is_empty() {
+      let last = track.keys[track.keys.length() - 1].at
+      if last <= 0.0 {
+        if tracks.length() == 1 {
+          return Fixed(@core.sample_keys(prop, track.keys, 1.0, start))
+        }
+        return Sampled("zero-length track among several")
+      }
+      // Past its end Core Animation reads a keyframe animation just
+      // before the end (measured: 1e-6 of it), which would miss a jump on
+      // the last key (a spring landing): hold the end a little longer.
+      levels.push(Span(0.0, last + 0.25))
+    }
+    if k > 0 {
+      levels = [From(track.begins), ..shift_levels(levels, -track.begins)]
+    }
+    match keyframes(prop, track.keys, start, shift_levels(levels, origin)) {
+      Some(curve) => curves.push(curve)
+      None => return Sampled("clipped cubic with no timing function")
+    }
+  }
+  Animated(curves)
 }
 
 ///|
 fn source(
   scene : @core.Scene,
   dynamic : @set.Set[Int32],
+  live : Bool,
   copies : @set.Set[Int32],
   node : Int32,
   prop : @core.Prop,
 ) -> Source {
   let base = scene.nodes[node].base_value(prop)
   let s = @core.slot(node, prop)
-  guard scene.autoplay.index.get(s) is Some(ids) else {
-    return if dynamic.contains(s) {
-      Sampled("state machine")
-    } else {
-      Fixed(base)
-    }
-  }
-  if dynamic.contains(s) {
-    return Sampled("state machine")
-  }
-  if copies.contains(node) {
+  let animated = scene.autoplay.index.contains(s)
+  if copies.contains(node) && (animated || dynamic.contains(s)) {
     return Sampled("replicated")
   }
-  if ids.length() > 1 {
-    return Sampled("animated in several loops")
+  if dynamic.contains(s) {
+    return if live { Live } else { Sampled("state machine") }
   }
-  let track = scene.autoplay.tracks[ids[0]]
-  if prop is Fill &&
-    track.keys.iter().any(k => !(k.value is (Start | Set(Paint(Solid(_)))))) {
-    return Sampled("gradient")
+  if !animated {
+    return Fixed(base)
   }
-  if prop is Dashes {
-    return Sampled("dash pattern")
-  }
-  let levels : Array[Level] = track.levels.map(r => {
-    Level::Repeat(r.begin, r.period, r.count, r.reverse)
-  })
-  if levels.is_empty() {
-    let last = track.keys[track.keys.length() - 1].at
-    if last <= 0.0 {
-      return Fixed(@core.sample_keys(prop, track.keys, 1.0, base))
-    }
-    levels.push(Span(0.0, last))
-  }
-  match keyframes(prop, track.keys, base, levels) {
-    Some(curve) => Animated(curve)
-    None =>
-      Sampled(
-        if track.keys.iter().any(k => k.ease is Spring(_)) {
-          "spring"
-        } else {
-          "clipped cubic with no timing function"
-        },
-      )
-  }
-}
-
-///|
-fn track(
-  node : Int32,
-  channel : Channel,
-  curve : Curve,
-  f : (@core.Value) -> Sample,
-) -> Track {
-  {
-    node,
-    channel,
-    levels: curve.levels,
-    discrete: curve.discrete,
-    times: curve.times,
-    values: curve.values.map(f),
-    timings: curve.timings,
-  }
+  timed(scene.autoplay, node, prop, 0.0, base)
 }
 
 ///|
@@ -354,8 +430,17 @@ fn step_of(channel : Channel) -> Double {
     LineWidth | ShadowRadius | DashPhase => 0.2
     Anchor | Rotation | ScaleX | ScaleY | Opacity | Fill | Stroke => 0.02
     StrokeStart | StrokeEnd | ShadowOpacity | ShadowColor => 0.02
-    Hidden | Words | Gradient | Dashes => 1.0 / 0.0
+    Gradient => 0.02
+    Dashes => 0.2
+    Hidden | Words => 1.0 / 0.0
   }
+}
+
+///|
+/// How close fitted keyframes (springs, blends, sampled windows) stay to
+/// the core evaluator, per channel.
+pub fn tolerance(channel : Channel) -> Double {
+  step_of(channel) * 5.0e-4
 }
 
 ///|
@@ -372,13 +457,16 @@ fn spread(a : Sample, b : Sample) -> Double {
     (Shape(RoundRect(w0, h0, r0)), Shape(RoundRect(w1, h1, r1))) =>
       most([d(w0, w1), d(h0, h1), d(r0, r1)])
     (Shape(Oval(w0, h0)), Shape(Oval(w1, h1))) => most([d(w0, w1), d(h0, h1)])
-    (Shape(Curve(p)), Shape(Curve(q))) =>
-      match
-        (@core.Value::Path(p).components(), @core.Value::Path(q).components()) {
-        (Some(x), Some(y)) if x.length() == y.length() =>
-          most(Array::makei(x.length(), i => d(x[i], y[i])))
-        _ => 0.0
+    (Shape(Curve(_)), Shape(Curve(_)))
+    | (Paint(_), Paint(_))
+    | (List(_), List(_)) => {
+      let (x, y) = (a.components(), b.components())
+      if x.length() == y.length() {
+        most(Array::makei(x.length(), i => d(x[i], y[i])))
+      } else {
+        0.0
       }
+    }
     _ => 0.0
   }
 }
@@ -399,6 +487,9 @@ pub fn Sample::lerp(a : Sample, b : Sample, u : Double) -> Sample {
       Shape(Oval(l(w0, w1), l(h0, h1)))
     (Shape(Curve(p)), Shape(Curve(q))) =>
       Shape(Curve(@core.mix(Path(p), Path(q), u).path()))
+    (Paint(p), Paint(q)) => Paint(@core.mix(Paint(p), Paint(q), u).paint())
+    (List(x), List(y)) if x.length() == y.length() =>
+      List(Array::makei(x.length(), i => l(x[i], y[i])))
     _ => if u < 1.0 { a } else { b }
   }
 }
@@ -445,12 +536,37 @@ pub fn subdivide(track : Track) -> Track {
     let (t0, t1) = (track.times[i], track.times[i + 1])
     let (v0, v1) = (track.values[i], track.values[i + 1])
     let raw = (spread(v0, v1) * steepest(timing) / step).ceil()
-    let n = if t1 <= t0 || raw <= 1.0 {
+    let mut n = if t1 <= t0 || raw <= 1.0 {
       1
     } else if raw > 256.0 {
       256
     } else {
       raw.to_int()
+    }
+    let progress = (s : Double) => {
+      match timing {
+        Linear => s
+        Cubic(_, b, _, d) => @core.bezier(b, d, s)
+      }
+    }
+    // Core Animation turns path control points in polar form: split until
+    // that stays within tolerance of the exact (linear) morph.
+    if (v0, v1) is (Shape(Curve(_)), Shape(Curve(_))) {
+      let fine = (n : Int32) => {
+        let mut ok = true
+        for k in 1..<=n {
+          let a = v0.lerp(v1, progress((k - 1).to_double() / n.to_double()))
+          let b = v0.lerp(v1, progress(k.to_double() / n.to_double()))
+          if (a, b) is (Shape(Curve(p)), Shape(Curve(q))) &&
+            polar_error(p, q) > tolerance(track.channel) {
+            ok = false
+          }
+        }
+        ok
+      }
+      while n < 1024 && !fine(n) {
+        n = n * 2
+      }
     }
     for k in 1..<=n {
       let s0 = (k - 1).to_double() / n.to_double()
@@ -482,41 +598,175 @@ fn color_sample(c : @core.Color) -> Sample {
 }
 
 ///|
-/// Lowers the autoplay timeline. Properties that cannot be lowered exactly,
-/// or that the state machine, drives or one-shots also write, are listed in
-/// `sampled` and left to the sampler.
-pub fn plan(scene : @core.Scene) -> Plan {
-  let plan = { tracks: [], sampled: [], }
+/// Values of a gradient fill as samples of one gradient kind and stop count
+/// (solid colours become that gradient in one colour), or `None` when the
+/// kinds differ or solids sit between differently shaped gradients.
+fn paint_samples(values : Array[@core.Value]) -> Array[Sample]? {
+  let paints = values.map(v => v.paint())
+  let gradients = paints.filter(p => !(p is Solid(_)))
+  let template : @core.Paint = match gradients.get(0) {
+    Some(g) => g
+    None =>
+      Linear(start=(0.5, 0.0), end=(0.5, 1.0), stops=[
+        { at: 0.0, color: @core.clear, },
+        { at: 1.0, color: @core.clear, },
+      ])
+  }
+  let shape = (p : @core.Paint) => {
+    match p {
+      Linear(start~, end~, stops~) => (0, start, end, stops.map(s => s.at))
+      Radial(center~, radius~, stops~) =>
+        (1, center, radius, stops.map(s => s.at))
+      Solid(_) => (2, (0.0, 0.0), (0.0, 0.0), [])
+    }
+  }
+  let mut n = 2
+  for g in gradients {
+    if shape(g).0 != shape(template).0 {
+      return None
+    }
+    if paints.iter().any(p => p is Solid(_)) && shape(g) != shape(template) {
+      return None
+    }
+    let (_, _, _, ats) = shape(g)
+    if ats.length() > n {
+      n = ats.length()
+    }
+  }
+  let pad = (stops : Array[@core.Stop]) => {
+    let out = stops.copy()
+    while out.length() < n {
+      out.push(out[out.length() - 1])
+    }
+    out
+  }
+  let recolor = (c : @core.Color) => {
+    let stops = match template {
+      Linear(stops~, ..) | Radial(stops~, ..) => stops
+      Solid(_) => []
+    }
+    stops.map(s => @core.Stop::{ at: s.at, color: c, })
+  }
+  Some(
+    paints.map(p => {
+      let out : @core.Paint = match (p, template) {
+        (Solid(c), Linear(start~, end~, ..)) =>
+          Linear(start~, end~, stops=pad(recolor(c)))
+        (Solid(c), Radial(center~, radius~, ..)) =>
+          Radial(center~, radius~, stops=pad(recolor(c)))
+        (Linear(start~, end~, stops~), _) =>
+          Linear(start~, end~, stops=pad(stops))
+        (Radial(center~, radius~, stops~), _) =>
+          Radial(center~, radius~, stops=pad(stops))
+        (Solid(c), Solid(_)) => Solid(c)
+      }
+      Sample::Paint(out)
+    }),
+  )
+}
+
+///|
+/// A value as a sample of `channel` (rotation in radians, visibility as
+/// `hidden`). Gradients go through `paint_samples`.
+pub fn sample_of(channel : Channel, v : @core.Value) -> Sample {
+  match channel {
+    Position | Anchor | Bounds | ShadowOffset => {
+      let (x, y) = v.vec()
+      Point(x, y)
+    }
+    Rotation => Scalar(v.num() * @math.PI / 180.0)
+    Hidden => Flag(!v.flag())
+    Fill | Stroke | ShadowColor => color_sample(v.color())
+    Gradient =>
+      match paint_samples([v]) {
+        Some(p) => p[0]
+        None => Paint(v.paint())
+      }
+    Dashes => List(v.dashes())
+    Words => Text(v.text())
+    Outline => Shape(Curve(v.path()))
+    _ => Scalar(v.num())
+  }
+}
+
+///|
+/// Tracks of `curves` on `channel`, or why they cannot be lowered.
+fn tracks_of(
+  id : Int32,
+  channel : Channel,
+  curves : Array[Curve],
+) -> Result[Array[Track], String] {
+  let out = []
+  for curve in curves {
+    let values = if channel is Gradient {
+      match paint_samples(curve.values) {
+        Some(v) => v
+        None => return Err("gradient kinds or shapes differ")
+      }
+    } else {
+      curve.values.map(v => sample_of(channel, v))
+    }
+    out.push({
+      node: id,
+      channel,
+      levels: curve.levels,
+      discrete: curve.discrete,
+      times: curve.times,
+      values,
+      timings: curve.timings,
+    })
+  }
+  Ok(out)
+}
+
+///|
+priv struct Lowered {
+  tracks : Array[Track]
+  sampled : Array[String]
+  sampled_nodes : @set.Set[Int32]
+}
+
+///|
+/// Lowers the autoplay timeline for every node outside `copies`. With
+/// `live`, slots the machine, drives or one-shots write are skipped (they
+/// are lowered at events).
+fn lower_nodes(
+  scene : @core.Scene,
+  live : Bool,
+  copies : @set.Set[Int32],
+  gradients : Array[Int32],
+) -> Lowered {
+  let out = { tracks: [], sampled: [], sampled_nodes: @set.Set([]), }
   let dynamic = scene.dynamic_slots()
-  let copies = replicated(scene)
   for id, node in scene.nodes {
-    let at = (p : @core.Prop) => source(scene, dynamic, copies, id, p)
+    let at = (p : @core.Prop) => source(scene, dynamic, live, copies, id, p)
     let note = (p : @core.Prop, s : Source) => {
       if s is Sampled(why) {
-        plan.sampled.push("\{node.name}.\{p.name()}: \{why}")
+        out.sampled.push("\{node.name}.\{p.name()}: \{why}")
+        out.sampled_nodes.insert(id)
       }
     }
-    let add = (channel : Channel, s : Source, f : (@core.Value) -> Sample) => {
-      if s is Animated(curve) {
-        plan.tracks.push(track(id, channel, curve, f))
+    let add = (p : @core.Prop, channel : Channel, s : Source) => {
+      if s is Animated(curves) {
+        match tracks_of(id, channel, curves) {
+          Ok(tracks) => out.tracks.append(tracks)
+          Err(why) => note(p, Sampled(why))
+        }
       }
     }
-    let each = (p : @core.Prop, channel : Channel, f : (@core.Value) -> Sample) => {
+    let each = (p : @core.Prop, channel : Channel) => {
       let s = at(p)
       note(p, s)
-      add(channel, s, f)
+      add(p, channel, s)
     }
-    let scalar = (v : @core.Value) => Sample::Scalar(v.num())
-    let point = (v : @core.Value) => {
-      let (x, y) = v.vec()
-      Sample::Point(x, y)
-    }
-    each(Position, Position, point)
-    each(Anchor, Anchor, point)
-    each(Opacity, Opacity, scalar)
-    each(Visible, Hidden, v => Flag(!v.flag()))
+    each(Position, Position)
+    each(Anchor, Anchor)
+    each(Opacity, Opacity)
+    each(Visible, Hidden)
     let pose = [at(Rotation), at(ScaleX), at(ScaleY)]
-    if pose.iter().any(s => s is Sampled(_)) {
+    if pose.iter().any(s => s is Live) {
+      ()
+    } else if pose.iter().any(s => s is Sampled(_)) {
       for p in [@core.Prop::Rotation, ScaleX, ScaleY] {
         note(
           p,
@@ -528,47 +778,49 @@ pub fn plan(scene : @core.Scene) -> Plan {
         )
       }
     } else {
-      add(Rotation, pose[0], v => Scalar(v.num() * @math.PI / 180.0))
-      add(ScaleX, pose[1], scalar)
-      add(ScaleY, pose[2], scalar)
+      add(Rotation, Rotation, pose[0])
+      add(ScaleX, ScaleX, pose[1])
+      add(ScaleY, ScaleY, pose[2])
     }
-    each(ShadowColor, ShadowColor, v => color_sample(v.color()))
-    each(ShadowOpacity, ShadowOpacity, scalar)
-    each(ShadowRadius, ShadowRadius, scalar)
-    each(ShadowOffset, ShadowOffset, point)
+    each(ShadowColor, ShadowColor)
+    each(ShadowOpacity, ShadowOpacity)
+    each(ShadowRadius, ShadowRadius)
+    each(ShadowOffset, ShadowOffset)
     let size = at(Size)
     let radius = at(CornerRadius)
     match node.kind {
       Rect | Ellipse => {
         let rect = node.kind is Rect
-        let sampled = size is Sampled(_) || (rect && radius is Sampled(_))
-        if sampled {
-          note(
-            Size,
-            if size is Sampled(_) {
-              size
-            } else {
-              Sampled("outline sampled")
-            },
-          )
+        let several = (s : Source) => s is Animated(c) && c.length() > 1
+        let sampled = size is Sampled(_) ||
+          (rect && radius is Sampled(_)) ||
+          several(size) ||
+          (rect && several(radius))
+        if size is Live || (rect && radius is Live) {
+          if !(size is Live) {
+            note(Size, size)
+            add(Size, Bounds, size)
+          }
+        } else if sampled {
+          let why = (s : Source) => {
+            match s {
+              Sampled(_) => s
+              _ if several(s) => Sampled("outline animated in several loops")
+              _ => Sampled("outline sampled")
+            }
+          }
+          note(Size, why(size))
           if rect {
-            note(
-              CornerRadius,
-              if radius is Sampled(_) {
-                radius
-              } else {
-                Sampled("outline sampled")
-              },
-            )
+            note(CornerRadius, why(radius))
           }
         } else {
-          add(Bounds, size, point)
+          add(Size, Bounds, size)
           let fixed_r = match radius {
             Fixed(v) => v.num()
             _ => 0.0
           }
           let push = (c : Curve, params : Array[(Double, Double, Double)]) => {
-            plan.tracks.push(
+            out.tracks.push(
               outline_track(
                 id,
                 rect,
@@ -576,29 +828,30 @@ pub fn plan(scene : @core.Scene) -> Plan {
                 c.times,
                 params,
                 c.timings,
-                plan.sampled,
+                out.sampled,
               ),
             )
           }
           match (size, radius) {
             (Animated(c), Fixed(_)) | (Animated(c), _) if !rect =>
-              push(c, c.values.map(v => (v.vec().0, v.vec().1, fixed_r)))
+              push(c[0], c[0].values.map(v => (v.vec().0, v.vec().1, fixed_r)))
             (Fixed(s), Animated(c)) if rect => {
               let (w, h) = s.vec()
-              push(c, c.values.map(v => (w, h, v.num())))
+              push(c[0], c[0].values.map(v => (w, h, v.num())))
             }
             (Animated(sc), Animated(rc)) if rect =>
-              if same_timing(sc, rc) {
+              if same_timing(sc[0], rc[0]) {
                 push(
-                  sc,
-                  sc.values.mapi((i, v) => {
-                    (v.vec().0, v.vec().1, rc.values[i].num())
+                  sc[0],
+                  sc[0].values.mapi((i, v) => {
+                    (v.vec().0, v.vec().1, rc[0].values[i].num())
                   }),
                 )
               } else {
-                plan.sampled.push(
+                out.sampled.push(
                   "\{node.name}.size: size and radius animate on different keyframes",
                 )
+                out.sampled_nodes.insert(id)
               }
             _ => ()
           }
@@ -606,36 +859,96 @@ pub fn plan(scene : @core.Scene) -> Plan {
       }
       _ => {
         note(Size, size)
-        add(Bounds, size, point)
+        add(Size, Bounds, size)
       }
     }
     match node.kind {
       Rect | Ellipse | Path => {
-        each(Fill, Fill, v => color_sample(v.color()))
-        each(Stroke, Stroke, v => color_sample(v.color()))
-        each(StrokeWidth, LineWidth, scalar)
-        each(TrimStart, StrokeStart, scalar)
-        each(TrimEnd, StrokeEnd, scalar)
-        each(DashPhase, DashPhase, scalar)
-        note(Dashes, at(Dashes))
+        each(Fill, if gradients.contains(id) { Gradient } else { Fill })
+        each(Stroke, Stroke)
+        each(StrokeWidth, LineWidth)
+        each(TrimStart, StrokeStart)
+        each(TrimEnd, StrokeEnd)
+        each(DashPhase, DashPhase)
+        each(Dashes, Dashes)
         if node.kind is Path {
-          // Core Animation does not interpolate rotating control points
-          // linearly (endpoints match, tangents drift ~0.1 pt).
-          let morph = match at(Shape) {
-            Animated(_) => Sampled("path morph")
-            other => other
-          }
-          note(Shape, morph)
+          each(Shape, Outline)
         }
       }
       Text(_) => {
-        each(Fill, Fill, v => color_sample(v.color()))
-        each(Content, Words, v => Text(v.text()))
+        each(Fill, Fill)
+        each(Content, Words)
       }
       _ => ()
     }
   }
-  { tracks: plan.tracks.map(subdivide), sampled: plan.sampled, }
+  { ..out, tracks: out.tracks.map(subdivide), }
+}
+
+///|
+/// Replicators that become a `CAReplicatorLayer`: not nested, and nothing
+/// in their subtree is written by the machine, drives or one-shots.
+fn replicator_candidates(scene : @core.Scene) -> Array[Int32] {
+  let dynamic = scene.dynamic_slots()
+  let inside = @set.Set([])
+  for id, node in scene.nodes {
+    if node.kind is Replicator(_) {
+      for c in subtree(scene, id) {
+        inside.insert(c)
+      }
+    }
+  }
+  let out = []
+  for id, node in scene.nodes {
+    guard node.kind is Replicator(_) && !inside.contains(id) else { continue }
+    let nodes = subtree(scene, id)
+    let nested = nodes.iter().any(c => scene.nodes[c].kind is Replicator(_))
+    let written = nodes
+      .iter()
+      .any(c => @core.props.iter().any(p => dynamic.contains(@core.slot(c, p))))
+    if !nested && !written {
+      out.push(id)
+    }
+  }
+  out
+}
+
+///|
+/// Static lowering: tracks, sampled reasons, native replicators.
+fn lower_static(scene : @core.Scene, live : Bool) -> (Lowered, Array[Int32]) {
+  let gradients = gradient_nodes(scene)
+  let mut natives = replicator_candidates(scene)
+  let copies_of = (natives : Array[Int32]) => {
+    let copies = @set.Set([])
+    for id, node in scene.nodes {
+      if node.kind is Replicator(_) && !natives.contains(id) {
+        for c in subtree(scene, id) {
+          copies.insert(c)
+        }
+      }
+    }
+    copies
+  }
+  for _ in 0..<4 {
+    let lowered = lower_nodes(scene, live, copies_of(natives), gradients)
+    let kept = natives.filter(r => {
+      !subtree(scene, r).iter().any(c => lowered.sampled_nodes.contains(c))
+    })
+    if kept.length() == natives.length() {
+      return (lowered, natives)
+    }
+    natives = kept
+  }
+  (lower_nodes(scene, live, copies_of(natives), gradients), natives)
+}
+
+///|
+/// Lowers the autoplay timeline. Properties that cannot be lowered exactly,
+/// or that the state machine, drives or one-shots also write, are listed in
+/// `sampled` and left to the sampler (`Native` lowers those at events).
+pub fn plan(scene : @core.Scene) -> Plan {
+  let (lowered, _) = lower_static(scene, false)
+  { tracks: lowered.tracks, sampled: lowered.sampled, }
 }
 
 ///|

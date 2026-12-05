@@ -11,7 +11,7 @@ pub struct Example {
 
 ///|
 pub fn all() -> Array[Example] {
-  [toggle_example(), checkmark_example(), gallery_example()]
+  [toggle_example(), checkmark_example(), gallery_example(), lab_example()]
 }
 
 ///|

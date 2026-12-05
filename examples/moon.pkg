@@ -1,5 +1,6 @@
 import {
   "saiashirwad/motion/motion",
+  "moonbitlang/core/math",
 }
 
 import {

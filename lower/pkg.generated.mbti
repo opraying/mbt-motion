@@ -7,7 +7,17 @@ import {
 }
 
 // Values
+pub fn ca_mix(@core.Path, @core.Path, Double) -> @core.Path
+
+pub fn channel_props(@core.Kind, Channel) -> Array[@core.Prop]
+
+pub fn channels_of(@core.Kind, Bool) -> Array[Channel]
+
 pub fn expected(@core.NodeFrame) -> Array[(Channel, Sample)]
+
+pub fn fit((Double) -> Array[Double], Double, Double, Double) -> (Array[Double], Array[Array[Double]], Array[Timing])
+
+pub fn gradient_nodes(@core.Scene) -> Array[Int32]
 
 pub let instant : Double
 
@@ -15,15 +25,31 @@ pub fn keyframes(@core.Prop, Array[@core.Key], @core.Value, Array[Level]) -> Cur
 
 pub fn plan(@core.Scene) -> Plan
 
+pub fn polar_error(@core.Path, @core.Path) -> Double
+
+pub fn sample_of(Channel, @core.Value) -> Sample
+
+pub fn spring_tail(@core.Spring, Double, Double, Double) -> Double
+
 pub fn sub_curve(Double, Double, Double, Double, Double, Double) -> Timing?
 
 pub fn sub_ease(Double, Double, Double, Double, Double, Double) -> Timing?
 
 pub fn subdivide(Track) -> Track
 
+pub fn tolerance(Channel) -> Double
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Anim {
+  track : Track
+  additive : Bool
+  hold : Bool
+  paused : Double?
+}
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum Channel {
   Position
@@ -72,9 +98,31 @@ pub fn Geometry::path(Self) -> @core.Path
 pub(all) enum Level {
   Span(Double, Double)
   Repeat(Double, Double, Double, Bool)
+  From(Double)
 }
 pub fn Level::duration(Self) -> Double
 pub fn Level::read(Self, Double) -> Double
+
+pub struct Native {
+  scene : @core.Scene
+  plan : Plan
+  live : Array[(Int32, Channel)]
+  replicators : Array[Int32]
+  gradients : Array[Int32]
+  // private fields
+}
+pub fn Native::new(@core.Scene) -> Self
+pub fn Native::owns(Self, Int32, Channel) -> Bool
+pub fn Native::react(Self, @core.Player, Double) -> Array[Op]
+pub fn Native::reset(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Op {
+  node : Int32
+  channel : Channel
+  model : Sample?
+  anims : Array[Anim]
+}
 
 pub(all) struct Plan {
   tracks : Array[Track]
@@ -92,7 +140,10 @@ pub(all) enum Sample {
   Paint(@core.Paint)
   List(Array[Double])
 }
+pub fn Sample::ca_lerp(Self, Self, Double) -> Self
+pub fn Sample::components(Self) -> Array[Double]
 pub fn Sample::lerp(Self, Self, Double) -> Self
+pub fn Sample::with_components(Self, Array[Double]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Timing {
@@ -100,7 +151,7 @@ pub(all) enum Timing {
   Cubic(Double, Double, Double, Double)
 }
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) struct Track {
   node : Int32
   channel : Channel
