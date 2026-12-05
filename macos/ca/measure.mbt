@@ -182,6 +182,33 @@ pub fn Stage::measure(
         _ => ()
       }
     }
+    if handle is Gpu(_, view) && !native_only {
+      // Pixels cannot be checked; the uniform block the GPU got can.
+      errors.flag("\{at}: shader not drawn", view.sent.length() > 0)
+      if view.error is Some(e) {
+        errors.flag("\{at}: shader \{e}", false)
+      }
+      let want = n.uniform_block()
+      let unit = (x : Double) => if x.abs() > 1.0 { x.abs() } else { 1.0 }
+      errors.note(
+        "uniform",
+        at,
+        view.sent.mapi((i, x) => x / unit(want.get(i).unwrap_or(1.0))),
+        want.map(x => x / unit(x)),
+      )
+      if view.metal is Some(m) {
+        match m.as_calayer().presentation_layer() {
+          Some(ml) => {
+            let size = ml.bounds().size
+            errors.note("size", at, [size.width, size.height], [
+              n.size.0,
+              n.size.1,
+            ])
+          }
+          None => errors.flag("\{at}: no metal presentation layer", false)
+        }
+      }
+    }
     if wanted(Rotation) || wanted(ScaleX) || wanted(ScaleY) {
       let m = p.transform()
       let r = n.rotation * @math.PI / 180.0
@@ -201,7 +228,7 @@ pub fn Stage::measure(
 /// Kinds of value `measure` reports, in report order.
 pub let kinds : Array[String] = [
   "position", "transform", "opacity", "size", "outline", "color", "lineWidth", "trim",
-  "shadow",
+  "shadow", "uniform",
 ]
 
 ///|

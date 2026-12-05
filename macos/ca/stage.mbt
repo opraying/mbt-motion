@@ -11,6 +11,7 @@ priv enum Handle {
     Ref[(@QuartzCore.CAGradientLayer, @QuartzCore.CAShapeLayer)?],
   )
   Words(@QuartzCore.CATextLayer)
+  Gpu(@QuartzCore.CALayer, ShaderView)
 }
 
 ///|
@@ -19,6 +20,7 @@ fn Handle::layer(self : Handle) -> @QuartzCore.CALayer {
     Plain(l) => l
     Shape(s, _) => s.as_calayer()
     Words(t) => t.as_calayer()
+    Gpu(l, _) => l
   }
 }
 
@@ -93,7 +95,7 @@ fn image_layer(name : String) -> @QuartzCore.CALayer {
 }
 
 ///|
-fn make_handle(n : @core.NodeFrame, scale : Double) -> Handle {
+fn make_handle(n : @core.NodeFrame, scale : Double, offscreen : Bool) -> Handle {
   let handle = match n.kind {
     Rect | Ellipse | Path => {
       let shape = @QuartzCore.CAShapeLayer::new()
@@ -131,6 +133,10 @@ fn make_handle(n : @core.NodeFrame, scale : Double) -> Handle {
     }
     Image(name) => Plain(image_layer(name))
     Group | Replicator(_) => Plain(@QuartzCore.CALayer::new())
+    Shader(shader) => {
+      let host = @QuartzCore.CALayer::new()
+      Gpu(host, ShaderView::new(shader, host, scale, offscreen))
+    }
   }
   let layer = handle.layer()
   layer.set_allows_group_opacity(false)
@@ -140,8 +146,14 @@ fn make_handle(n : @core.NodeFrame, scale : Double) -> Handle {
 }
 
 ///|
-/// Builds the layer tree and shows the scene's first frame.
-pub fn Stage::new(scene : @core.Scene, scale~ : Double = 2.0) -> Stage {
+/// Builds the layer tree and shows the scene's first frame. Shader nodes
+/// present through `CAMetalLayer` sublayers, or with `offscreen` render
+/// into their layer's contents (for `renderInContext` snapshots).
+pub fn Stage::new(
+  scene : @core.Scene,
+  scale~ : Double = 2.0,
+  offscreen~ : Bool = false,
+) -> Stage {
   let container = @QuartzCore.CALayer::new()
   container.set_geometry_flipped(true)
   container.set_anchor_point(@CoreFoundation.CGPoint::new(0.0, 0.0))
@@ -157,7 +169,7 @@ pub fn Stage::new(scene : @core.Scene, scale~ : Double = 2.0) -> Stage {
   @QuartzCore.CATransaction::begin()
   @QuartzCore.CATransaction::set_disable_actions(true)
   for n in first.nodes {
-    let handle = make_handle(n, scale)
+    let handle = make_handle(n, scale, offscreen)
     handles[n.key] = handle
     match (n.mask_of, n.parent) {
       (Some(m), _) =>
@@ -359,6 +371,9 @@ pub fn Stage::show(self : Stage, frame : @core.Frame) -> Unit {
           }
         _ => ()
       }
+    }
+    if handle is Gpu(_, view) {
+      view.draw(n)
     }
     if n.clip && n.kind is Rect {
       layer.set_corner_radius(@core.clamp_radius(n.size.0, n.size.1, n.radius))
