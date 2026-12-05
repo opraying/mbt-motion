@@ -259,3 +259,38 @@ every presentation layer with the core frame (native tracks separately);
 tolerances: position/size/outline 0.01 pt, transform/opacity/colour/trim 1e-4,
 line width 1e-3, shadow 0.01. `demo --snapshot out.png --at T` renders
 headless.
+
+## Designer gallery (`examples`)
+
+Eight production-style scenes, each a reusable component function
+(`like_button`, `loader`, `tab_bar`, `progress_ring`, `download_button`,
+`notification_stack`, `confetti`, `skeleton_card`) taking the `Builder` and an
+`at` point, registered in `examples.mbt` with a scripted event trace and tested
+in `gallery_test.mbt` (values at key times, interruption continuity). Shared
+palette and helpers live in `palette.mbt`.
+
+| Example | Shows |
+| --- | --- |
+| `like-button` | press squash, pop with overshoot, outline-to-plump path morph, ring plus two replicated bursts, odometer count roll; unlike deflates and rolls back |
+| `loader-to-result` | trim start/end chase on a rotating loop; a choice input `result` morphs one two-contour path ring to a check or a cross, with shake and ripple |
+| `tab-bar` | `tab` choice; two pills on different springs stretch towards the target; the active icon scales, tints and rises; labels crossfade |
+| `progress-ring` | `progress` number with spring smoothing drives a gradient ring (gradient rect masked by the arc trim) and the percentage; completion pulse and check draw |
+| `download-button` | idle, loading, done, idle with exit times (`after`), size morph pill to circle, cancel via a second trigger |
+| `notification-stack` | staggered spring entrance in a state timeline, depth slots, trigger-driven swipe-dismiss, replay |
+| `confetti` | one-shot trigger, five replicators plus a rain of swaying streamers |
+| `skeleton-shimmer` | looping gradient glint with per-row stagger; `loaded` bool crossfades to staggered content |
+
+Patterns worth knowing:
+
+- A trigger is true for the whole pass, so a chain of transitions that all
+  consume it fires in one pass. Give such transitions a short dwell (`after`)
+  or use a different trigger (download: `cancel`; stack: `after=0.05`).
+- A state that plays a timeline with explicit `from` values should be entered
+  by a cut transition (`dur=0`); otherwise the blend offset cancels the start.
+- A replicator evaluates instance `i` at `t - i * delay`, including state
+  machine state, so cut transitions leave late instances finishing, and a
+  one-shot releases at its clip end: pad the clip by `count * delay`.
+- A clear fill is not hittable; hit regions use `hit_fill` (alpha 0.002).
+- A gradient ring is a gradient rect masked by the arc path (there are no
+  gradient strokes). Gradients, springs, replicators and machine states are
+  all drawn by the sampler today.
