@@ -120,11 +120,11 @@ fn run(
     app.set_activation_policy(@AppKit.NSApplicationActivationPolicy::regular()),
   )
   install_menu(app)
-  let plan = @lower.plan(scene)
-  for reason in plan.sampled {
+  let lowering = @lower.Native::new(scene)
+  for reason in lowering.plan.sampled {
     println("sampler: \{reason}")
   }
-  let native = @ca.Stage::new(scene)
+  let native = @ca.Stage::new(scene, native=lowering)
   let sampled = @ca.Stage::new(scene)
   let pane_w = 560.0
   let height = pane_w * scene.size.1 / scene.size.0 + 56.0
@@ -146,7 +146,7 @@ fn run(
     0.0,
     pane_w,
     height,
-    "Core Animation: \{plan.tracks.length()} native animations, \{plan.sampled.length()} sampled properties",
+    "Core Animation: \{lowering.plan.tracks.length()} autoplay tracks, \{lowering.live.length()} live channels, \{lowering.plan.sampled.length()} sampled",
   )
   let right = pane(
     content,
@@ -180,7 +180,7 @@ fn run(
   let launched = started.val
   let last_pointer : Ref[(Double, Double)?] = Ref(None)
   let was_down = Ref(false)
-  native.animate(plan)
+  native.start(player.val)
   match frozen {
     Some(t) => native.seek(t)
     None => native.play()
@@ -195,6 +195,8 @@ fn run(
       started.val = now
       player.val = @core.Player::new(scene)
       next.val = 0
+      native.stop()
+      native.start(player.val)
       native.play()
     }
     let t = match frozen {
@@ -202,10 +204,18 @@ fn run(
       None => now - started.val
     }
     let p = player.val
+    let send = (e : @core.Event) => {
+      while p.next_pass(e.at) is Some(x) {
+        p.advance_to(x)
+        native.apply(lowering.react(p, x))
+      }
+      p.send(e)
+      native.apply(lowering.react(p, e.at))
+    }
     if scripted || frozen is Some(_) {
       while next.val < example.script.length() &&
             example.script[next.val].at <= t {
-        p.send(example.script[next.val])
+        send(example.script[next.val])
         next.val += 1
       }
     } else {
@@ -219,18 +229,22 @@ fn run(
         None => (-1.0e6, -1.0e6)
       }
       if at != last_pointer.val {
-        p.send({ at: t, kind: Pointer(Move, x, y), })
+        send({ at: t, kind: Pointer(Move, x, y), })
         last_pointer.val = at
       }
       if down != was_down.val {
         if at is Some(_) || !down {
-          p.send({
+          send({
             at: t,
             kind: Pointer(if down { Press } else { Release }, x, y),
           })
         }
         was_down.val = down
       }
+    }
+    while p.next_pass(t) is Some(x) {
+      p.advance_to(x)
+      native.apply(lowering.react(p, x))
     }
     let frame = p.frame(t)
     @QuartzCore.CATransaction::begin()

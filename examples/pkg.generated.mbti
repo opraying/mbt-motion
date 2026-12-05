@@ -30,6 +30,10 @@ pub fn gallery() -> @core.Scene
 
 pub fn glass_card() -> (@core.Scene, GlassCard)
 
+pub fn lab() -> (@core.Scene, Lab)
+
+pub fn lab_script() -> Array[@core.Event]
+
 pub fn like() -> (@core.Scene, LikeButton)
 
 pub fn like_button(@motion.Builder, at~ : (Double, Double), name? : String) -> LikeButton
@@ -132,6 +136,20 @@ pub struct GlassCard {
   ripple : @motion.ShaderNode
   tap : @motion.TriggerInput
   hovered : @motion.BoolInput
+}
+
+pub struct Lab {
+  card : @motion.Node
+  badge : @motion.Node
+  ring : @motion.Node
+  blob : @motion.Node
+  knob : @motion.Node
+  meter : @motion.Node
+  hot : @motion.BoolInput
+  mode : @motion.ChoiceInput
+  level : @motion.NumberInput
+  progress : @motion.NumberInput
+  pop : @motion.TriggerInput
 }
 
 pub struct LikeButton {

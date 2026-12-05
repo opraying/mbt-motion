@@ -2,10 +2,12 @@ import {
   "saiashirwad/motion/core",
   "moonbitlang/core/math",
   "moonbitlang/core/set",
+  "moonbitlang/core/cmp",
 }
 
 import {
   "saiashirwad/motion/examples",
+  "saiashirwad/motion/motion",
   "moonbitlang/core/double",
 } for "test"
 

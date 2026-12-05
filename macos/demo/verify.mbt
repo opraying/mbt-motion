@@ -50,10 +50,45 @@ fn fmt(x : Double) -> String {
 }
 
 ///|
-/// Plays each example with its script, the clock frozen at many times, the
+/// Feeds `player` every exit-time pass and scripted event up to `t` and
+/// hands each change to the stage as it happens.
+fn catch_up(
+  player : @core.Player,
+  native : @lower.Native,
+  stage : @ca.Stage,
+  script : Array[@core.Event],
+  next : Ref[Int32],
+  t : Double,
+) -> Unit {
+  while true {
+    let at = if next.val < script.length() {
+      script[next.val].at
+    } else {
+      1.0e9
+    }
+    let limit = if at <= t { at } else { t }
+    if player.next_pass(limit) is Some(x) {
+      player.advance_to(x)
+      stage.apply(native.react(player, x))
+      continue
+    }
+    if at <= t {
+      player.send(script[next.val])
+      next.val += 1
+      stage.apply(native.react(player, at))
+      continue
+    }
+    break
+  }
+}
+
+///|
+/// Plays each example's script through the native stage (the state machine,
+/// triggers and drives lowered at every event), the clock frozen at many
+/// times (just after each event too, mid-blend and mid-interruption), the
 /// sampler applied as in the demo, and compares every presentation layer
-/// with the core frame. Native tracks are measured separately. Returns the
-/// exit code.
+/// with the core frame. Native channels are measured separately. Returns
+/// the exit code.
 fn verify(examples : Array[@examples.Example]) -> Int32 {
   let app = @AppKit.ns_app()
   ignore(
@@ -80,20 +115,23 @@ fn verify(examples : Array[@examples.Example]) -> Int32 {
   let mut failed = false
   for example in examples {
     let scene = example.scene
-    let plan = @lower.plan(scene)
-    let stage = @ca.Stage::new(scene)
+    let native = @lower.Native::new(scene)
+    let stage = @ca.Stage::new(scene, native~)
     host.add_sublayer(stage.container)
-    stage.animate(plan)
-    let native = @ca.Errors::new()
+    let player = @core.Player::new(scene)
+    stage.start(player)
+    let native_errors = @ca.Errors::new()
     let all = @ca.Errors::new()
     let times = verify_times(example)
-    let player = @core.Player::new(scene)
-    let mut next = 0
-    for t in times {
-      while next < example.script.length() && example.script[next].at <= t {
-        player.send(example.script[next])
-        next += 1
+    for e in example.script {
+      for d in [0.0005, 0.004, 0.015, 0.04, 0.09, 0.17] {
+        times.push(e.at + d)
       }
+    }
+    times.sort()
+    let next = Ref(0)
+    for t in times {
+      catch_up(player, native, stage, example.script, next, t)
       let frame = player.frame(t)
       stage.seek(t)
       @QuartzCore.CATransaction::begin()
@@ -101,11 +139,12 @@ fn verify(examples : Array[@examples.Example]) -> Int32 {
       stage.show(frame)
       @QuartzCore.CATransaction::commit()
       @QuartzCore.CATransaction::flush()
-      stage.measure(frame, native, native_only=true)
+      stage.measure(frame, native_errors, native_only=true)
       stage.measure(frame, all)
     }
+    stage.measure_replicators(native_errors)
     stage.container.remove_from_superlayer()
-    let mut ok = native.flags == 0 && all.flags == 0
+    let mut ok = native_errors.flags == 0 && all.flags == 0
     let report = (errors : @ca.Errors) => {
       let parts = []
       for kind in @ca.kinds {
@@ -117,18 +156,22 @@ fn verify(examples : Array[@examples.Example]) -> Int32 {
       }
       parts.join(", ")
     }
-    let native_line = report(native)
+    let native_line = report(native_errors)
     let all_line = report(all)
+    let sampled = native.plan.sampled
     println(
-      "\{if ok { "ok  " } else { "FAIL" }} \{example.name}: \{plan.tracks.length()} native tracks, \{plan.sampled.length()} sampled properties, \{times.length()} times",
+      "\{if ok { "ok  " } else { "FAIL" }} \{example.name}: \{native.plan.tracks.length()} autoplay tracks, \{native.live.length()} live channels, \{native.replicators.length()} replicators, \{sampled.length()} sampled properties, \{times.length()} times, \{example.script.length()} events",
     )
     println("    native:   \{native_line}")
     println(
-      "    rendered: \{all_line}; discrete mismatches \{native.flags + all.flags}",
+      "    rendered: \{all_line}; discrete mismatches \{native_errors.flags + all.flags}",
     )
+    for reason in sampled {
+      println("    sampled:  \{reason}")
+    }
     if !ok {
       failed = true
-      for errors in [native, all] {
+      for errors in [native_errors, all] {
         for kind in @ca.kinds {
           if errors.worst_of(kind) > tolerances[kind] {
             println("    worst \{kind} at \{errors.where_of(kind)}")

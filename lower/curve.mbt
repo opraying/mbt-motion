@@ -1,11 +1,14 @@
 ///|
 /// One timing level, as a Core Animation group: a span plays once from
 /// `begin` for `duration` and holds its ends; a repeat is
-/// `@core.Repeat` (begin, period, count, autoreverse).
+/// `@core.Repeat` (begin, period, count, autoreverse); `From(begin)`
+/// switches its content on at `begin` and never off (a track taking over
+/// from an earlier one; nothing before `begin`).
 #derive(Eq, Debug)
 pub(all) enum Level {
   Span(Double, Double)
   Repeat(Double, Double, Double, Bool)
+  From(Double)
 }
 
 ///|
@@ -13,6 +16,7 @@ pub fn Level::duration(self : Level) -> Double {
   match self {
     Span(_, duration) => duration
     Repeat(_, period, _, _) => period
+    From(_) => 1.0 / 0.0
   }
 }
 
@@ -23,6 +27,7 @@ pub fn Level::read(self : Level, x : Double) -> Double {
     Span(begin, duration) => @core.clamp(x - begin, 0.0, duration)
     Repeat(begin, period, count, reverse) =>
       @core.Repeat::{ begin, period, count, reverse, }.read(x)
+    From(begin) => x - begin
   }
 }
 
@@ -148,7 +153,8 @@ pub let instant : Double = 1.0e-6
 
 ///|
 /// Rewrites `keys` over the domain `[0, span]` of the innermost level.
-/// `None` when a segment cannot be expressed (springs, flat clipped cubics).
+/// Spring segments become fitted pieces of their closed form. `None` when
+/// a segment cannot be expressed (flat clipped cubics).
 pub fn keyframes(
   property : @core.Prop,
   keys : Array[@core.Key],
@@ -171,9 +177,6 @@ pub fn keyframes(
     }
   }
   let discrete = property.is_discrete()
-  if keys.iter().any(k => k.ease is Spring(_)) {
-    return None
-  }
   let pieces : Array[Piece] = []
   for i in 0..<(bounds.length() - 1) {
     let u0 = bounds[i]
@@ -203,6 +206,27 @@ pub fn keyframes(
       match (a.ease, a.ease.bezier()) {
         (Hold, _) => hold(value(a))
         _ if discrete => hold(value(b))
+        (Spring(spring), _) => {
+          // Fitted pieces of the closed form, up to the left limit at the
+          // segment end (a spring tween lands on its target with a jump).
+          let (va, vb) = (value(a), value(b))
+          let (ts, gs, timings) = fit(
+            u => [spring.progress(u - a.at)],
+            u0,
+            u1,
+            1.0e-6,
+          )
+          for k, timing in timings {
+            pieces.push({
+              u0: ts[k],
+              u1: ts[k + 1],
+              first: @core.mix(va, vb, gs[k][0]),
+              last: @core.mix(va, vb, gs[k + 1][0]),
+              timing,
+            })
+          }
+          continue
+        }
         (Linear, _) => { u0, u1, first: at(u0), last: at(u1), timing: Linear, }
         (_, Some((x1, y1, x2, y2))) =>
           match sub_ease(x1, y1, x2, y2, progress(u0), progress(u1)) {

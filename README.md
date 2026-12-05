@@ -26,7 +26,7 @@ let scene = s.build()
 | `core/` | Pure (native + js): values, paths, eases and springs, timelines, state machine, `Player`, frames, hit testing. |
 | `motion/` | Authoring API (`@motion`): builder and typed handles. |
 | `svg/` | Pure: SVG import into a `Builder` with id handles (`svg.node("leaf-1").rotation.to(...)`), arcs, gradients, warnings. |
-| `examples/` | `toggle`, `checkmark`, `gallery`, `voice-orb`, `glass-card`, `onboarding` (SVG illustration, staggered springs, parallax) and the designer gallery (`like-button`, `loader-to-result`, `tab-bar`, `progress-ring`, `download-button`, `notification-stack`, `confetti`, `skeleton-shimmer`), each with a scripted event trace and tests. |
+| `examples/` | `toggle`, `checkmark`, `gallery`, `voice-orb`, `glass-card`, `lab`, `onboarding` (SVG illustration, staggered springs, parallax) and the designer gallery (`like-button`, `loader-to-result`, `tab-bar`, `progress-ring`, `download-button`, `notification-stack`, `confetti`, `skeleton-shimmer`), each with a scripted event trace and tests. |
 | `lower/` | Pure: autoplay timeline to exact Core Animation keyframe tracks; replay test against `core`. |
 | `macos/ca/` | Layer tree, native animations, sampler, CoreText text measuring, presentation-layer measuring. |
 | `macos/demo/` | Side-by-side window, headless snapshots, `--verify`. |
@@ -56,7 +56,7 @@ macOS); see DESIGN.md.
 moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 and ui-native (+deps) at pinned SHAs
 moon run dev.mbtx check                       # fmt, check, tests (native + js), .mbti drift
 moon run dev.mbtx verify [example...]         # native and sampled layers vs core, headless
-moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5
+moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5 (add --native for the native stage)
 moon run dev.mbtx film [example...]                # docs/film/<name>.webp + .mp4, 60 fps, 2x
 moon run dev.mbtx ui-snapshot --snapshot out.png --toggle --save --at 1   # headless ui-native demo
 moon run dev.mbtx run toggle [--script] [--at T] [--seconds N] # window (pointer drives it)
@@ -72,13 +72,26 @@ ordered-back window only because presentation layers need one.
 
 ## What is native today
 
-Autoplay timeline properties lower to Core Animation (position, anchor,
-rotation, scale, opacity, visibility, size and rect/ellipse outline with
-corner radius, solid fill, stroke colour and width, trim, dash phase, shadow,
-text content). Everything else is drawn by the sampler each tick: the state
-machine, drives, one-shots, springs, gradients, dashes, path morphs,
-replicated copies, and properties animated in more than one loop. `lower.plan`
-lists each sampled property and why.
+Nearly everything plays in Core Animation without per-frame work
+(`@lower.Native`): autoplay timelines (springs, gradients with moving
+stops, dashes, path morphs, properties in several loops), replicators
+(`CAReplicatorLayer`), and at every event the state machine (targets as
+model values, blends as additive offsets decaying to zero, so interruptions
+stay continuous), state timelines, trigger one-shots and number drives
+(scrubs as paused animations). The sampler only draws what `plan.sampled`
+lists, with reasons (today: smoothed label text, dash count changes,
+linear/radial gradient switches). `verify` replays every example's
+script and reports the worst native error per kind.
+
+```moonbit
+let native = @lower.Native::new(scene)
+let stage = @ca.Stage::new(scene, native~)
+let player = @core.Player::new(scene)
+stage.start(player)
+// on each event (and each player.next_pass(t) time):
+player.send(event)
+stage.apply(native.react(player, event.at))
+```
 
 ## Shader nodes
 

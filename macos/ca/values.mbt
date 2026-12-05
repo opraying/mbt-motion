@@ -12,15 +12,29 @@ fn cf_object(value : @Objc2Runtime.CFType) -> @Foundation.NSObject {
 }
 
 ///|
+let extended_srgb : @Objc2Runtime.CFRetained[@CoreGraphics.CGColorSpace] = match
+  @CoreGraphics.cg_color_space_create_with_name(
+    @CoreGraphics.k_cg_color_space_extended_srgb(),
+  ) {
+  Some(space) => space
+  None => abort("extended sRGB colour space")
+}
+
+///|
+/// An sRGB colour in the extended range, so a spring's overshoot past 1
+/// (or below 0) survives keyframes and interpolation; alpha is clamped.
 pub fn cg_color(
   r : Double,
   g : Double,
   b : Double,
   a : Double,
 ) -> @Objc2Runtime.CFRetained[@CoreGraphics.CGColor] {
-  match @CoreGraphics.cg_color_create_srgb(r, g, b, a) {
+  let made = extended_srgb.with_raw(space => {
+    @CoreGraphics.cg_color_create(Some(space), Some([r, g, b, a][:]))
+  })
+  match made {
     Some(color) => color
-    None => abort("CGColorCreateSRGB")
+    None => abort("CGColorCreate")
   }
 }
 
@@ -74,6 +88,48 @@ pub fn sample_object(
     Shape(geometry) =>
       outline_path(geometry).with_raw(p => cf_object(p.as_cftype()))
     List(xs) => numbers(xs).as_nsarray().as_nsobject()
-    Paint(_) => abort("gradients are not animated natively")
+    Paint(p) => gradient_parts(p, @core.white).0.as_nsobject()
   }
+}
+
+///|
+fn point_object(p : @CoreFoundation.CGPoint) -> @Foundation.NSObject {
+  @Foundation.NSValue::value_with_point(p).as_nsobject()
+}
+
+///|
+/// A gradient paint as `CAGradientLayer` values: colours (multiplied by
+/// `tint`), locations, start and end point (a radial gradient's end is its
+/// centre plus radius).
+fn gradient_parts(
+  paint : @core.Paint,
+  tint : @core.Color,
+) -> (
+  @Foundation.NSArray,
+  @Foundation.NSArrayOf[@Foundation.NSNumber],
+  @CoreFoundation.CGPoint,
+  @CoreFoundation.CGPoint,
+) {
+  let (stops, start, end) = match paint {
+    Linear(start~, end~, stops~) => (stops, start, end)
+    Radial(center~, radius~, stops~) =>
+      (stops, center, (center.0 + radius.0, center.1 + radius.1))
+    Solid(c) =>
+      ([{ at: 0.0, color: c, }, { at: 1.0, color: c, }], (0.5, 0.0), (0.5, 1.0))
+  }
+  let colors = @Foundation.NSArray::from_objects(
+    stops.map(s => {
+      let c = s.color
+      cg_color(c.r * tint.r, c.g * tint.g, c.b * tint.b, c.a * tint.a).with_raw(x => {
+          cf_object(x.as_cftype())
+        },
+      )
+    }),
+  )
+  (
+    colors,
+    numbers(stops.map(s => s.at)),
+    @CoreFoundation.CGPoint::new(start.0, start.1),
+    @CoreFoundation.CGPoint::new(end.0, end.1),
+  )
 }

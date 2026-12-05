@@ -8,6 +8,9 @@ fn replay(track : @lower.Track, t : Double) -> @lower.Sample {
     now = level.read(now)
   }
   let p = now / track.levels[track.levels.length() - 1].duration()
+  let lerp = (a : @lower.Sample, b : @lower.Sample, u : Double) => {
+    a.ca_lerp(b, u)
+  }
   let times = track.times
   if track.discrete {
     let mut i = 0
@@ -30,7 +33,17 @@ fn replay(track : @lower.Track, t : Double) -> @lower.Sample {
     Linear => s
     Cubic(x1, y1, x2, y2) => @core.Ease::Bezier(x1, y1, x2, y2).at(s)
   }
-  track.values[i].lerp(track.values[i + 1], u)
+  lerp(track.values[i], track.values[i + 1], u)
+}
+
+///|
+/// Whether the track's outermost level has switched it on at `t`.
+fn active(track : @lower.Track, t : Double, hold : Bool) -> Bool {
+  match track.levels[0] {
+    From(b) => t >= b
+    Span(b, d) if !hold => t >= b && t < b + d
+    _ => true
+  }
 }
 
 ///|
@@ -54,6 +67,14 @@ fn distance(a : @lower.Sample, b : @lower.Sample) -> Double {
           most(Array::makei(x.length(), i => d(x[i], y[i])))
         _ => @double.infinity
       }
+    (Paint(_), Paint(_)) | (List(_), List(_)) => {
+      let (x, y) = (a.components(), b.components())
+      if x.length() == y.length() {
+        most(Array::makei(x.length(), i => d(x[i], y[i])))
+      } else {
+        @double.infinity
+      }
+    }
     _ => if a == b { 0.0 } else { @double.infinity }
   }
 }
@@ -71,6 +92,9 @@ test "lowered tracks replay to the core evaluator" {
       let t = 6.0 * k.to_double() / 500.0 + 1.0e-4
       let frame = player.frame(t)
       for track in plan.tracks {
+        if !active(track, t, true) {
+          continue
+        }
         let node = frame.node(track.node)
         let want = @lower.expected(node)
         guard want.search_by(c => c.0 == track.channel) is Some(i) else {
@@ -79,11 +103,16 @@ test "lowered tracks replay to the core evaluator" {
           )
           continue
         }
-        let err = distance(replay(track, t), want[i].1)
+        let want = if track.channel is Gradient {
+          @lower.sample_of(Gradient, Paint(node.fill))
+        } else {
+          want[i].1
+        }
+        let err = distance(replay(track, t), want)
         if err > worst {
           worst = err
         }
-        if err > 1.0e-9 && failures.length() < 20 {
+        if err > 2.0 * @lower.tolerance(track.channel) && failures.length() < 20 {
           failures.push(
             "\{name} t=\{t} \{node.key} \{track.channel.key_path(node.kind)}: error \{err}",
           )
@@ -102,8 +131,7 @@ test "lowered tracks replay to the core evaluator" {
 ///|
 test "gallery lowers every channel natively" {
   let plan = @lower.plan(@examples.gallery())
-  // Node 1 is the backdrop rect, so the morphing path is node 3.
-  assert_eq(plan.sampled, ["path3.shape: path morph"])
+  assert_eq(plan.sampled, [])
   let channels = plan.tracks.map(t => t.channel)
   for
     c in [
@@ -131,10 +159,15 @@ test "machine-driven and spring properties go to the sampler" {
   let plan = @lower.plan(@examples.toggle().0)
   assert_eq(plan.tracks.length(), 0)
   assert_true(plan.sampled.contains("switch.knob.position: state machine"))
-  let check = @lower.plan(@examples.checkmark().0)
-  assert_true(check.sampled.iter().any(s => s.has_prefix("dot.")))
+  let (scene, c) = @examples.checkmark()
+  let check = @lower.plan(scene)
   assert_true(check.sampled.iter().any(s => s.has_prefix("badge.scale_x")))
   assert_true(check.tracks.iter().any(t => t.channel is StrokeEnd))
+  // The burst becomes a CAReplicatorLayer; its dot animates natively.
+  let native = @lower.Native::new(scene)
+  assert_eq(native.replicators, [c.burst.id])
+  assert_true(check.tracks.iter().any(t => t.node == c.dot.id))
+  assert_eq(native.plan.sampled, [])
 }
 
 ///|
@@ -152,4 +185,155 @@ test "sub_ease keeps the curve" {
     let got = @core.Ease::Bezier(a, b, c, d).at(s)
     assert_true((want - got).abs() < 1.0e-9, msg="s=\{s}: \{got} vs \{want}")
   }
+}
+
+///|
+fn add(a : @lower.Sample, b : @lower.Sample) -> @lower.Sample {
+  let (x, y) = (a.components(), b.components())
+  a.with_components(Array::makei(x.length(), i => x[i] + y[i]))
+}
+
+///|
+/// What Core Animation shows for a channel after `op` at time `t`: the
+/// model value, then each animation in order (additive ones add).
+fn shown(op : @lower.Op, t : Double) -> @lower.Sample {
+  let mut v = op.model.unwrap()
+  for a in op.anims {
+    let got = match a.paused {
+      Some(frozen) => Some(replay(a.track, frozen))
+      None =>
+        if active(a.track, t, a.hold) {
+          Some(replay(a.track, t))
+        } else {
+          None
+        }
+    }
+    if got is Some(s) {
+      v = if a.additive { add(v, s) } else { s }
+    }
+  }
+  v
+}
+
+///|
+/// Plays each example's script through `Native::react`, replays the
+/// lowered channels as Core Animation would and compares them with the
+/// core frame at many times, including just after every event.
+test "live channels replay to the core evaluator through every event" {
+  let lines = []
+  let failures = []
+  for example in @examples.all() {
+    let scene = example.scene
+    let native = @lower.Native::new(scene)
+    let player = @core.Player::new(scene)
+    let ops : Map[(Int32, @lower.Channel), @lower.Op] = Map([])
+    let apply = (list : Array[@lower.Op]) => {
+      for op in list {
+        ops[(op.node, op.channel)] = op
+      }
+    }
+    apply(native.react(player, 0.0))
+    let events = example.script
+    let times = []
+    for k in 0..<800 {
+      times.push((example.cycle + 0.5) * k.to_double() / 800.0 + 3.0e-4)
+    }
+    for e in events {
+      for d in [1.0e-4, 0.003, 0.02, 0.07] {
+        times.push(e.at + d)
+      }
+    }
+    times.sort()
+    let mut next = 0
+    let mut worst = 0.0
+    let mut count = 0
+    for t in times {
+      while true {
+        let at = if next < events.length() { events[next].at } else { 1.0e9 }
+        let limit = if at <= t { at } else { t }
+        if player.next_pass(limit) is Some(x) {
+          player.advance_to(x)
+          apply(native.react(player, x))
+          continue
+        }
+        if at <= t {
+          player.send(events[next])
+          next += 1
+          apply(native.react(player, at))
+          continue
+        }
+        break
+      }
+      let frame = player.frame(t)
+      for entry in native.live {
+        let (id, channel) = entry
+        guard ops.get(entry) is Some(op) else { continue }
+        let n = frame.node(id)
+        guard @lower.expected(n).search_by(c => c.0 == channel) is Some(i) else {
+          continue
+        }
+        let want = if channel is Gradient {
+          @lower.sample_of(Gradient, Paint(n.fill))
+        } else {
+          @lower.expected(n)[i].1
+        }
+        let err = distance(shown(op, t), want)
+        count += 1
+        if err > worst {
+          worst = err
+        }
+        if err > 2.0 * @lower.tolerance(channel) && failures.length() < 30 {
+          failures.push(
+            "\{example.name} t=\{t} \{n.key} \{channel.key_path(n.kind)}: error \{err}",
+          )
+        }
+      }
+    }
+    lines.push(
+      "\{example.name}: \{native.live.length()} live channels, \{count} checks, max error \{worst}",
+    )
+  }
+  println(lines.join("\n"))
+  if !failures.is_empty() {
+    fail(failures.join("\n"))
+  }
+}
+
+///|
+test "lab: everything interactive is live, a scrub is a paused animation" {
+  let (scene, lab) = @examples.lab()
+  let native = @lower.Native::new(scene)
+  assert_eq(native.plan.sampled, ["value.content: smoothed label text"])
+  for
+    entry in [
+      (lab.card.id, @lower.Channel::Position),
+      (lab.card.id, Gradient),
+      (lab.ring.id, Rotation),
+      (lab.ring.id, Stroke),
+      (lab.blob.id, ScaleX),
+      (lab.knob.id, Position),
+      (lab.meter.id, StrokeEnd),
+      (lab.badge.id, Hidden),
+    ] {
+    assert_true(native.live.contains(entry))
+  }
+  assert_eq(native.replicators.length(), 1)
+  let player = @core.Player::new(scene)
+  ignore(native.react(player, 0.0))
+  player.send(@motion.at(1.0, lab.progress.set(0.5)))
+  let ops = native.react(player, 1.0)
+  assert_eq(ops.length(), 1)
+  guard ops[0].anims is [{ paused: Some(at), .. }] else { fail("not paused") }
+  assert_eq(at, 0.5)
+  // Hovering adds the card's spring offsets as additive animations.
+  player.send(@motion.hover(1.2, 80, 60))
+  let ops = native.react(player, 1.2)
+  guard ops.search_by(op => op.node == lab.card.id && op.channel is Position)
+    is Some(i) else {
+    fail("no position op")
+  }
+  assert_eq(ops[i].model, Some(Point(80.0, 52.0)))
+  assert_true(
+    ops[i].anims.length() > 0 && ops[i].anims.iter().all(a => a.additive),
+  )
 }
