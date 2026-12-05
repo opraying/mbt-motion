@@ -64,6 +64,7 @@ pub struct Stage {
 pub fn Stage::animate(Self, @lower.Plan) -> Unit
 pub fn Stage::apply(Self, Array[@lower.Op]) -> Unit
 pub fn Stage::measure(Self, @core.Frame, Errors, native_only? : Bool) -> Unit
+pub fn Stage::measure_copies(Self, @core.Frame, Errors, player? : @core.Player) -> Int32
 pub fn Stage::measure_replicators(Self, Errors) -> Unit
 pub fn Stage::new(@core.Scene, scale? : Double, offscreen? : Bool, measure? : &@core.Measure, native? : @lower.Native) -> Self
 pub fn Stage::play(Self, from? : Double) -> Unit

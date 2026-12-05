@@ -895,10 +895,10 @@ fn lower_nodes(
 }
 
 ///|
-/// Replicators that become a `CAReplicatorLayer`: not nested, and nothing
-/// in their subtree is written by the machine, drives or one-shots.
+/// Replicators that become a `CAReplicatorLayer`: not nested. Channels
+/// the machine, drives or one-shots write in their subtree are live on
+/// copy 0 (the stage keeps their history, so delayed copies replay it).
 fn replicator_candidates(scene : @core.Scene) -> Array[Int32] {
-  let dynamic = scene.dynamic_slots()
   let inside = @set.Set([])
   for id, node in scene.nodes {
     if node.kind is Replicator(_) {
@@ -912,10 +912,7 @@ fn replicator_candidates(scene : @core.Scene) -> Array[Int32] {
     guard node.kind is Replicator(_) && !inside.contains(id) else { continue }
     let nodes = subtree(scene, id)
     let nested = nodes.iter().any(c => scene.nodes[c].kind is Replicator(_))
-    let written = nodes
-      .iter()
-      .any(c => @core.props.iter().any(p => dynamic.contains(@core.slot(c, p))))
-    if !nested && !written {
+    if !nested {
       out.push(id)
     }
   }

@@ -120,6 +120,7 @@ pub fn Native::reset(Self) -> Unit
 pub(all) struct Op {
   node : Int32
   channel : Channel
+  at : Double
   model : Sample?
   anims : Array[Anim]
 }

@@ -11,13 +11,14 @@ pub(all) struct Anim {
 }
 
 ///|
-/// What a channel shows from an event on: a new model value (if any), then
+/// What a channel shows from an event at `at` on: a new model value (if any), then
 /// its animations in order, a base first and overlays (additive offsets,
 /// windows of fitted keyframes) after.
 #derive(Eq, Debug)
 pub(all) struct Op {
   node : Int32
   channel : Channel
+  at : Double
   model : Sample?
   anims : Array[Anim]
 }
@@ -679,7 +680,7 @@ fn Native::lower(
       }
     }
   }
-  { node: id, channel, model: Some(model), anims, }
+  { node: id, channel, at: t, model: Some(model), anims, }
 }
 
 ///|
