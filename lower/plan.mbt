@@ -375,6 +375,128 @@ fn outline(
 }
 
 ///|
+/// Largest change one keyframe segment may make, per channel. Core Animation
+/// snaps a segment to its end value when its local progress is within about
+/// 1e-3 of an end (measured on macOS), so a segment that moves `d` can be
+/// off by ~1e-3 * d next to a keyframe. Splitting bounds that error.
+fn step_of(channel : Channel) -> Double {
+  match channel {
+    Position | Bounds | Outline => 2.0
+    LineWidth => 0.2
+    Rotation | ScaleX | ScaleY | Opacity | Fill | Stroke => 0.02
+    Hidden | Words => 1.0 / 0.0
+  }
+}
+
+///|
+fn spread(a : Sample, b : Sample) -> Double {
+  let d = (x : Double, y : Double) => (x - y).abs()
+  let most = (xs : Array[Double]) => {
+    xs.fold(init=0.0, (m, x) => if x > m { x } else { m })
+  }
+  match (a, b) {
+    (Scalar(x), Scalar(y)) => d(x, y)
+    (Point(x0, y0), Point(x1, y1)) => most([d(x0, x1), d(y0, y1)])
+    (Rgba(r0, g0, b0, a0), Rgba(r1, g1, b1, a1)) =>
+      most([d(r0, r1), d(g0, g1), d(b0, b1), d(a0, a1)])
+    (Shape(RoundRect(w0, h0, r0)), Shape(RoundRect(w1, h1, r1))) =>
+      most([d(w0, w1), d(h0, h1), d(r0, r1)])
+    (Shape(Oval(w0, h0)), Shape(Oval(w1, h1))) => most([d(w0, w1), d(h0, h1)])
+    _ => 0.0
+  }
+}
+
+///|
+/// `a + (b - a) * u` per component; outlines interpolate their parameters.
+pub fn Sample::lerp(a : Sample, b : Sample, u : Double) -> Sample {
+  let l = (x : Double, y : Double) => x + (y - x) * u
+  match (a, b) {
+    (Scalar(x), Scalar(y)) => Scalar(l(x, y))
+    (Point(x0, y0), Point(x1, y1)) => Point(l(x0, x1), l(y0, y1))
+    (Rgba(r0, g0, b0, a0), Rgba(r1, g1, b1, a1)) =>
+      Rgba(l(r0, r1), l(g0, g1), l(b0, b1), l(a0, a1))
+    (Shape(RoundRect(w0, h0, r0)), Shape(RoundRect(w1, h1, r1))) =>
+      Shape(RoundRect(l(w0, w1), l(h0, h1), l(r0, r1)))
+    (Shape(Oval(w0, h0)), Shape(Oval(w1, h1))) =>
+      Shape(Oval(l(w0, w1), l(h0, h1)))
+    _ => if u < 1.0 { a } else { b }
+  }
+}
+
+///|
+/// Steepest slope of a timing curve (1 for linear), capped.
+fn steepest(timing : Timing) -> Double {
+  match timing {
+    Linear => 1.0
+    Cubic(x1, y1, x2, y2) => {
+      let mut worst = 1.0
+      let n = 64
+      for k in 0..<n {
+        let s0 = k.to_double() / n.to_double()
+        let s1 = (k + 1).to_double() / n.to_double()
+        let dx = @core.bezier(x1, x2, s1) - @core.bezier(x1, x2, s0)
+        let dy = (@core.bezier(y1, y2, s1) - @core.bezier(y1, y2, s0)).abs()
+        let slope = if dx > 1.0e-9 { dy / dx } else { 50.0 }
+        if slope > worst {
+          worst = slope
+        }
+      }
+      if worst > 50.0 {
+        50.0
+      } else {
+        worst
+      }
+    }
+  }
+}
+
+///|
+/// Splits continuous segments into exact sub-segments (linear pieces, or
+/// sub-curves of the cubic) so no piece moves more than the channel's step.
+pub fn subdivide(track : Track) -> Track {
+  if track.discrete {
+    return track
+  }
+  let step = step_of(track.channel)
+  let times = [track.times[0]]
+  let values = [track.values[0]]
+  let timings = []
+  for i, timing in track.timings {
+    let (t0, t1) = (track.times[i], track.times[i + 1])
+    let (v0, v1) = (track.values[i], track.values[i + 1])
+    let raw = (spread(v0, v1) * steepest(timing) / step).ceil()
+    let n = if t1 <= t0 || raw <= 1.0 {
+      1
+    } else if raw > 256.0 {
+      256
+    } else {
+      raw.to_int()
+    }
+    for k in 1..<=n {
+      let s0 = (k - 1).to_double() / n.to_double()
+      let s1 = k.to_double() / n.to_double()
+      let (x, y, piece) = match timing {
+        Linear => (s1, s1, Timing::Linear)
+        Cubic(a, b, c, d) =>
+          if n == 1 {
+            (1.0, 1.0, timing)
+          } else {
+            (
+              @core.bezier(a, c, s1),
+              @core.bezier(b, d, s1),
+              sub_curve(a, b, c, d, s0, s1).unwrap_or(Linear),
+            )
+          }
+      }
+      times.push(if k == n { t1 } else { t0 + (t1 - t0) * x })
+      values.push(if k == n { v1 } else { v0.lerp(v1, y) })
+      timings.push(piece)
+    }
+  }
+  { ..track, times, values, timings, }
+}
+
+///|
 /// Lowers every keys binding of the scene to native tracks.
 pub fn plan(scene : @core.Scene) -> Plan {
   let plan = { tracks: [], unsupported: [], notes: [], }
@@ -411,14 +533,10 @@ pub fn plan(scene : @core.Scene) -> Plan {
         add(LineWidth, at(StrokeWidth), v => Scalar(v.num()))
       }
       Text(_, _, _) => {
-        add(Bounds, at(Size), v => {
-          let (w, h) = v.vec()
-          Point(w, h)
-        })
         add(Fill, at(Fill), color_sample)
         add(Words, at(Content), v => Text(v.text()))
         plan.notes.push(
-          "\{id}: text is drawn with CATextLayer; glyph metrics differ from canvas",
+          "\{id}: text is drawn with CATextLayer in a fixed wide box; glyph metrics differ from canvas and its size is not rendered",
         )
       }
       Image(src) => {
@@ -431,7 +549,8 @@ pub fn plan(scene : @core.Scene) -> Plan {
       Hole => ()
     }
   }
-  plan
+  let tracks = plan.tracks.map(subdivide)
+  { ..plan, tracks, }
 }
 
 ///|
@@ -480,7 +599,6 @@ pub fn expected(
       out.push((LineWidth, Scalar(state.stroke_width)))
     }
     Text(_, _, _) => {
-      out.push((Bounds, Point(w, h)))
       out.push((Fill, Rgba(r, g, b, a)))
       out.push((Words, Text(state.content.unwrap_or(""))))
     }

@@ -23,6 +23,8 @@ pub fn sub_curve(Double, Double, Double, Double, Double, Double) -> Timing?
 
 pub fn sub_ease(Double, Double, Double, Double, Double, Double) -> Timing?
 
+pub fn subdivide(Track) -> Track
+
 // Errors
 
 // Types and methods
@@ -80,6 +82,7 @@ pub(all) enum Sample {
   Text(String)
   Shape(Geometry)
 }
+pub fn Sample::lerp(Self, Self, Double) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Timing {

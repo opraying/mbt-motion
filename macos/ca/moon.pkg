@@ -1,0 +1,13 @@
+import {
+  "moonbitlang/core/math",
+  "texoport/motion/core",
+  "texoport/motion/lower",
+  "opraying/objc2/Objc2Runtime",
+  "opraying/objc2/CoreFoundation",
+  "opraying/objc2/CoreGraphics",
+  "opraying/objc2/Foundation",
+  "opraying/objc2/QuartzCore",
+  "opraying/objc2/AppKit",
+}
+
+supported_targets = "native"

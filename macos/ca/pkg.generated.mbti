@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "texoport/motion/macos/ca"
+
+import {
+  "opraying/objc2/CoreGraphics",
+  "opraying/objc2/Foundation",
+  "opraying/objc2/Objc2Runtime",
+  "opraying/objc2/QuartzCore",
+  "texoport/motion/core",
+  "texoport/motion/lower",
+}
+
+// Values
+pub fn animation(@lower.Track, @core.Node) -> @QuartzCore.CAAnimation
+
+pub fn cg_color(Double, Double, Double, Double) -> @Objc2Runtime.CFRetained[@CoreGraphics.CGColor]
+
+pub fn color_components(@CoreGraphics.CGColor) -> (Double, Double, Double, Double)
+
+pub let kinds : Array[String]
+
+pub let origin : Double
+
+pub fn outline_path(@lower.Geometry) -> @Objc2Runtime.CFRetained[@CoreGraphics.CGMutablePath]
+
+pub fn path_polyline(@CoreGraphics.CGPath, steps? : Int32) -> Array[(Double, Double)]
+
+pub fn polyline_path(Array[(Double, Double)], Bool) -> @Objc2Runtime.CFRetained[@CoreGraphics.CGMutablePath]
+
+pub fn sample_object(@lower.Channel, @lower.Sample) -> @Foundation.NSObject
+
+pub fn shape_distance(Array[(Double, Double)], Array[(Double, Double)]) -> Double
+
+// Errors
+
+// Types and methods
+pub struct Errors {
+  worst : Map[String, Double]
+  where_ : Map[String, String]
+  mut flags : Int32
+  details : Array[String]
+}
+pub fn Errors::new() -> Self
+pub fn Errors::where_of(Self, String) -> String
+pub fn Errors::worst_of(Self, String) -> Double
+
+pub struct Stage {
+  scene : @core.Scene
+  container : @QuartzCore.CALayer
+  // private fields
+}
+pub fn Stage::animate(Self, @lower.Plan) -> Unit
+pub fn Stage::measure(Self, @core.Frame, Errors) -> Unit
+pub fn Stage::new(@core.Scene, scale? : Double) -> Self
+pub fn Stage::play(Self, from? : Double) -> Unit
+pub fn Stage::seek(Self, Double) -> Unit
+pub fn Stage::show(Self, @core.Frame) -> Unit
+pub fn Stage::stop(Self) -> Unit
+
+// Type aliases
+
+// Traits
