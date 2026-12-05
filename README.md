@@ -25,7 +25,7 @@ let scene = s.build()
 | --- | --- |
 | `core/` | Pure (native + js): values, paths, eases and springs, timelines, state machine, `Player`, frames, hit testing. |
 | `motion/` | Authoring API (`@motion`): builder and typed handles. |
-| `examples/` | `toggle`, `checkmark`, `gallery`, each with a scripted event trace and tests. |
+| `examples/` | `toggle`, `checkmark`, `gallery`, `voice-orb`, `glass-card`, each with a scripted event trace and tests. |
 | `lower/` | Pure: autoplay timeline to exact Core Animation keyframe tracks; replay test against `core`. |
 | `macos/ca/` | Layer tree, native animations, sampler, presentation-layer measuring. |
 | `macos/demo/` | Side-by-side window, headless snapshots, `--verify`. |
@@ -54,3 +54,23 @@ text content). Everything else is drawn by the sampler each tick: the state
 machine, drives, one-shots, springs, gradients, dashes, path morphs,
 replicated copies, and properties animated in more than one loop. `lower.plan`
 lists each sampled property and why.
+
+## Shader nodes
+
+A shader node is a box drawn by a GPU fragment shader (Metal Shading
+Language, on a `CAMetalLayer`). Its uniforms are ordinary animatable
+properties, so they tween, take state targets and follow number inputs:
+
+```moonbit
+let glow = @motion.noise_glow(color=@motion.hex(0x7D7AFF))
+let orb = s.shader(size=(200, 200), at=(120, 120), source=glow.source, uniforms=glow.uniforms)
+let level = s.number("level", smooth=@motion.spring(duration=0.35, bounce=0.25))
+s.drive(level, orb.num("intensity"), 0.2, 1.0)
+s.drive(level, orb.node.scale, 0.86, 1.08)
+```
+
+Built-in effects: `noise_glow`, `frost`, `ripple`, `gradient_mesh`,
+`film_grain`; or pass your own `source` with `@motion.float`/`float2`/`rgba`
+uniforms. Snapshots render shaders offscreen; `verify` checks the uniform
+values sent to the GPU against the core (pixels are not verified). See
+DESIGN.md, "Shader nodes".

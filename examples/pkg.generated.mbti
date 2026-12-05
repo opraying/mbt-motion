@@ -15,11 +15,17 @@ pub fn find(String) -> Example?
 
 pub fn gallery() -> @core.Scene
 
+pub fn glass_card() -> (@core.Scene, GlassCard)
+
 pub fn switch_(@motion.Builder, at~ : (Double, Double), name? : String) -> Switch
 
 pub fn toggle() -> (@core.Scene, Switch)
 
 pub let toggle_script : Array[@core.Event]
+
+pub fn voice_orb() -> (@core.Scene, VoiceOrb)
+
+pub fn voice_orb_script(VoiceOrb) -> Array[@core.Event]
 
 // Errors
 
@@ -43,12 +49,26 @@ pub struct Example {
   cycle : Double
 }
 
+pub struct GlassCard {
+  card : @motion.Node
+  glass : @motion.ShaderNode
+  ripple : @motion.ShaderNode
+  tap : @motion.TriggerInput
+  hovered : @motion.BoolInput
+}
+
 pub struct Switch {
   track : @motion.Node
   knob : @motion.Node
   label : @motion.Node
   on : @motion.BoolInput
   pressed : @motion.BoolInput
+}
+
+pub struct VoiceOrb {
+  orb : @motion.ShaderNode
+  rings : Array[@motion.Node]
+  level : @motion.NumberInput
 }
 
 // Type aliases

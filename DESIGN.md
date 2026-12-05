@@ -37,7 +37,8 @@ relative to `position`).
 Node kinds: `Group`, `Rect` (corner radius, clamped to half the shorter
 side), `Ellipse`, `Path`, `Text(TextStyle)` (font family, size, weight
 100..900, alignment within the box), `Image(name)` (asset name, drawn into
-the box), `Replicator(Replicator)`. Static per node: `children`, line
+the box), `Replicator(Replicator)`, `Shader(Shader)` (a GPU fragment shader
+filling the box; see Shader nodes). Static per node: `children`, line
 `cap`/`join`, `z` (siblings sort by z, stable), `mask` (node id of a
 mask subtree drawn in this node's local space, alpha-masks it), `clip`
 (clip to the box, rounded by corner radius for rects).
@@ -72,6 +73,7 @@ colours and alpha. Frame keys of instances are `name#i`.
 | ShadowOffset | Vec | (0, 0) | `shadowOffset` |
 | Content | Text | "" | text `string` (discrete) |
 | Shape | Path | empty | path `path` (morph: same structure only) |
+| Uniform(k) | Num/Vec/Color | its declared `init` | shader uniform `k` (sampled, GPU) |
 
 Values (`@core.Value`): `Num`, `Vec`, `Color` (straight sRGB RGBA 0..1),
 `Paint` (`Solid` | `Linear(start, end, stops)` | `Radial(center, radius,
@@ -259,3 +261,61 @@ every presentation layer with the core frame (native tracks separately);
 tolerances: position/size/outline 0.01 pt, transform/opacity/colour/trim 1e-4,
 line width 1e-3, shadow 0.01. `demo --snapshot out.png --at T` renders
 headless.
+
+## Shader nodes
+
+A `Shader` node is a box (`size`, positioned, transformed, masked, faded
+like any node) whose pixels come from a fragment shader. `Shader { source,
+uniforms }`: each `Uniform { name, init }` is the node property
+`Uniform(k)` (slot `node * 64 + 32 + k`, at most 32), typed by `init`
+(`Num`, `Vec` or `Color`), so uniforms tween, loop, take state targets,
+drives and one-shots exactly like other properties. Core evaluates them:
+`NodeFrame::uniforms` holds their values and `NodeFrame::clock` the node's
+time (scene time less replicator delay); `NodeFrame::uniform_block()` is
+the contract with the GPU, 32-bit float rows of four: `(time, 0, width,
+height)`, then per uniform `Num` `(x, 0, 0, 0)`, `Vec` `(x, y, 0, 0)`,
+`Color` straight `(r, g, b, a)`. Shader nodes hit-test as their box.
+
+Source language is Metal Shading Language. The source defines
+`float4 shade(float2 uv, constant Uniforms& u)`: `uv` is the unit box
+point (y down), `u.time`, `u.size` (points) and one field per uniform by
+name (`float`, `float2`, `float4`); it returns straight sRGB RGBA. The
+backend (`macos/ca/shader.mbt`, `msl_program`) prepends the
+`Uniforms` struct (each uniform padded to 16 bytes, matching the block) and
+appends a full-box quad whose fragment premultiplies `shade`'s colour.
+Replicator tints are not applied to shader output.
+
+Authoring: `s.shader(size=, at=, source=, uniforms=[...])` returns a
+`ShaderNode` (`node` plus `num(name)`, `vec(name)`, `color(name)` typed
+`Prop`s; a wrong name or type aborts). Uniforms are declared with
+`@motion.float`, `float2`, `rgba`. Built-in effects return an `Effect {
+source, uniforms }`: `noise_glow`, `frost` (frosted glass; a shader cannot
+see what is behind it, so the blur is suggested by frost texture, not
+sampled), `ripple`, `gradient_mesh`, `film_grain`.
+
+macOS: a shader node's layer is a plain `CALayer` (so native position,
+transform, opacity, mask and clip apply) with a `CAMetalLayer` sublayer.
+`Stage::show` packs the frame's uniform block, renders a triangle strip into
+the next drawable and presents it (one command buffer per node per tick,
+waited on). Shader nodes are always sampled: `lower.plan` lists animated
+uniforms as `shader uniform (GPU, set per tick)`. With `Stage::new(...,
+offscreen=true)` (used by `--snapshot`) the shader renders into an RGBA
+texture that is read back into the layer's contents, because
+`renderInContext` does not draw Metal layers. `verify` compares the
+block actually handed to Metal (decoded from its bytes) with
+`uniform_block()` (relative error, tolerance 1e-6) and the Metal layer's
+presentation bounds with the node size; it flags shaders that failed to
+compile or were not drawn. Pixels are not verified: GPU output has no core
+reference.
+
+Why Metal and MSL, not WebGPU/WGSL: opraying/mbt-webgpu renders through
+wgpu-native and can target a `CAMetalLayer` (`GpuSurfaceSource::MetalLayer`)
+or an offscreen texture, but it links a patched static wgpu-native kit
+(`holt-wgpu30-589e6ca-extras`) that is not published as a binary: it must be
+built from a patched wgpu-native checkout with cargo, and its pinned library
+hash only matches the upstream toolchain's build. Building it was not
+possible in this environment, so shader nodes use Metal directly through
+mbt-objc2 (no new dependency, nothing new to vendor). Shader sources are
+therefore MSL; a WGSL front end can come back with mbt-webgpu (naga
+translates WGSL to MSL), and only `msl_program` and `ShaderView` would
+change.
