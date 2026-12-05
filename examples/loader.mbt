@@ -111,12 +111,9 @@ pub fn loader(
     "loading",
     set=[
       glyph.shape.set(loader_ring()),
-      glyph.stroke.set(pal_blue),
       glyph.stroke_width.set(5.0),
-      disc.color.set(pal_blue.alpha(0.0)),
       disc.scale.set(0.7),
       label.content.set("Uploading"),
-      label.color.set(pal_muted),
     ],
     play=@motion.par([
       glyph.rotation.to(360.0, from=0.0, dur=1.0, ease=Linear).repeat(),
@@ -130,15 +127,12 @@ pub fn loader(
     "success",
     set=[
       glyph.shape.set(check),
-      glyph.stroke.set(pal_green),
       glyph.stroke_width.set(6.0),
       glyph.rotation.set(360.0),
       glyph.trim_start.set(0.0),
       glyph.trim_end.set(1.0),
-      disc.color.set(pal_green.alpha(0.16)),
       disc.scale.set(1.0),
       label.content.set("Complete"),
-      label.color.set(pal_green),
     ],
     play=@motion.seq([
       glyph.scale.to(1.18, dur=0.14, ease=Out),
@@ -149,15 +143,12 @@ pub fn loader(
     "error",
     set=[
       glyph.shape.set(cross),
-      glyph.stroke.set(pal_red),
       glyph.stroke_width.set(6.0),
       glyph.rotation.set(360.0),
       glyph.trim_start.set(0.0),
       glyph.trim_end.set(1.0),
-      disc.color.set(pal_red.alpha(0.16)),
       disc.scale.set(1.0),
       label.content.set("Failed"),
-      label.color.set(pal_red),
     ],
     play=@motion.seq([
       body.position.to((at.0 - 10.0, at.1), dur=0.05, ease=InOutQuad),
@@ -194,6 +185,57 @@ pub fn loader(
     loading,
     when=[result.equals("pending")],
     ease=morph,
+  )
+  // Colours blend on a plain ease: a spring would overshoot out of range.
+  let tint = s.layer("\{name}.tint")
+  let colours = (c : @motion.Color, a : Double, text : @motion.Color) => {
+    [glyph.stroke.set(c), disc.color.set(c.alpha(a)), label.color.set(text)]
+  }
+  let t_load = tint.state("loading", set=colours(pal_blue, 0.0, pal_muted))
+  let t_ok = tint.state("success", set=colours(pal_green, 0.16, pal_green))
+  let t_bad = tint.state("error", set=colours(pal_red, 0.16, pal_red))
+  let fade = 0.3
+  tint.transition(
+    t_load,
+    t_ok,
+    when=[result.equals("success")],
+    dur=fade,
+    ease=Out,
+  )
+  tint.transition(
+    t_load,
+    t_bad,
+    when=[result.equals("error")],
+    dur=fade,
+    ease=Out,
+  )
+  tint.transition(
+    t_ok,
+    t_bad,
+    when=[result.equals("error")],
+    dur=fade,
+    ease=Out,
+  )
+  tint.transition(
+    t_bad,
+    t_ok,
+    when=[result.equals("success")],
+    dur=fade,
+    ease=Out,
+  )
+  tint.transition(
+    t_ok,
+    t_load,
+    when=[result.equals("pending")],
+    dur=fade,
+    ease=Out,
+  )
+  tint.transition(
+    t_bad,
+    t_load,
+    when=[result.equals("pending")],
+    dur=fade,
+    ease=Out,
   )
   // A ripple leaves the disc each time a result lands.
   let fx = s.layer("\{name}.fx")

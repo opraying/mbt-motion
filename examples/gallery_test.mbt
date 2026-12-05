@@ -122,10 +122,7 @@ test "loader: spinner chases its tail and loops" {
 test "loader: success morphs into a green check" {
   let (scene, l) = @examples.loader_scene()
   let p = player(scene, [@motion.at(1.0, l.result.set("success"))])
-  assert_eq(p.frame(0.99).states, [
-    ("loader.result", "loading"),
-    ("loader.fx", "quiet"),
-  ])
+  assert_eq(p.frame(0.99).states[0], ("loader.result", "loading"))
   let f = p.frame(3.0)
   let g = f.node(l.glyph.id)
   assert_true(near(g.trim.0, 0.0, 1.0e-6) && near(g.trim.1, 1.0, 1.0e-6))

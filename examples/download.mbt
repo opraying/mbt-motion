@@ -98,8 +98,6 @@ pub fn download_button(
   let flow = s.layer("\{name}.flow")
   let idle = flow.state("idle", set=[
     btn.size.set((168.0, 56.0)),
-    btn.color.set(pal_blue),
-    btn.shadow_color.set(pal_blue),
     label.opacity.set(1.0),
     arrow.position.set((x - 52.0, y)),
     arrow.opacity.set(1.0),
@@ -114,8 +112,6 @@ pub fn download_button(
     "loading",
     set=[
       btn.size.set((56.0, 56.0)),
-      btn.color.set(navy),
-      btn.shadow_color.set(navy),
       label.opacity.set(0.0),
       arrow.position.set((x, y + 12.0)),
       arrow.opacity.set(0.0),
@@ -131,8 +127,6 @@ pub fn download_button(
     "done",
     set=[
       btn.size.set((56.0, 56.0)),
-      btn.color.set(pal_green),
-      btn.shadow_color.set(pal_green),
       label.opacity.set(0.0),
       arrow.opacity.set(0.0),
       track.opacity.set(0.0),
@@ -166,6 +160,24 @@ pub fn download_button(
     after=1.5,
     ease=@motion.spring(duration=0.55, bounce=0.25),
   )
+  // The button colour blends on a plain ease: a spring would overshoot.
+  let tint = s.layer("\{name}.tint")
+  let paint = (c : @motion.Color) => [btn.color.set(c), btn.shadow_color.set(c)]
+  let c_idle = tint.state("idle", set=paint(pal_blue))
+  let c_busy = tint.state("loading", set=paint(navy))
+  let c_done = tint.state("done", set=paint(pal_green))
+  tint.transition(
+    c_idle,
+    c_busy,
+    when=[tap.fired()],
+    after=0.05,
+    dur=0.3,
+    ease=Out,
+  )
+  tint.transition(c_busy, c_idle, when=[cancel.fired()], dur=0.3, ease=Out)
+  tint.transition(c_busy, c_done, after=2.0, dur=0.3, ease=Out)
+  tint.transition(c_done, c_idle, when=[tap.fired()], dur=0.3, ease=Out)
+  tint.transition(c_done, c_idle, after=1.5, dur=0.4, ease=Out)
   let press = s.layer("\{name}.press")
   let up = press.state("up")
   let down = press.state("down", set=[btn.scale.set(0.94)])
