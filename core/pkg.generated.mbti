@@ -1,0 +1,175 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "texoport/motion/core"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const TIME : String = "time"
+
+pub fn bezier(Double, Double, Double) -> Double
+
+pub fn clock_at(Scene, String, Double) -> Double
+
+pub fn decode_scene(@json.Json) -> Scene raise DecodeError
+
+pub fn ease(Ease, Double) -> Double
+
+pub fn frame(Scene, Double) -> Frame
+
+pub let identity : Matrix
+
+pub fn mix(Value, Value, Double) -> Value
+
+pub fn parse_scene(StringView) -> Scene raise DecodeError
+
+pub let properties : ReadOnlyArray[Property]
+
+pub fn range_value(Scene, String) -> Double?
+
+pub fn resolve(Scene, Binding) -> Binding?
+
+pub fn sample_keys(Property, Array[Key], Double) -> Value
+
+pub fn value(Scene, String, Property, Double) -> Value
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror DecodeError {
+  Invalid(String, String)
+}
+pub fn DecodeError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Binding {
+  Const(Value)
+  Keys(String, Array[Key])
+  Match(String, Map[String, Binding], Binding?)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Clock {
+  Span(String, Double, Double)
+  Loop(String, Double)
+}
+pub fn Clock::parent(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Ease {
+  Linear
+  Step
+  Cubic(Double, Double, Double, Double)
+}
+
+pub(all) struct Frame {
+  time : Double
+  nodes : Map[String, NodeState]
+  order : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Input {
+  Choice(Array[String], String, Double, Ease)
+  Range(Double, Double, Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Key {
+  at : Double
+  value : Value
+  ease : Ease
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Matrix {
+  a : Double
+  b : Double
+  c : Double
+  d : Double
+  e : Double
+  f : Double
+}
+pub fn Matrix::multiply(Self, Self) -> Self
+pub fn Matrix::pose((Double, Double), Double, (Double, Double)) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Node {
+  Group(Array[String])
+  Rect
+  Ellipse
+  Path(Array[(Double, Double)], Bool)
+  Text(String, Double, Double)
+  Image(String)
+  Hole
+}
+pub fn Node::kind(Self) -> String
+
+#derive(@debug.Debug)
+pub(all) struct NodeState {
+  id : String
+  kind : String
+  matrix : Matrix
+  world : Matrix
+  local_opacity : Double
+  opacity : Double
+  visible : Bool
+  size : (Double, Double)
+  fill : (Double, Double, Double, Double)
+  radius : Double
+  stroke_width : Double
+  stroke_color : (Double, Double, Double, Double)
+  content : String?
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Property {
+  Offset
+  Rotate
+  Scale
+  Opacity
+  Size
+  Fill
+  Radius
+  StrokeWidth
+  StrokeColor
+  Visible
+  Content
+}
+pub fn Property::default_value(Self) -> Value
+pub fn Property::is_discrete(Self) -> Bool
+pub fn Property::name(Self) -> String
+pub fn Property::parse(String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Scene {
+  size : (Double, Double)
+  duration : Double
+  root : String
+  nodes : Map[String, Node]
+  bindings : Map[String, Map[Property, Binding]]
+  clocks : Map[String, Clock]
+  inputs : Map[String, Input]
+  parents : Map[String, String]
+}
+pub fn Scene::binding(Self, String, Property) -> Binding?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Value {
+  Num(Double)
+  Vec(Double, Double)
+  Color(Double, Double, Double, Double)
+  Flag(Bool)
+  Text(String)
+}
+pub fn Value::color(Self) -> (Double, Double, Double, Double)
+pub fn Value::flag(Self) -> Bool
+pub fn Value::num(Self) -> Double
+pub fn Value::text(Self) -> String
+pub fn Value::vec(Self) -> (Double, Double)
+
+// Type aliases
+
+// Traits

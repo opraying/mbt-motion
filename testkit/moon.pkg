@@ -1,0 +1,10 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "native+js"
+
+options(
+  "native-stub": [ "read_native.c" ],
+  targets: { "read_native.mbt": [ "native" ], "read_js.mbt": [ "js" ] },
+)
