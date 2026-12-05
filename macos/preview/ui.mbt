@@ -150,7 +150,9 @@ fn Ui::new(live : Bool, example : Item) -> Ui {
     readout,
     about,
     session: Session::new(example),
-    stage: @ca.Stage::new(example.scene),
+    // Headless (not live): shaders render into layer contents, which
+    // `renderInContext` draws.
+    stage: @ca.Stage::new(example.scene, offscreen=!live),
     pane: None,
     dynamic: None,
     widgets: [],
@@ -215,7 +217,7 @@ fn Ui::load(self : Ui, example : Item, saved : Saved?) -> Unit {
   let dynamic = @AppKit.NSView::with_frame(rect(0.0, 0.0, win_w, win_h))
   self.content.add_subview(dynamic)
   self.dynamic = Some(dynamic)
-  self.stage = @ca.Stage::new(scene)
+  self.stage = @ca.Stage::new(scene, offscreen=!self.live)
   let avail_h = 396.0
   let host_view = @AppKit.NSView::with_frame(rect(0.0, 120.0, main_w, avail_h))
   host_view.set_wants_layer(true)

@@ -140,6 +140,12 @@ Test sheet of every natively lowered channel: outline clamp, morph, trim, shadow
 
 ![gallery](docs/film/gallery.webp)
 
+### lab
+
+Native-lowering lab: state machine, springs, gradients, dashes, morphs, replicators and drives, all played by Core Animation.
+
+![lab](docs/film/lab.webp)
+
 ### voice-orb
 
 Recording orb: Metal noise-glow shader driven by a smoothed level, pulsing rings.
