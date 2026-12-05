@@ -9,8 +9,9 @@ import {
 
 ///|
 /// MoonBit automation for mbt-motion:
-///   moon run dev.mbtx <check|run|verify|fetch-vendor> [args...]
+///   moon run dev.mbtx <check|run|verify|film|fetch-vendor> [args...]
 ///   run [example] [--script] [--seconds N]; verify [example...]
+///   film [example...] [--out docs/film]: WebP + MP4 recordings (FILM_* env)
 
 ///|
 let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
@@ -19,12 +20,30 @@ let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
 let objc2_generated_sha : String = "3d87f9cae70a6e270ad80371773f2ca43db6a490"
 
 ///|
+/// Extra vendored modules for film: mbt-film (branch from-renderer-camera,
+/// Camera::from_renderer) and the ui-native chain it depends on.
+let film_vendor : Array[(String, String, String)] = [
+  ("saiashirwad", "mbt-film", "b8ba0aadd3ede3cca15c91d93037de4bdc07e5ce"),
+  ("opraying", "mbt-ui-native", "f2e171435326da67bd05c9115174267d6dfd8770"),
+  ("opraying", "mbt-ui", "4cb90988a54bf97435f3ad777e0238ca2201699e"),
+  ("opraying", "mbt-reactive", "3ad250c1b55d257f25c9a27b3ce9a4872e52bdb5"),
+  ("opraying", "mbt-reconciler", "8c075f0d0e9e479814d6b9055d6f7273730e7b3d"),
+  ("opraying", "mbt-taffy", "d086ef345be9d960618c321b6eda14eb5769e492"),
+  ("opraying", "mbt-tailwind", "25b72569de9c107311c939a9307ee63663ee9b02"),
+  ("opraying", "mbt-fabric", "5fcd9092296ba21350016468c2a6f62ac50c530a"),
+  ("opraying", "mbt-js", "20bb779d454e574d76085d6204a8a90ba9970d7f"),
+]
+
+///|
 let native_pkgs : Array[String] = [
-  "core", "motion", "examples", "lower", "macos/ca", "macos/demo",
+  "core", "motion", "examples", "lower", "macos/ca", "macos/demo", "macos/film",
 ]
 
 ///|
 let pure_pkgs : Array[String] = ["core", "motion", "examples", "lower"]
+
+///|
+let film_exe : String = "_build/native/release/build/saiashirwad/motion/macos/film/film.exe"
 
 ///|
 let demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/demo/demo.exe"
@@ -125,6 +144,22 @@ async fn cmd_fetch_vendor() -> Unit {
     run_cmd("git", ["-C", generated, "checkout", "-q", "--detach", objc2_generated_sha])
   }
   println("vendor/mbt-objc2 at \{objc2_sha}")
+  for entry in film_vendor {
+    let (owner, repo, sha) = entry
+    let dir = "vendor/\{repo}"
+    if !@fs.exists("\{dir}/.git") {
+      run_cmd("git", ["init", "-q", dir])
+      run_cmd("git", [
+        "-C", dir, "remote", "add", "origin",
+        "https://github.com/\{owner}/\{repo}.git",
+      ])
+    }
+    if capture_opt("git", ["-C", dir, "rev-parse", "HEAD"]) != Some(sha) {
+      run_cmd("git", ["-C", dir, "fetch", "--depth", "1", "origin", sha])
+      run_cmd("git", ["-C", dir, "checkout", "-q", "--detach", sha])
+    }
+    println("\{dir} at \{sha}")
+  }
 }
 
 ///|
@@ -182,6 +217,24 @@ async fn build_demo() -> Unit {
 }
 
 ///|
+/// Records examples to docs/film/<name>.webp and .mp4 (all when none named).
+async fn cmd_film(args : Array[String]) -> Unit {
+  if !@fs.exists("vendor/mbt-film/FilmAppKit") {
+    cmd_fetch_vendor()
+  }
+  ensure_vendor()
+  run_cmd(
+    "moon",
+    ["build", "--target", "native", "--release", "macos/film"],
+    extra_env=mac_env(),
+  )
+  let code = run_status(film_exe, args)
+  if code != 0 {
+    fail("film exited with status \{code}")
+  }
+}
+
+///|
 async fn cmd_run(args : Array[String]) -> Unit {
   build_demo()
   let code = run_status(demo_exe, args)
@@ -203,7 +256,7 @@ async fn cmd_verify(args : Array[String]) -> Unit {
 async fn main {
   let args = @env.args()
   guard args.length() >= 2 else {
-    fail("usage: moon run dev.mbtx <check|run|verify|fetch-vendor> [args...]")
+    fail("usage: moon run dev.mbtx <check|run|verify|film|fetch-vendor> [args...]")
     return
   }
   let rest = args[2:].to_owned()
@@ -211,6 +264,7 @@ async fn main {
     "check" => cmd_check()
     "run" => cmd_run(rest)
     "verify" => cmd_verify(rest)
+    "film" => cmd_film(rest)
     "fetch-vendor" => cmd_fetch_vendor()
     other => fail("unknown command '\{other}'")
   }

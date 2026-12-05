@@ -29,6 +29,7 @@ let scene = s.build()
 | `lower/` | Pure: autoplay timeline to exact Core Animation keyframe tracks; replay test against `core`. |
 | `macos/ca/` | Layer tree, native animations, sampler, presentation-layer measuring. |
 | `macos/demo/` | Side-by-side window, headless snapshots, `--verify`. |
+| `macos/film/` | Deterministic WebP + MP4 recordings of every example, via [mbt-film](https://github.com/saiashirwad/mbt-film). |
 
 ## Run
 
@@ -37,6 +38,7 @@ moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 at the
 moon run dev.mbtx check                       # fmt, check, tests (native + js), .mbti drift
 moon run dev.mbtx verify [example...]         # native and sampled layers vs core, headless
 moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5
+moon run dev.mbtx film [example...]                # docs/film/<name>.webp + .mp4, 60 fps, 2x
 moon run dev.mbtx run toggle [--script] [--at T] [--seconds N] # window (pointer drives it)
 ```
 
@@ -54,3 +56,23 @@ text content). Everything else is drawn by the sampler each tick: the state
 machine, drives, one-shots, springs, gradients, dashes, path morphs,
 replicated copies, and properties animated in more than one loop. `lower.plan`
 lists each sampled property and why.
+
+## Gallery
+
+Recorded offscreen at 2x from each example's scripted event trace
+(`moon run dev.mbtx film`); the cursor and click rings show the pointer
+events, and a caption shows other input changes. Pull requests get the
+recordings as sticky comments (`.github/workflows/film.yml`).
+
+
+### toggle
+
+![toggle](docs/film/toggle.webp)
+
+### checkmark
+
+![checkmark](docs/film/checkmark.webp)
+
+### gallery
+
+![gallery](docs/film/gallery.webp)
