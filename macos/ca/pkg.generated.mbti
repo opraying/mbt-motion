@@ -50,11 +50,14 @@ pub struct Stage {
   // private fields
 }
 pub fn Stage::animate(Self, @lower.Plan) -> Unit
+pub fn Stage::apply(Self, Array[@lower.Op]) -> Unit
 pub fn Stage::measure(Self, @core.Frame, Errors, native_only? : Bool) -> Unit
-pub fn Stage::new(@core.Scene, scale? : Double) -> Self
+pub fn Stage::measure_replicators(Self, Errors) -> Unit
+pub fn Stage::new(@core.Scene, scale? : Double, native? : @lower.Native) -> Self
 pub fn Stage::play(Self, from? : Double) -> Unit
 pub fn Stage::seek(Self, Double) -> Unit
 pub fn Stage::show(Self, @core.Frame) -> Unit
+pub fn Stage::start(Self, @core.Player) -> Unit
 pub fn Stage::stop(Self) -> Unit
 
 // Type aliases

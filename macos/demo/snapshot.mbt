@@ -1,31 +1,72 @@
 ///|
 /// Renders the example at scene time `at` (after its script up to then)
-/// into a PNG without any window: the sampler sets every layer's model
-/// values and the tree is drawn with `renderInContext` into a bitmap.
+/// into a PNG without showing anything: the sampler sets every layer's
+/// model values and the tree is drawn with `renderInContext` into a bitmap.
+/// With `native`, the native stage plays the script instead and its
+/// presentation layers are drawn (they need a window: an offscreen,
+/// transparent one ordered to the back, as in `--verify`).
 fn snapshot(
   example : @examples.Example,
   at : Double,
   out : String,
   scale : Double,
+  native~ : Bool = false,
 ) -> Int32 {
   let app = @AppKit.ns_app()
   ignore(
     app.set_activation_policy(
-      @AppKit.NSApplicationActivationPolicy::prohibited(),
+      if native {
+        @AppKit.NSApplicationActivationPolicy::accessory()
+      } else {
+        @AppKit.NSApplicationActivationPolicy::prohibited()
+      },
     ),
   )
   let scene = example.scene
   let player = @core.Player::new(scene)
-  for e in example.script {
-    if e.at <= at {
-      player.send(e)
+  let stage = if native {
+    let window = @AppKit.NSWindow::buffered_rect(
+      @CoreFoundation.CGRect::new(-4000.0, -4000.0, 200.0, 200.0),
+      @AppKit.NSWindowStyleMask::borderless(),
+    )
+    let host_view = match window.content_view() {
+      Some(v) => v
+      None => abort("contentView")
     }
+    host_view.set_wants_layer(true)
+    window.set_alpha_value(0.0)
+    window.order_back()
+    let lowering = @lower.Native::new(scene)
+    let stage = @ca.Stage::new(scene, scale~, native=lowering)
+    match host_view.layer() {
+      Some(host) => host.add_sublayer(stage.container)
+      None => abort("layer-backed view")
+    }
+    stage.start(player)
+    catch_up(player, lowering, stage, example.script, Ref(0), at)
+    stage.seek(at)
+    stage
+  } else {
+    for e in example.script {
+      if e.at <= at {
+        player.send(e)
+      }
+    }
+    @ca.Stage::new(scene, scale~)
   }
-  let stage = @ca.Stage::new(scene, scale~)
   @QuartzCore.CATransaction::begin()
   @QuartzCore.CATransaction::set_disable_actions(true)
   stage.show(player.frame(at))
   @QuartzCore.CATransaction::commit()
+  @QuartzCore.CATransaction::flush()
+  let drawn = if native {
+    match stage.container.presentation_layer() {
+      Some(p) => p
+      None => stage.container
+    }
+  } else {
+    stage.container
+  }
   let w = (scene.size.0 * scale).ceil().to_int()
   let h = (scene.size.1 * scale).ceil().to_int()
   let pixels = Bytes::make(w * h * 4, b'\x00')
@@ -56,7 +97,7 @@ fn snapshot(
     // Layer space is y-down (flipped container); bitmap space is y-up.
     @CoreGraphics.cg_context_translate_ctm(Some(ctx), 0.0, h.to_double())
     @CoreGraphics.cg_context_scale_ctm(Some(ctx), scale, -scale)
-    stage.container.render_in_context(ctx)
+    drawn.render_in_context(ctx)
     match @CoreGraphics.cg_bitmap_context_create_image(Some(ctx)) {
       Some(image) =>
         image.with_raw(img => {
@@ -78,7 +119,9 @@ fn snapshot(
     }
   })
   if ok {
-    println("snapshot: \{out} (\{example.name} at t=\{at}, \{w}x\{h})")
+    println(
+      "snapshot: \{out} (\{example.name} at t=\{at}, \{w}x\{h}\{if native { ", native" } else { "" }})",
+    )
     0
   } else {
     println("snapshot: could not write \{out}")

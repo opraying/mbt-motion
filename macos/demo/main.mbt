@@ -60,7 +60,15 @@ fn main {
     return
   }
   if out is Some(path) {
-    @env.exit(snapshot(example, frozen.unwrap_or(0.0), path, 2.0))
+    @env.exit(
+      snapshot(
+        example,
+        frozen.unwrap_or(0.0),
+        path,
+        2.0,
+        native=args.contains("--native"),
+      ),
+    )
     return
   }
   run(example, scripted=args.contains("--script"), seconds~, frozen~)

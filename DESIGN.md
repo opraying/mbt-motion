@@ -11,8 +11,8 @@ Animation. This file is the contract between the packages; keep it current.
 | `core` (`@core`) | Pure (native + js). Model types, timeline compiler, springs, state machine, `Player`, `frame`, hit testing. No dependencies. |
 | `motion` (`@motion`) | Authoring API: `Builder`, typed node/property/input/state handles. Re-exports the value types. |
 | `examples` | Example scenes (toggle, checkmark) with scripted event traces and tests. |
-| `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, plus the per-property native/sampler decision. |
-| `macos/ca` | Layer tree (`Stage`), native animations, sampler (`Stage::show`), presentation-layer measuring. |
+| `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, live ops for the state machine, triggers and drives at each event (`Native`), plus the per-property native/sampler decision. |
+| `macos/ca` | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), presentation-layer measuring. |
 | `macos/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
 
 No external packages beyond mbt-objc2 (macOS only). opraying/taffy (layout
@@ -60,10 +60,10 @@ colours and alpha. Frame keys of instances are `name#i`.
 | Visible | Flag | true | `hidden` (discrete) |
 | Size | Vec | (0, 0) | `bounds.size`; rect/ellipse also `path` |
 | CornerRadius | Num | 0 | rect `path` (outline keyframes, clamp bends become keys) |
-| Fill | Paint | clear | solid: `fillColor` / text `foregroundColor`; gradient: `CAGradientLayer` masked by the shape (sampler only) |
+| Fill | Paint | clear | solid: `fillColor` / text `foregroundColor`; gradient: `CAGradientLayer` (`colors`, `locations`, `startPoint`, `endPoint`) masked by the outline, stroke on a layer above |
 | Stroke | Color | clear | `strokeColor` |
 | StrokeWidth | Num | 0 | `lineWidth` |
-| Dashes | Dashes | [] | `lineDashPattern` (sampler only) |
+| Dashes | Dashes | [] | `lineDashPattern` (same dash count throughout) |
 | DashPhase | Num | 0 | `lineDashPhase` |
 | TrimStart / TrimEnd | Num 0..1 | 0 / 1 | `strokeStart` / `strokeEnd` |
 | ShadowColor | Color | black | `shadowColor` |
@@ -171,8 +171,15 @@ event time. Click = Down then Up on the same node.
 
 One-shots: firing a trigger plays its one-shot timelines from the fire time;
 `Start` is the displayed value at the fire, so a restart continues from the
-in-flight value. They override while running, then release (end them where
-they started).
+in-flight value. They override from the fire on and hold their end values
+until fired again, so a one-shot that ends away from its start never jumps
+back.
+
+Native lowering reads this model through `Player::parts(node, prop, t)`:
+the property's base (`Still` value, `Timed` timeline from an origin, or
+`Driven`) and its decaying blend offsets (`Decay`: delta, velocity,
+blend), valid until the next event or exit-time pass
+(`Player::next_pass`, `Player::advance_to`).
 
 ## Frame
 
@@ -218,44 +225,89 @@ let scene = s.build()
 
 ## Native lowering (`lower`)
 
-Only autoplay timeline tracks lower; everything the machine, drives or
-one-shots touch is drawn by the sampler (`Stage::show` each tick sets model
-values with actions disabled). Per (node, prop) the plan chooses native when:
-the property has one track, no segment uses a spring, the property is in the
-table above with a native key path, and fills are solid throughout. Rotation,
-scale and anchor lower per node together; size and corner radius lower
-together as the outline. Tracks keep the nested-group timing: the key list is
-a `CAKeyframeAnimation` over the innermost domain, each repeat level wraps it
-in a `CAAnimationGroup`, the root domain is a span `[0, last key]` with
-fill both. Cubic segments are cut exactly and split until each moves at most
-2 pt / 0.02 rad / 0.02 colour (Core Animation snaps within ~1e-3 of a segment
-end).
+`Native::new(scene)` splits every channel (a Core Animation key path of a
+node's layer) into three groups:
 
-Not lowered yet (sampler): springs, gradients, dashes, multi-track
-properties, path morphs, replicators, the state machine. Masks and clip are
-static layer setup. Notes for the native backend:
+- **Plan** (`Native::plan`, also `plan(scene)`): properties only the
+  autoplay timeline writes, lowered once. Rotation, scale and anchor lower
+  per node together; size and corner radius lower together as the outline.
+  Tracks keep the nested-group timing: the key list is a
+  `CAKeyframeAnimation` over the innermost domain, each repeat level wraps
+  it in a `CAAnimationGroup`, the root domain is a span `[0, last key +
+  0.25]` with fill both (Core Animation reads a finished animation 1e-6
+  before its end, which would miss a spring's landing jump on the last key).
+  A property in several loops gets one animation per track; a later track
+  sits in a `From(begin)` group (fill forwards) and takes over there.
+- **Live** (`Native::live`): channels the machine, drives or one-shots
+  write. `Native::react(player, t)` returns an `Op` per live channel whose
+  parts changed at `t`: a model value and animations in order (base first,
+  overlays after). The base is the `Still` value (model, actions off), or
+  the `Timed` timeline's tracks with their origin (a state timeline from
+  entry, a one-shot from its fire). Each blend offset is an **additive**
+  overlay decaying to zero on top: a tween is one keyframe segment from
+  `delta` to 0 with the blend's ease as timing function (exact); a spring
+  is the sum of its two closed-form modes (`delta` times the release from
+  1, `velocity` times the release from velocity 1), each fitted. An
+  interruption replaces the channel's animations with the new base and the
+  new offset computed from the displayed value, so motion stays
+  continuous. Channels Core Animation cannot add (colours, whose negative
+  alpha deltas clamp; paths; gradients; dashes) instead get a fitted window
+  of the composed value over the blend, above the base. `Visible` turning
+  false during a blend is a discrete overlay until the blend ends. Number
+  drives: a scrub without smoothing is the scrubbed timeline's animation
+  paused at `x * duration` (speed 0, `timeOffset`); a set-property drive
+  without smoothing sets the model value; with smoothing, a fitted window
+  until it settles.
+- **Sampled** (`plan.sampled`, each with its reason): what is left for
+  `Stage::show`. Today: smoothed label text, dash count changes, gradients
+  switching between linear and radial (or solids between differently shaped
+  gradients), clipped cubics with no timing function, and replicated nodes
+  of replicators that cannot be native.
 
-- Path morphs: Core Animation does not interpolate rotating cubic control
-  points linearly (endpoints exact, tangents off by ~0.1 pt on the gallery
-  morph), so they need dense keyframes or another approach.
-- Replicators are expanded to one layer per copy; a copy's layer has anchor
-  (0, 0), position (0, 0) and its full local matrix (`NodeFrame::matrix`,
-  which includes the instance transform) as its transform. Native lowering
-  should use `CAReplicatorLayer` (instanceTransform, instanceDelay,
-  instanceColor and its offsets map 1:1).
-- State machine: set the model value to the new target and add an
-  `additive` animation of the offset (tween: keyframes of
-  `delta * (1 - ease)`; spring: `CASpringAnimation` from `delta` with the
-  computed velocity).
+Fitting (`fit`) keys a function of time with cubic Hermite segments (timing
+control points at x = 1/3 and 2/3, so the curve's x is time and y matches
+the function's slopes) where it moves along one direction, linear
+otherwise, halving until it is within `tolerance(channel)` (5e-4 of the
+split step: 1e-3 pt, 1e-5 for colours and radians) at checked points.
+Spring tweens in timelines are fitted the same way from the closed form, up
+to the left limit at the segment end. Every segment is then cut exactly and
+split until it moves at most 2 pt / 0.02 rad / 0.02 colour (Core Animation
+snaps within ~1e-3 of a segment end).
+
+Path morphs: Core Animation interpolates on-curve points linearly but each
+control point in polar form about its on-curve point (angle the short way,
+length linear; a zero handle points at the next control point; measured
+on macOS, modelled by `ca_mix`). Morph keyframes are split until that
+stays within tolerance of the exact linear morph.
+
+Replicators without anything machine-written below them (and not nested)
+become a `CAReplicatorLayer`: `instanceCount`, `instanceTransform` (one
+step, pivoting about the anchor like the core), `instanceDelay`,
+`instanceColor` and its offsets; copy 0 is a real layer animated like any
+node, the other copies are drawn by the render server. Other replicators
+expand to one layer per copy (a copy's layer has anchor (0, 0), position
+(0, 0) and its full local matrix as its transform) and are sampled.
+
+Colours are created in extended sRGB, so spring overshoot past 0..1
+survives keyframes (alpha still clamps).
 
 ## Stage, demo and verification (`macos`)
 
 `Stage` makes one layer per frame node (key = node name, `name#i` for
-copies). `Stage::show(frame)` sets every channel from `lower.expected`
-except channels animated natively. Gradient fills are a `CAGradientLayer`
-sublayer masked by the outline (it covers the inner half of a stroke).
-`demo --verify` seeks the native clock, applies the sampler and compares
-every presentation layer with the core frame (native tracks separately);
-tolerances: position/size/outline 0.01 pt, transform/opacity/colour/trim 1e-4,
-line width 1e-3, shadow 0.01. `demo --snapshot out.png --at T` renders
-headless.
+copies). `Stage::new(scene, native=n)` builds native replicators and
+`Stage::start(player)` adds the plan and the live ops at time 0;
+`Stage::apply(native.react(player, t))` after every event and exit-time
+pass. `Stage::show(frame)` sets every channel from `lower.expected`
+except channels owned natively. A shape whose fill is ever a gradient
+(`gradient_nodes`) draws it with a `CAGradientLayer` sublayer masked by the
+outline and strokes on a shape sublayer above it (solid fills there are
+one-colour gradients). `demo --verify` plays each example's script
+through the native stage, seeks the clock to many times (also just after
+every event: mid-blend, mid-interruption), applies the sampler and compares
+every presentation layer with the core frame (native channels separately,
+native replicator layers structurally); tolerances: position/size/outline
+0.01 pt, transform/opacity/colour/trim 1e-4, line width 1e-3, shadow 0.01.
+`demo --snapshot out.png --at T` renders the sampler headless; with
+`--native` it draws the native stage's presentation layers (offscreen
+window, as verify; `renderInContext` ignores replicator instance colour and
+delay).
