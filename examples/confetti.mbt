@@ -16,7 +16,7 @@ pub struct Confetti {
 /// (tumbling rectangles, fast dots, spinning triangles, drawn-on ribbons)
 /// plus a flash, and then streamers rain from the top on staggered delays,
 /// swaying as they fall. Instances differ in angle, delay and colour tint;
-/// everything returns to its hidden base values when the shot ends.
+/// everything ends hidden (one-shots hold their end values).
 pub fn confetti(
   s : @motion.Builder,
   at~ : (Double, Double),

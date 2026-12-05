@@ -420,7 +420,9 @@ test "confetti: nothing until the pop, varied instances, clean end" {
   let end = once.frame(0.4 + c.duration + 0.05)
   assert_eq(end.find("confetti.rect#3").unwrap().opacity, 0.0)
   assert_eq(end.find("confetti.fall#8").unwrap().opacity, 0.0)
-  assert_eq(end.find("confetti.ribbon#0").unwrap().trim.1, 0.0)
+  // Ribbons hold their drawn-off end (trim 1..1): nothing is stroked.
+  let ribbon_end = end.find("confetti.ribbon#0").unwrap().trim
+  assert_true(ribbon_end.1 - ribbon_end.0 <= 0.0)
   assert_eq(end.find("confetti.flash").unwrap().opacity, 0.0)
 }
 

@@ -59,8 +59,9 @@ test "glass-card: a press ripples and dips the card, hover lights the rim" {
   assert_eq(progress(0.5), 0.0)
   assert_true(progress(0.9) > 0.3 && progress(0.9) < 1.0)
   assert_true(progress(1.65) > 0.99)
-  // A finished one-shot releases the uniform back to its base value.
-  assert_eq(progress(1.8), 0.0)
+  // A finished one-shot holds its end value (progress 1: the ripple has
+  // faded out) until fired again.
+  assert_true(progress(1.8) > 0.99)
   assert_true(progress(2.0) < 0.3)
   assert_true(p.frame(0.68).node(g.card.id).scale.0 < 0.99)
   assert_true((p.frame(1.6).node(g.card.id).scale.0 - 1.0).abs() < 0.01)
