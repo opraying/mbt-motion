@@ -535,9 +535,6 @@ pub fn plan(scene : @core.Scene) -> Plan {
       Text(_, _, _) => {
         add(Fill, at(Fill), color_sample)
         add(Words, at(Content), v => Text(v.text()))
-        plan.notes.push(
-          "\{id}: text is drawn with CATextLayer in a fixed wide box; glyph metrics differ from canvas and its size is not rendered",
-        )
       }
       Image(src) => {
         add(Bounds, at(Size), v => {
@@ -548,6 +545,12 @@ pub fn plan(scene : @core.Scene) -> Plan {
       }
       Hole => ()
     }
+  }
+  let texts = scene.nodes.values().filter(n => n is Text(_, _, _)).count()
+  if texts > 0 {
+    plan.notes.push(
+      "\{texts} text nodes use CATextLayer in a fixed wide box: glyph metrics differ from canvas and text size is not rendered",
+    )
   }
   let tracks = plan.tracks.map(subdivide)
   { ..plan, tracks, }
@@ -595,8 +598,8 @@ pub fn expected(
         )
       }
       out.push((Fill, Rgba(r, g, b, a)))
-      out.push((Stroke, Rgba(sr, sg, sb, sa)))
       out.push((LineWidth, Scalar(state.stroke_width)))
+      out.push((Stroke, Rgba(sr, sg, sb, sa)))
     }
     Text(_, _, _) => {
       out.push((Fill, Rgba(r, g, b, a)))
