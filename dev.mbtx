@@ -9,8 +9,9 @@ import {
 
 ///|
 /// MoonBit automation for mbt-motion:
-///   moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor|shaders> [args...]
+///   moon run dev.mbtx <check|run|verify|bench|film|preview|ui-snapshot|fetch-vendor|shaders> [args...]
 ///   run [example] [--script] [--seconds N]; verify [example...]
+///   bench [example] [--visible] [--stall-at T] [--stall-ms MS]
 ///   film [example...] [--out docs/film]: WebP + MP4 recordings (FILM_* env)
 ///   preview [example]: builds and opens the authoring preview, then rebuilds
 ///   and relaunches it (same example, time and inputs) when a .mbt changes
@@ -43,7 +44,7 @@ let vendor_repos : Array[(String, String, String)] = [
 ///|
 let native_pkgs : Array[String] = [
   "core", "motion", "svg", "examples", "lower", "widget", "macos/ca", "macos/demo",
-  "macos/film", "macos/preview", "macos/motionview", "macos/uidemo",
+  "macos/film", "macos/preview", "macos/motionview", "macos/uidemo", "macos/bench",
 ]
 
 ///|
@@ -62,6 +63,9 @@ let demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/de
 
 ///|
 let preview_exe : String = "_build/native/release/build/saiashirwad/motion/macos/preview/preview.exe"
+
+///|
+let bench_exe : String = "_build/native/release/build/saiashirwad/motion/macos/bench/bench.exe"
 
 ///|
 let preview_state : String = "_build/preview-state.txt"
@@ -751,6 +755,117 @@ async fn cmd_verify(args : Array[String]) -> Unit {
 }
 
 ///|
+/// Main-thread stall benchmark (see DESIGN.md, "Stall benchmark"). Runs the
+/// example's first interaction four times: native lowering and the pure
+/// sampler, each with a 500 ms main-thread stall and as a control without
+/// it, and tabulates what was drawn during that window. Headless by default
+/// (CARenderer frames, nothing on screen); `--visible` shows a window and
+/// records it with ScreenCaptureKit (needs Screen Recording permission).
+async fn cmd_bench(args : Array[String]) -> Unit {
+  ensure_vendor()
+  run_cmd(
+    "moon",
+    ["build", "--target", "native", "--release", "macos/bench"],
+    extra_env=mac_env(),
+  )
+  @fs.mkdir("_build/bench", recursive=true, allow_existing=true)
+  let mut example = "like-button"
+  let pass = []
+  let mut i = 0
+  while i < args.length() {
+    let a = args[i]
+    if a == "--stall-at" || a == "--stall-ms" || a == "--out" {
+      pass.push(a)
+      if i + 1 < args.length() {
+        pass.push(args[i + 1])
+      }
+      i += 2
+      continue
+    }
+    if a.has_prefix("--") {
+      pass.push(a)
+    } else {
+      example = a
+    }
+    i += 1
+  }
+  let source = if args.contains("--visible") {
+    "screen (ScreenCaptureKit)"
+  } else {
+    "renderer (CARenderer, headless)"
+  }
+  let rows = []
+  for mode in ["native", "sampler"] {
+    for control in [false, true] {
+      let run_args = [example, "--mode", mode, ..pass]
+      if control {
+        run_args.push("--no-stall")
+      }
+      let res = @process.run(
+        bench_exe,
+        run_args,
+        stdout=Collect,
+        stderr=Inherit,
+        accepted_exit_code=fn(_) { true },
+      )
+      let text = res.stdout_text()
+      let stats : Map[String, String] = Map([])
+      for line in text.split("\n") {
+        let line = line.to_owned()
+        if line.has_prefix("frames=") {
+          for part in line.split(" ") {
+            let kv = part.split("=").map(s => s.to_owned()).collect()
+            if kv.length() == 2 {
+              stats[kv[0]] = kv[1]
+            }
+          }
+        } else if !line.is_empty() {
+          println(line)
+        }
+      }
+      if res.exit_code != 0 || stats.is_empty() {
+        fail("bench \{mode} exited with status \{res.exit_code}")
+        return
+      }
+      rows.push((mode, control, stats))
+    }
+  }
+  let get = (m : Map[String, String], k : String) => m.get(k).unwrap_or("?")
+  println("")
+  println("\{example}: frames from \{source}")
+  println(
+    "mode     main thread         window    captured  distinct  longest frozen  strip",
+  )
+  for row in rows {
+    let (mode, control, s) = row
+    let pad = (x : String, n : Int) => {
+      let b = StringBuilder()
+      b.write_string(x)
+      for _ in x.length()..<n {
+        b.write_char(' ')
+      }
+      b.to_string()
+    }
+    println(
+      pad(mode, 9) +
+      pad(if control { "free (control)" } else { "blocked 500 ms" }, 20) +
+      pad(get(s, "window_ms") + " ms", 10) +
+      pad(get(s, "captured"), 10) +
+      pad(get(s, "distinct"), 10) +
+      pad(get(s, "frozen_ms") + " ms", 16) +
+      get(s, "strip"),
+    )
+  }
+  println(
+    if args.contains("--visible") {
+      "distinct = frames the WindowServer composited for the window that differ from the previous one (ScreenCaptureKit display times)."
+    } else {
+      "distinct = CARenderer frames (Core Animation's renderer on a background thread, evaluating what was committed) that differ from the previous one; not proof of on-screen presentation: run with --visible for that."
+    },
+  )
+}
+
+///|
 async fn build_preview() -> Bool {
   ensure_vendor()
   run_status(
@@ -842,13 +957,14 @@ async fn main {
   let args = @env.args()
   guard args.length() >= 2 else {
     fail(
-      "usage: moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor|shaders> [args...]",
+      "usage: moon run dev.mbtx <check|run|verify|bench|film|preview|ui-snapshot|fetch-vendor|shaders> [args...]",
     )
     return
   }
   let rest = args[2:].to_owned()
   match args[1] {
     "check" => cmd_check()
+    "bench" => cmd_bench(rest)
     "run" => cmd_run(rest)
     "verify" => cmd_verify(rest)
     "film" => cmd_film(rest)
