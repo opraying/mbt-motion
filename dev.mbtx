@@ -20,11 +20,11 @@ let objc2_generated_sha : String = "3d87f9cae70a6e270ad80371773f2ca43db6a490"
 
 ///|
 let native_pkgs : Array[String] = [
-  "core", "motion", "examples", "lower", "macos/ca", "macos/demo",
+  "core", "motion", "svg", "examples", "lower", "macos/ca", "macos/demo",
 ]
 
 ///|
-let pure_pkgs : Array[String] = ["core", "motion", "examples", "lower"]
+let pure_pkgs : Array[String] = ["core", "motion", "svg", "examples", "lower"]
 
 ///|
 let demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/demo/demo.exe"

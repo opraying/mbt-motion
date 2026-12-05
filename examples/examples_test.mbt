@@ -115,3 +115,78 @@ test "checkmark: the burst is replicated and the click squashes" {
   }
   assert_eq(miss.frame(1.46).node(c.badge.id).scale.0, 1.0)
 }
+
+///|
+test "onboarding: imports cleanly with handles for every part" {
+  let (_, o) = @examples.onboarding()
+  assert_eq(o.svg.warnings, [])
+  for id in ["sun", "cloud-1", "leaf-1", "leaf-2", "leaf-3", "phone", "stem"] {
+    assert_true(o.svg.find(id) is Some(_))
+  }
+  assert_true(o.svg.ids().length() > 25)
+}
+
+///|
+test "onboarding: parts spring in one after another" {
+  let (scene, o) = @examples.onboarding()
+  let p = @core.Player::new(scene)
+  let grown = (id : String, t : Double) => {
+    p.value(o.svg.node(id).id, ScaleX, t).num()
+  }
+  assert_eq(grown("leaf-1", 0.0), 0.0)
+  // leaf-1 starts at 0.9 s, leaf-3 at 1.1 s.
+  assert_true(grown("leaf-1", 1.0) > 0.0)
+  assert_eq(grown("leaf-3", 1.0), 0.0)
+  assert_true(grown("leaf-3", 1.4) > 0.0)
+  // Springs overshoot, then settle exactly.
+  let mut peak = 0.0
+  for k in 0..<60 {
+    peak = @cmp.maximum(peak, grown("leaf-1", 0.9 + k.to_double() / 60.0))
+  }
+  assert_true(peak > 1.0)
+  for id in ["leaf-1", "leaf-2", "leaf-3", "sun", "pot"] {
+    assert_true((grown(id, 3.0) - 1.0).abs() < 1.0e-3)
+  }
+  let f = p.frame(3.0)
+  assert_eq(f.find("stem").unwrap().trim, (0.0, 1.0))
+}
+
+///|
+test "onboarding: headline fades and slides in" {
+  let (scene, o) = @examples.onboarding()
+  let p = @core.Player::new(scene)
+  let at = (t : Double) => p.frame(t).node(o.headline.id)
+  assert_eq(at(0.5).opacity, 0.0)
+  assert_eq(at(0.5).position, (160.0, 416.0))
+  assert_true(at(1.2).opacity > 0.0 && at(1.2).opacity < 1.0)
+  assert_true(at(1.2).position.1 < 416.0)
+  assert_eq(at(3.0).opacity, 1.0)
+  assert_true((at(3.0).position.1 - 388.0).abs() < 1.0e-3)
+}
+
+///|
+test "onboarding: scroll parallaxes the layers by depth" {
+  let (scene, o) = @examples.onboarding()
+  let p = @core.Player::new(scene)
+  for e in @examples.onboarding_script(o.scroll) {
+    p.send(e)
+  }
+  let y = (id : String, t : Double) => {
+    p.value(o.svg.node(id).id, Position, t).vec().1 - o.svg.home(id).1
+  }
+  for entry in @examples.parallax {
+    assert_eq(y(entry.0, 0.0), 0.0)
+  }
+  // Scrolled to 1 and settled: every layer sits at its full offset.
+  for entry in @examples.parallax {
+    assert_true((y(entry.0, 4.3) - entry.1.1).abs() < 0.5)
+  }
+  assert_true(y("layer-plant", 4.3) < y("layer-hills-front", 4.3))
+  assert_true(y("layer-hills-front", 4.3) < y("layer-hills-back", 4.3))
+  assert_true(y("layer-hills-back", 4.3) < y("layer-sun", 4.3))
+  // Back at the top by the end of the script.
+  assert_true(y("layer-plant", 6.4).abs() < 0.5)
+  // Clouds also drift sideways.
+  let x = p.value(o.svg.node("layer-clouds").id, Position, 4.3).vec().0
+  assert_true((x - (o.svg.home("layer-clouds").0 - 26.0)).abs() < 0.5)
+}

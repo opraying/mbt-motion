@@ -4,6 +4,7 @@ package "saiashirwad/motion/examples"
 import {
   "saiashirwad/motion/core",
   "saiashirwad/motion/motion",
+  "saiashirwad/motion/svg",
 }
 
 // Values
@@ -14,6 +15,12 @@ pub fn checkmark() -> (@core.Scene, Checkmark)
 pub fn find(String) -> Example?
 
 pub fn gallery() -> @core.Scene
+
+pub fn onboarding() -> (@core.Scene, Onboarding)
+
+pub fn onboarding_script(@motion.NumberInput) -> Array[@core.Event]
+
+pub let parallax : Array[(String, (Double, Double))]
 
 pub fn switch_(@motion.Builder, at~ : (Double, Double), name? : String) -> Switch
 
@@ -41,6 +48,13 @@ pub struct Example {
   scene : @core.Scene
   script : Array[@core.Event]
   cycle : Double
+}
+
+pub struct Onboarding {
+  svg : @svg.Svg
+  headline : @motion.Node
+  subtitle : @motion.Node
+  scroll : @motion.NumberInput
 }
 
 pub struct Switch {

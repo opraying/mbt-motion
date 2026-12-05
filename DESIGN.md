@@ -10,9 +10,10 @@ Animation. This file is the contract between the packages; keep it current.
 | --- | --- |
 | `core` (`@core`) | Pure (native + js). Model types, timeline compiler, springs, state machine, `Player`, `frame`, hit testing. No dependencies. |
 | `motion` (`@motion`) | Authoring API: `Builder`, typed node/property/input/state handles. Re-exports the value types. |
-| `examples` | Example scenes (toggle, checkmark) with scripted event traces and tests. |
+| `svg` (`@svg`) | Pure (native + js). SVG import into a `Builder`: parser, path data with arcs, gradients, id handles. |
+| `examples` | Example scenes (toggle, checkmark, gallery, onboarding) with scripted event traces and tests. |
 | `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, plus the per-property native/sampler decision. |
-| `macos/ca` | Layer tree (`Stage`), native animations, sampler (`Stage::show`), presentation-layer measuring. |
+| `macos/ca` | Layer tree (`Stage`), native animations, sampler (`Stage::show`), CoreText text measuring, presentation-layer measuring. |
 | `macos/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
 
 No external packages beyond mbt-objc2 (macOS only). opraying/taffy (layout
@@ -215,6 +216,63 @@ let scene = s.build()
 - Components are plain functions taking the `Builder` and returning handles.
 - `build()` validates (unique names, path morph compatibility, overlapping
   tweens, state/layer ownership) and aborts with a message on misuse.
+
+## Text measuring
+
+`@core.Measure` is a pure trait: `text(content, TextStyle) -> TextMetrics`
+(`width`, `ascent`, `descent` of one line). `@core.Estimate` is the fallback
+(0.6 em per character, 1.3 em line) used by tests and the JS target.
+`Builder::text` without a `box` sizes the node with the builder's measure
+(`@motion.scene(measure=...)`) and marks it `auto_size`;
+`Scene::measure_text(measure)` re-fits every auto-sized text node to its
+base content (a later `content` tween does not resize the box).
+`text_origin(measure, content, style, box)` is the left/top of the line in
+its box: x by alignment (left 0, centre `(w - width) / 2`, right `w - width`),
+y centred on the measured line height.
+
+`macos/ca` implements it as `CoreTextMeasure` (`CTLine` typographic bounds of
+the font the stage draws with, cached per style and content). The demo calls
+`scene.measure_text(CoreTextMeasure)` before building the player and the
+stage; `Stage` places each text line with `text_origin`: it left-aligns the
+`CATextLayer` and shifts its `bounds.origin` by the origin, so the sampler and
+snapshots are exact. While the string is animated natively the horizontal
+offset is left to `alignmentMode` (the string changes behind the sampler) and
+only the vertical offset applies.
+
+## SVG import (`svg`)
+
+`@svg.import_svg(builder, source, name?, parent?, at?, size?, prefix?, clip?)`
+turns an SVG string into nodes and returns an `Svg`:
+`node(id)` / `find(id)` (typed node handles by SVG `id`, named `prefix + id`),
+`home(id)` (authored position, to animate relative to), `ids()`, `root`,
+`size` and `warnings`. Misuse never aborts at import; unknown features add a
+warning.
+
+- Elements: `svg` (viewBox fitted into `size` or width/height, meet, centred),
+  `g`/`a`, `rect` (`rx`/`ry`), `circle`, `ellipse`, `line`, `polyline`,
+  `polygon`, `path` (M L H V C S Q T A Z, relative forms, implicit repeats,
+  arcs as cubics of at most a quarter turn), `defs` with `linearGradient` /
+  `radialGradient` (stops, `href` chains, both units, `gradientTransform`).
+- Properties (attributes or `style`, inherited down groups): `fill`, `stroke`,
+  `stroke-width`, `opacity`, `fill-opacity`, `stroke-opacity`,
+  `stroke-linecap`, `stroke-linejoin`, `stroke-dasharray`/`-dashoffset`,
+  `color`/`currentColor`, `display`, `visibility`, `transform` (matrix,
+  translate, scale, rotate, skewX, skewY).
+- Mapping: one node per element. Every node's box is its content bounds and
+  its anchor the box centre, so a leaf rotates and scales about itself:
+  `position = T_e(bounds origin + size / 2)`, with `T_e` the element's
+  transform decomposed into rotation and (signed) scale. A transform with skew
+  (or a collapsed one) is baked into the geometry of the element and its
+  descendants, which become path nodes (stroke width scaled by
+  `sqrt(|det|)`). Rect nodes are used for plain/round-cornered rects,
+  ellipse nodes for circles and ellipses; paths, lines, polygons, elliptical
+  corners and non-miter joins use path nodes.
+- Approximations and unsupported (each warns): `text`, `image`, `use`,
+  `symbol`, `clipPath`, `mask`, `filter`, `pattern`, `marker`, CSS `<style>`,
+  animation elements; `fill-rule: evenodd` (drawn nonzero); radial focal
+  points; `spreadMethod` other than pad; gradient strokes (first stop colour);
+  skewing `gradientTransform` on radial gradients; nested `svg` viewBoxes;
+  group `opacity` multiplies into the children (no isolated group).
 
 ## Native lowering (`lower`)
 
