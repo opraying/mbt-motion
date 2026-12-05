@@ -29,6 +29,8 @@ pub fn frame(Scene, Array[Event], Double) -> Frame
 
 pub let identity : Matrix
 
+pub let max_uniforms : Int32
+
 pub fn mix(Value, Value, Double) -> Value
 
 pub fn par(Array[Clip]) -> Clip
@@ -48,6 +50,8 @@ pub fn solve_x(Double, Double, Double) -> Double
 pub fn[T] stable_sort(Array[T], (T) -> Double) -> Unit
 
 pub fn stagger(Array[Clip], each? : Double) -> Clip
+
+pub fn text_origin(&Measure, String, TextStyle, (Double, Double)) -> (Double, Double)
 
 pub fn wait(Double) -> Clip
 
@@ -70,6 +74,13 @@ pub(all) enum Align {
   Left
   Center
   Right
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Base {
+  Still(Value)
+  Timed(Timeline, Double, Value)
+  Driven(Int32, Double)
 }
 
 #derive(Eq, @debug.Debug)
@@ -131,6 +142,18 @@ pub(all) struct Contour {
 }
 pub fn Contour::end(Self) -> (Double, Double)
 
+#derive(Eq, @debug.Debug)
+pub(all) struct Decay {
+  at : Double
+  template : Value
+  delta : Array[Double]
+  velocity : Array[Double]
+  blend : Blend
+  hold : Value?
+  until : Double
+}
+pub fn Decay::offset(Self, Double) -> Array[Double]
+
 pub(all) struct Drive {
   input : Int32
   target : DriveTarget
@@ -172,6 +195,10 @@ pub(all) enum Ease {
 }
 pub fn Ease::at(Self, Double, duration? : Double) -> Double
 pub fn Ease::bezier(Self) -> (Double, Double, Double, Double)?
+
+pub(all) struct Estimate {
+}
+pub impl Measure for Estimate
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Event {
@@ -247,6 +274,7 @@ pub(all) enum Kind {
   Text(TextStyle)
   Image(String)
   Replicator(Replicator)
+  Shader(Shader)
 }
 pub fn Kind::name(Self) -> String
 
@@ -292,6 +320,7 @@ pub(all) struct Node {
   mut z : Int32
   mut mask : Int32?
   mut clip : Bool
+  mut auto_size : Bool
 }
 pub fn Node::base_value(Self, Prop) -> Value
 pub fn Node::new(String, Kind) -> Self
@@ -330,8 +359,11 @@ pub(all) struct NodeFrame {
   cap : Cap
   join : Join
   clip : Bool
+  clock : Double
+  uniforms : Array[Value]
 }
 pub fn NodeFrame::contains(Self, Double, Double) -> Bool
+pub fn NodeFrame::uniform_block(Self) -> Array[Double]
 
 #derive(@debug.Debug)
 pub(all) struct OneShot {
@@ -369,10 +401,13 @@ pub struct Player {
   scene : Scene
   // private fields
 }
+pub fn Player::advance_to(Self, Double) -> Unit
 pub fn Player::frame(Self, Double) -> Frame
 pub fn Player::input(Self, Int32, Double) -> Double
 pub fn Player::input_text(Self, Int32, Double) -> String
 pub fn Player::new(Scene) -> Self
+pub fn Player::next_pass(Self, Double) -> Double?
+pub fn Player::parts(Self, Int32, Prop, Double) -> (Base, Array[Decay])
 pub fn Player::send(Self, Event) -> Unit
 pub fn Player::smoothed(Self, Int32, Double) -> Double
 pub fn Player::states(Self, Double) -> Array[(String, String)]
@@ -409,11 +444,13 @@ pub(all) enum Prop {
   ShadowOffset
   Content
   Shape
+  Uniform(Int32)
 }
 pub fn Prop::default_value(Self) -> Value
 pub fn Prop::index(Self) -> Int32
 pub fn Prop::is_discrete(Self) -> Bool
 pub fn Prop::name(Self) -> String
+pub fn Prop::of_index(Int32) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Repeat {
@@ -447,6 +484,7 @@ pub(all) struct Scene {
   oneshots : Array[OneShot]
 }
 pub fn Scene::dynamic_slots(Self) -> @set.Set[Int32]
+pub fn Scene::measure_text(Self, &Measure) -> Unit
 pub fn Scene::sorted_children(Self, Int32) -> Array[Int32]
 
 #derive(Eq, @debug.Debug)
@@ -455,6 +493,12 @@ pub(all) enum Segment {
   Cubic(Double, Double, Double, Double, Double, Double)
 }
 pub fn Segment::end(Self) -> (Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Shader {
+  source : String
+  uniforms : Array[Uniform]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Shadow {
@@ -498,6 +542,14 @@ pub(all) struct Target {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct TextMetrics {
+  width : Double
+  ascent : Double
+  descent : Double
+}
+pub fn TextMetrics::height(Self) -> Double
+
+#derive(Eq, @debug.Debug)
 pub(all) struct TextStyle {
   font : String
   size : Double
@@ -535,6 +587,12 @@ pub(all) struct Transition {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Uniform {
+  name : String
+  init : Value
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Value {
   Num(Double)
   Vec(Double, Double)
@@ -559,3 +617,6 @@ pub fn Value::with_components(Self, ArrayView[Double]) -> Self
 // Type aliases
 
 // Traits
+pub(open) trait Measure {
+  fn text(Self, String, TextStyle) -> TextMetrics
+}

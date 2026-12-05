@@ -4,6 +4,13 @@ fn names() -> String {
 }
 
 ///|
+/// Re-fits auto-sized text to CoreText's measurements, as the stage draws it.
+fn fitted(example : @examples.Example) -> @examples.Example {
+  example.scene.measure_text(@ca.CoreTextMeasure::new())
+  example
+}
+
+///|
 fn main {
   let args = @env.args()
   let given = args[1:].filter(a => !a.has_prefix("--"))
@@ -15,9 +22,9 @@ fn main {
   }
   if args.contains("--verify") {
     let chosen = if given.is_empty() {
-      @examples.all()
+      @examples.all().map(fitted)
     } else {
-      given.filter_map(@examples.find)
+      given.filter_map(@examples.find).map(fitted)
     }
     if chosen.length() != given.length() && !given.is_empty() {
       println("unknown example; have \{names()}")
@@ -54,13 +61,21 @@ fn main {
     }
     i += 1
   }
-  guard @examples.find(name) is Some(example) else {
+  guard @examples.find(name).map(fitted) is Some(example) else {
     println("mbt-motion: unknown example \{name}; have \{names()}")
     @env.exit(1)
     return
   }
   if out is Some(path) {
-    @env.exit(snapshot(example, frozen.unwrap_or(0.0), path, 2.0))
+    @env.exit(
+      snapshot(
+        example,
+        frozen.unwrap_or(0.0),
+        path,
+        2.0,
+        native=args.contains("--native"),
+      ),
+    )
     return
   }
   run(example, scripted=args.contains("--script"), seconds~, frozen~)

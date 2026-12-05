@@ -10,15 +10,20 @@ Animation. This file is the contract between the packages; keep it current.
 | --- | --- |
 | `core` (`@core`) | Pure (native + js). Model types, timeline compiler, springs, state machine, `Player`, `frame`, hit testing. No dependencies. |
 | `motion` (`@motion`) | Authoring API: `Builder`, typed node/property/input/state handles. Re-exports the value types. |
-| `examples` | Example scenes (toggle, checkmark) with scripted event traces and tests. |
-| `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, plus the per-property native/sampler decision. |
-| `macos/ca` | Layer tree (`Stage`), native animations, sampler (`Stage::show`), presentation-layer measuring. |
+| `svg` (`@svg`) | Pure (native + js). SVG import into a `Builder`: parser, path data with arcs, gradients, id handles. |
+| `examples` | Example scenes (toggle, checkmark, gallery, lab, voice-orb, glass-card, onboarding and the designer gallery) with scripted event traces and tests. |
+| `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, live ops for the state machine, triggers and drives at each event (`Native`), plus the per-property native/sampler decision. |
+| `macos/ca` | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), CoreText text measuring, presentation-layer measuring. |
 | `macos/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
+| `macos/preview` | Authoring preview: transport, scrubber, generated input controls, state readout, hot reload. |
+| `widget` (`@widget`) | Pure (native + js). `Controller` (playback, inputs, callbacks), fit math, loop override and Reduce Motion policy. |
+| `macos/motionview` | `MotionView` for opraying/ui-native: `motion_view` and `MotionHost` (AppKit). |
+| `macos/uidemo` | Settings screen as a ui-native app (switch and badge are MotionViews), headless `--snapshot`. |
 
-No external packages beyond mbt-objc2 (macOS only). opraying/taffy (layout
-helpers), opraying/reactive (binding inputs to app signals) and
-opraying/ui-native (a `MotionView` widget) are the intended integration points;
-none is needed by the core.
+The core depends on nothing. Only mbt-objc2 is needed for `macos/ca`;
+`macos/motionview` adds opraying/ui-native (pinned by `fetch-vendor`, the same
+SHAs as sendpoint-mbt). opraying/taffy and opraying/reactive remain intended
+integration points.
 
 ## Scene model (`@core.Scene`)
 
@@ -37,7 +42,8 @@ relative to `position`).
 Node kinds: `Group`, `Rect` (corner radius, clamped to half the shorter
 side), `Ellipse`, `Path`, `Text(TextStyle)` (font family, size, weight
 100..900, alignment within the box), `Image(name)` (asset name, drawn into
-the box), `Replicator(Replicator)`. Static per node: `children`, line
+the box), `Replicator(Replicator)`, `Shader(Shader)` (a GPU fragment shader
+filling the box; see Shader nodes). Static per node: `children`, line
 `cap`/`join`, `z` (siblings sort by z, stable), `mask` (node id of a
 mask subtree drawn in this node's local space, alpha-masks it), `clip`
 (clip to the box, rounded by corner radius for rects).
@@ -60,10 +66,10 @@ colours and alpha. Frame keys of instances are `name#i`.
 | Visible | Flag | true | `hidden` (discrete) |
 | Size | Vec | (0, 0) | `bounds.size`; rect/ellipse also `path` |
 | CornerRadius | Num | 0 | rect `path` (outline keyframes, clamp bends become keys) |
-| Fill | Paint | clear | solid: `fillColor` / text `foregroundColor`; gradient: `CAGradientLayer` masked by the shape (sampler only) |
+| Fill | Paint | clear | solid: `fillColor` / text `foregroundColor`; gradient: `CAGradientLayer` (`colors`, `locations`, `startPoint`, `endPoint`) masked by the outline, stroke on a layer above |
 | Stroke | Color | clear | `strokeColor` |
 | StrokeWidth | Num | 0 | `lineWidth` |
-| Dashes | Dashes | [] | `lineDashPattern` (sampler only) |
+| Dashes | Dashes | [] | `lineDashPattern` (same dash count throughout) |
 | DashPhase | Num | 0 | `lineDashPhase` |
 | TrimStart / TrimEnd | Num 0..1 | 0 / 1 | `strokeStart` / `strokeEnd` |
 | ShadowColor | Color | black | `shadowColor` |
@@ -72,6 +78,7 @@ colours and alpha. Frame keys of instances are `name#i`.
 | ShadowOffset | Vec | (0, 0) | `shadowOffset` |
 | Content | Text | "" | text `string` (discrete) |
 | Shape | Path | empty | path `path` (morph: same structure only) |
+| Uniform(k) | Num/Vec/Color | its declared `init` | shader uniform `k` (sampled, GPU) |
 
 Values (`@core.Value`): `Num`, `Vec`, `Color` (straight sRGB RGBA 0..1),
 `Paint` (`Solid` | `Linear(start, end, stops)` | `Radial(center, radius,
@@ -171,8 +178,15 @@ event time. Click = Down then Up on the same node.
 
 One-shots: firing a trigger plays its one-shot timelines from the fire time;
 `Start` is the displayed value at the fire, so a restart continues from the
-in-flight value. They override while running, then release (end them where
-they started).
+in-flight value. They override from the fire on and hold their end values
+until fired again, so a one-shot that ends away from its start never jumps
+back.
+
+Native lowering reads this model through `Player::parts(node, prop, t)`:
+the property's base (`Still` value, `Timed` timeline from an origin, or
+`Driven`) and its decaying blend offsets (`Decay`: delta, velocity,
+blend), valid until the next event or exit-time pass
+(`Player::next_pass`, `Player::advance_to`).
 
 ## Frame
 
@@ -216,46 +230,390 @@ let scene = s.build()
 - `build()` validates (unique names, path morph compatibility, overlapping
   tweens, state/layer ownership) and aborts with a message on misuse.
 
+## Text measuring
+
+`@core.Measure` is a pure trait: `text(content, TextStyle) -> TextMetrics`
+(`width`, `ascent`, `descent` of one line). `@core.Estimate` is the fallback
+(0.6 em per character, 1.3 em line) used by tests and the JS target.
+`Builder::text` without a `box` sizes the node with the builder's measure
+(`@motion.scene(measure=...)`) and marks it `auto_size`;
+`Scene::measure_text(measure)` re-fits every auto-sized text node to its
+base content (a later `content` tween does not resize the box).
+`text_origin(measure, content, style, box)` is the left/top of the line in
+its box: x by alignment (left 0, centre `(w - width) / 2`, right `w - width`),
+y centred on the measured line height.
+
+`macos/ca` implements it as `CoreTextMeasure` (`CTLine` typographic bounds of
+the font the stage draws with, cached per style and content). The demo calls
+`scene.measure_text(CoreTextMeasure)` before building the player and the
+stage; `Stage` places each text line with `text_origin`: it left-aligns the
+`CATextLayer` and shifts its `bounds.origin` by the origin, so the sampler and
+snapshots are exact. While the string is animated natively the horizontal
+offset is left to `alignmentMode` (the string changes behind the sampler) and
+only the vertical offset applies.
+
+## SVG import (`svg`)
+
+`@svg.import_svg(builder, source, name?, parent?, at?, size?, prefix?, clip?)`
+turns an SVG string into nodes and returns an `Svg`:
+`node(id)` / `find(id)` (typed node handles by SVG `id`, named `prefix + id`),
+`home(id)` (authored position, to animate relative to), `ids()`, `root`,
+`size` and `warnings`. Misuse never aborts at import; unknown features add a
+warning.
+
+- Elements: `svg` (viewBox fitted into `size` or width/height, meet, centred),
+  `g`/`a`, `rect` (`rx`/`ry`), `circle`, `ellipse`, `line`, `polyline`,
+  `polygon`, `path` (M L H V C S Q T A Z, relative forms, implicit repeats,
+  arcs as cubics of at most a quarter turn), `defs` with `linearGradient` /
+  `radialGradient` (stops, `href` chains, both units, `gradientTransform`).
+- Properties (attributes or `style`, inherited down groups): `fill`, `stroke`,
+  `stroke-width`, `opacity`, `fill-opacity`, `stroke-opacity`,
+  `stroke-linecap`, `stroke-linejoin`, `stroke-dasharray`/`-dashoffset`,
+  `color`/`currentColor`, `display`, `visibility`, `transform` (matrix,
+  translate, scale, rotate, skewX, skewY).
+- Mapping: one node per element. Every node's box is its content bounds and
+  its anchor the box centre, so a leaf rotates and scales about itself:
+  `position = T_e(bounds origin + size / 2)`, with `T_e` the element's
+  transform decomposed into rotation and (signed) scale. A transform with skew
+  (or a collapsed one) is baked into the geometry of the element and its
+  descendants, which become path nodes (stroke width scaled by
+  `sqrt(|det|)`). Rect nodes are used for plain/round-cornered rects,
+  ellipse nodes for circles and ellipses; paths, lines, polygons, elliptical
+  corners and non-miter joins use path nodes.
+- Approximations and unsupported (each warns): `text`, `image`, `use`,
+  `symbol`, `clipPath`, `mask`, `filter`, `pattern`, `marker`, CSS `<style>`,
+  animation elements; `fill-rule: evenodd` (drawn nonzero); radial focal
+  points; `spreadMethod` other than pad; gradient strokes (first stop colour);
+  skewing `gradientTransform` on radial gradients; nested `svg` viewBoxes;
+  group `opacity` multiplies into the children (no isolated group).
+
 ## Native lowering (`lower`)
 
-Only autoplay timeline tracks lower; everything the machine, drives or
-one-shots touch is drawn by the sampler (`Stage::show` each tick sets model
-values with actions disabled). Per (node, prop) the plan chooses native when:
-the property has one track, no segment uses a spring, the property is in the
-table above with a native key path, and fills are solid throughout. Rotation,
-scale and anchor lower per node together; size and corner radius lower
-together as the outline. Tracks keep the nested-group timing: the key list is
-a `CAKeyframeAnimation` over the innermost domain, each repeat level wraps it
-in a `CAAnimationGroup`, the root domain is a span `[0, last key]` with
-fill both. Cubic segments are cut exactly and split until each moves at most
-2 pt / 0.02 rad / 0.02 colour (Core Animation snaps within ~1e-3 of a segment
-end).
+`Native::new(scene)` splits every channel (a Core Animation key path of a
+node's layer) into three groups:
 
-Not lowered yet (sampler): springs, gradients, dashes, multi-track
-properties, path morphs, replicators, the state machine. Masks and clip are
-static layer setup. Notes for the native backend:
+- **Plan** (`Native::plan`, also `plan(scene)`): properties only the
+  autoplay timeline writes, lowered once. Rotation, scale and anchor lower
+  per node together; size and corner radius lower together as the outline.
+  Tracks keep the nested-group timing: the key list is a
+  `CAKeyframeAnimation` over the innermost domain, each repeat level wraps
+  it in a `CAAnimationGroup`, the root domain is a span `[0, last key +
+  0.25]` with fill both (Core Animation reads a finished animation 1e-6
+  before its end, which would miss a spring's landing jump on the last key).
+  A property in several loops gets one animation per track; a later track
+  sits in a `From(begin)` group (fill forwards) and takes over there.
+- **Live** (`Native::live`): channels the machine, drives or one-shots
+  write. `Native::react(player, t)` returns an `Op` per live channel whose
+  parts changed at `t`: a model value and animations in order (base first,
+  overlays after). The base is the `Still` value (model, actions off), or
+  the `Timed` timeline's tracks with their origin (a state timeline from
+  entry, a one-shot from its fire). Each blend offset is an **additive**
+  overlay decaying to zero on top: a tween is one keyframe segment from
+  `delta` to 0 with the blend's ease as timing function (exact); a spring
+  is the sum of its two closed-form modes (`delta` times the release from
+  1, `velocity` times the release from velocity 1), each fitted. An
+  interruption replaces the channel's animations with the new base and the
+  new offset computed from the displayed value, so motion stays
+  continuous. Channels Core Animation cannot add (colours, whose negative
+  alpha deltas clamp; paths; gradients; dashes) instead get a fitted window
+  of the composed value over the blend, above the base. `Visible` turning
+  false during a blend is a discrete overlay until the blend ends. Number
+  drives: a scrub without smoothing is the scrubbed timeline's animation
+  paused at `x * duration` (speed 0, `timeOffset`); a set-property drive
+  without smoothing sets the model value; with smoothing, a fitted window
+  until it settles.
+- **Sampled** (`plan.sampled`, each with its reason): what is left for
+  `Stage::show`. Today: smoothed label text, dash count changes, gradients
+  switching between linear and radial (or solids between differently shaped
+  gradients), clipped cubics with no timing function, and replicated nodes
+  of replicators that cannot be native.
 
-- Path morphs: Core Animation does not interpolate rotating cubic control
-  points linearly (endpoints exact, tangents off by ~0.1 pt on the gallery
-  morph), so they need dense keyframes or another approach.
-- Replicators are expanded to one layer per copy; a copy's layer has anchor
-  (0, 0), position (0, 0) and its full local matrix (`NodeFrame::matrix`,
-  which includes the instance transform) as its transform. Native lowering
-  should use `CAReplicatorLayer` (instanceTransform, instanceDelay,
-  instanceColor and its offsets map 1:1).
-- State machine: set the model value to the new target and add an
-  `additive` animation of the offset (tween: keyframes of
-  `delta * (1 - ease)`; spring: `CASpringAnimation` from `delta` with the
-  computed velocity).
+Fitting (`fit`) keys a function of time with cubic Hermite segments (timing
+control points at x = 1/3 and 2/3, so the curve's x is time and y matches
+the function's slopes) where it moves along one direction, linear
+otherwise, halving until it is within `tolerance(channel)` (5e-4 of the
+split step: 1e-3 pt, 1e-5 for colours and radians) at checked points.
+Spring tweens in timelines are fitted the same way from the closed form, up
+to the left limit at the segment end. Every segment is then cut exactly and
+split until it moves at most 2 pt / 0.02 rad / 0.02 colour (Core Animation
+snaps within ~1e-3 of a segment end).
+
+Path morphs: Core Animation interpolates on-curve points linearly but each
+control point in polar form about its on-curve point (angle the short way,
+length linear; a zero handle points at the next control point; measured
+on macOS, modelled by `ca_mix`). Morph keyframes are split until that
+stays within tolerance of the exact linear morph.
+
+Replicators without anything machine-written below them (and not nested)
+become a `CAReplicatorLayer`: `instanceCount`, `instanceTransform` (one
+step, pivoting about the anchor like the core), `instanceDelay`,
+`instanceColor` and its offsets; copy 0 is a real layer animated like any
+node, the other copies are drawn by the render server. Other replicators
+expand to one layer per copy (a copy's layer has anchor (0, 0), position
+(0, 0) and its full local matrix as its transform) and are sampled.
+
+Colours are created in extended sRGB, so spring overshoot past 0..1
+survives keyframes (alpha still clamps).
 
 ## Stage, demo and verification (`macos`)
 
 `Stage` makes one layer per frame node (key = node name, `name#i` for
-copies). `Stage::show(frame)` sets every channel from `lower.expected`
-except channels animated natively. Gradient fills are a `CAGradientLayer`
-sublayer masked by the outline (it covers the inner half of a stroke).
-`demo --verify` seeks the native clock, applies the sampler and compares
-every presentation layer with the core frame (native tracks separately);
-tolerances: position/size/outline 0.01 pt, transform/opacity/colour/trim 1e-4,
-line width 1e-3, shadow 0.01. `demo --snapshot out.png --at T` renders
-headless.
+copies). `Stage::new(scene, native=n)` builds native replicators and
+`Stage::start(player)` adds the plan and the live ops at time 0;
+`Stage::apply(native.react(player, t))` after every event and exit-time
+pass. `Stage::show(frame)` sets every channel from `lower.expected`
+except channels owned natively. A shape whose fill is ever a gradient
+(`gradient_nodes`) draws it with a `CAGradientLayer` sublayer masked by the
+outline and strokes on a shape sublayer above it (solid fills there are
+one-colour gradients). `demo --verify` plays each example's script
+through the native stage, seeks the clock to many times (also just after
+every event: mid-blend, mid-interruption), applies the sampler and compares
+every presentation layer with the core frame (native channels separately,
+native replicator layers structurally); tolerances: position/size/outline
+0.01 pt, transform/opacity/colour/trim 1e-4, line width 1e-3, shadow 0.01.
+`demo --snapshot out.png --at T` renders the sampler headless; with
+`--native` it draws the native stage's presentation layers (offscreen
+window, as verify; `renderInContext` ignores replicator instance colour and
+delay).
+
+### Film recordings (`macos/film`)
+
+`dev.mbtx film [example...]` records each example (all of `@examples.all()`
+by default) to `docs/film/<name>.webp` and `.mp4` with
+[mbt-film](https://github.com/saiashirwad/mbt-film). Frame i is scene time
+i / fps (60 by default, `FILM_FPS` and the other `FILM_*` variables
+apply): the sampler sets every layer to `Player::frame(t)` with no native
+animation attached, so output does not depend on wall-clock time and is
+byte-identical between runs. The layer tree is drawn with `renderInContext`
+into the bitmap that `Camera::from_renderer` hands to the draw callback; no
+window is created. The script is replayed into one `Player`: pointer events
+become a cursor that glides to each target (arriving at the event time, with
+a ring for 0.25 s after a press); other events show a caption of the inputs
+they changed (diffed in a second player), for 1 s. Recording length is
+`max(cycle, last pointer event + 0.8, last caption + 1)`, capped at 10 s.
+The stage is built with `offscreen=true`, so shader nodes render into their
+layer contents (as in `--snapshot`) and appear in the frames; text is placed
+with CoreText measuring. WebP quality is 85, lowered per example
+(`webp_quality` in `macos/film/main.mbt`) where frames compress poorly so
+each file stays under about 1.5 MB; `FILM_WEBP_QUALITY` overrides it.
+
+mbt-film is vendored at a pinned SHA (`vendor_repos` in `dev.mbtx`, with the
+`mbt-ui-native` chain its module depends on; `moon.work` lists the members).
+The pinned commit is on the mbt-film branch `from-renderer-camera` (adds
+`Camera::from_renderer` and `Camera::tick(click~)`) and has to be pushed
+before CI can fetch it.
+
+### Preview (`macos/preview`)
+
+`moon run dev.mbtx preview [example]` builds and opens one window for authoring a
+scene; it then polls the mtimes of every `.mbt` (plus `moon.pkg`/`moon.mod`)
+outside `_build` and `vendor`, and on a change rebuilds and relaunches. A failed
+build leaves the running window alone. The new process restores example, time,
+speed, play state, input values and window position from
+`_build/preview-state.txt` (`--state`; the app rewrites it every 0.5 s and on
+close).
+
+- Transport: play/pause, restart, speed 0.25x/0.5x/1x, a scrubber over
+  `Example.cycle` seconds. Reaching the end restarts at 0 keeping the input values.
+  Scrubbing pauses and seeks: the native clock gets `speed = 0` and
+  `timeOffset = origin + t` (`Stage::seek`), the sampler draws `frame(t)`.
+  Playing uses `Stage::play(from: t)` and sets the layer speed to the chosen one.
+- Inputs: `controls(scene)` maps each input to a widget: `BoolIn` to a checkbox,
+  `NumberIn` to a slider over its range, `TriggerIn` to a button, `ChoiceIn` to
+  a segmented control. A change is an `Act` event at the current time. Editing
+  an earlier time drops the events after it (a branch), so scrubbing back shows
+  history. Pointer events over the stage reach the scene as in the demo.
+- Readout: the active state of every layer and every input value at `t`.
+- Picker: the library examples plus `inputs`, a preview-only scene with a number,
+  choice, bool and trigger.
+- Headless: `preview [example] --snapshot out.png [--at T] [--set name=value ...]`
+  draws the whole window (controls included) into a PNG without showing it. It
+  uses the sampler only; `--set` inputs apply at time 0 (a trigger is fired at 0).
+  `--state file` and `--seconds N` serve the relaunch loop.
+- Pure and tested: `controls`, `Control::action`, `parse_action`, `Clock`,
+  `Session` (event log, restart, restore) and `Saved` (the state file, `key=value`
+  lines; inputs as `set.<name>=<value>`).
+
+## Shader nodes
+
+A `Shader` node is a box (`size`, positioned, transformed, masked, faded
+like any node) whose pixels come from a fragment shader. `Shader { source,
+uniforms }`: each `Uniform { name, init }` is the node property
+`Uniform(k)` (slot `node * 64 + 32 + k`, at most 32), typed by `init`
+(`Num`, `Vec` or `Color`), so uniforms tween, loop, take state targets,
+drives and one-shots exactly like other properties. Core evaluates them:
+`NodeFrame::uniforms` holds their values and `NodeFrame::clock` the node's
+time (scene time less replicator delay); `NodeFrame::uniform_block()` is
+the contract with the GPU, 32-bit float rows of four: `(time, 0, width,
+height)`, then per uniform `Num` `(x, 0, 0, 0)`, `Vec` `(x, y, 0, 0)`,
+`Color` straight `(r, g, b, a)`. Shader nodes hit-test as their box.
+
+Source language is Metal Shading Language. The source defines
+`float4 shade(float2 uv, constant Uniforms& u)`: `uv` is the unit box
+point (y down), `u.time`, `u.size` (points) and one field per uniform by
+name (`float`, `float2`, `float4`); it returns straight sRGB RGBA. The
+backend (`macos/ca/shader.mbt`, `msl_program`) prepends the
+`Uniforms` struct (each uniform padded to 16 bytes, matching the block) and
+appends a full-box quad whose fragment premultiplies `shade`'s colour.
+Replicator tints are not applied to shader output.
+
+Authoring: `s.shader(size=, at=, source=, uniforms=[...])` returns a
+`ShaderNode` (`node` plus `num(name)`, `vec(name)`, `color(name)` typed
+`Prop`s; a wrong name or type aborts). Uniforms are declared with
+`@motion.float`, `float2`, `rgba`. Built-in effects return an `Effect {
+source, uniforms }`: `noise_glow`, `frost` (frosted glass; a shader cannot
+see what is behind it, so the blur is suggested by frost texture, not
+sampled), `ripple`, `gradient_mesh`, `film_grain`.
+
+macOS: a shader node's layer is a plain `CALayer` (so native position,
+transform, opacity, mask and clip apply) with a `CAMetalLayer` sublayer.
+`Stage::show` packs the frame's uniform block, renders a triangle strip into
+the next drawable and presents it (one command buffer per node per tick,
+waited on). Shader nodes are always sampled: `lower.plan` lists animated
+uniforms as `shader uniform (GPU, set per tick)`. With `Stage::new(...,
+offscreen=true)` (used by `--snapshot`) the shader renders into an RGBA
+texture that is read back into the layer's contents, because
+`renderInContext` does not draw Metal layers. `verify` compares the
+block actually handed to Metal (decoded from its bytes) with
+`uniform_block()` (relative error, tolerance 1e-6) and the Metal layer's
+presentation bounds with the node size; it flags shaders that failed to
+compile or were not drawn. Pixels are not verified: GPU output has no core
+reference.
+
+Why Metal and MSL, not WebGPU/WGSL: opraying/mbt-webgpu renders through
+wgpu-native and can target a `CAMetalLayer` (`GpuSurfaceSource::MetalLayer`)
+or an offscreen texture, but it links a patched static wgpu-native kit
+(`holt-wgpu30-589e6ca-extras`) that is not published as a binary: it must be
+built from a patched wgpu-native checkout with cargo, and its pinned library
+hash only matches the upstream toolchain's build. Building it was not
+possible in this environment, so shader nodes use Metal directly through
+mbt-objc2 (no new dependency, nothing new to vendor). Shader sources are
+therefore MSL; a WGSL front end can come back with mbt-webgpu (naga
+translates WGSL to MSL), and only `msl_program` and `ShaderView` would
+change.
+
+## MotionView (`widget`, `macos/motionview`)
+
+A ui-native view that plays a scene. The scene is rendered by the sampler
+(`Stage::show` each tick), not by native animations: rate, pause, seek and
+the loop override must stay exact, and native tracks cannot follow them.
+
+```moonbit
+let ctl = @widget.Controller::new(scene)
+ctl.on_state_change((layer, from, to) => ...)  // a machine layer changed state
+ctl.on_complete(() => ...)                     // the timeline reached its end
+ctl.send(sw.on.set(true))                      // typed action, or set_bool(name, v),
+ctl.fire("pop")                                // set_number, set_choice, toggle, fire
+ctl.seek(1.5); ctl.pause(); ctl.play(); ctl.restart()
+
+// in a view
+@motionview.motion_view(ctl, bools=[("switch.on", m.enabled)], fires=[("pop", m.saves)],
+  props=@widget.Props::new(fit=Cover, alignment=TopLeft, loop_=Once, rate=1.5),
+  radius=10.0, width=56.0, height=34.0)
+```
+
+- **Props** (`@widget.Props`): `fit` (`Contain`, `Cover`, `Fill`, `Natural` = none),
+  `alignment` (nine positions), `autoplay`, `loop_`, `paused`, `rate`,
+  `essential`, `rest_at`. Props and bindings are ui-native custom props, which
+  carry only strings, numbers and flags, so the view names its controller by id
+  (a registry fills when `motion_view` runs).
+- **Bindings**: `bools`/`numbers`/`choices` set an input when it differs;
+  `fires` fires a trigger when its counter grows; `restart` restarts the timeline
+  when its counter grows. First values are baselines (nothing fires on mount).
+- **Fit**: `placement` maps scene space to view space (`Contain`/`Cover` keep
+  the aspect, `Fill` stretches, `Natural` keeps the size; free space is split
+  by the alignment). The view clips to its bounds (and `radius`). Without
+  `width`/`height` the view is the scene's size.
+- **Clock**: scene seconds, advanced by the 60 Hz `MotionHost` tick times `rate`
+  while the controller runs (not paused by app code or prop, visible, rate > 0).
+  Inputs are events stamped with the clock. `seek(t)` rewinds the clock and drops
+  input events after `t`. A scene at rest is not redrawn.
+- **Autoplay**: with `autoplay: false` the autoplay timeline waits at its first
+  pose until `play`/`restart` (the machine runs regardless). `restart` plays the
+  timeline from now.
+- **Loop override** (`loop_`): `Authored` as written; `Once` one pass (the first
+  pass of loops that repeat forever), holding the last pose; `Forever` repeats
+  one pass. Implemented by prepending one repeat level to every autoplay track
+  (`effective_scene`), so frames keep the same layout. Approximation: a property
+  animated by several tracks picks its track by raw clock time, so under
+  `Forever` it stays on the last track after the first pass.
+- **Completion**: `on_complete` fires once when a timeline that ends (`Once`, or
+  authored without forever loops) reaches its end; `restart` re-arms it.
+  `on_state_change(layer, from, to)` fires when a layer's active state changes.
+- **Visibility**: the controller's clock stops while the view has no window, a
+  hidden ancestor, an empty size, or its window is minimised or occluded
+  (`NSWindow.occlusionState`), and resumes where it stopped.
+  `MotionHost::override_visibility` is for windows never ordered in.
+- **Reduce Motion** (`NSWorkspace.accessibilityDisplayShouldReduceMotion`, polled
+  each tick; `override_reduce_motion` for tests), unless the view is
+  `essential`:
+  1. the autoplay timeline shows its rest pose from the moment it starts: its
+     end, or `rest_at` (a pose that reads well, such as the drawn checkmark, when
+     the end is a fade-out); loops that repeat forever are skipped (one pass);
+  2. an input shows its result at once: after each action the clock jumps by the
+     scene's settle time (longest transition blend, number smoothing, one-shot),
+     so springs, blends and trigger one-shots are over;
+  3. `on_complete` fires at the jump for a timeline that has an end;
+  4. essential motion (a progress spinner) plays as authored.
+  A change of the setting while views are live applies at the next tick.
+
+### Hosting in ui-native (v0.7.1)
+
+ui-native already has the escape hatch: `@UiNative.custom_view(name, props~)`
+builds `NativeKind::Custom(name)`, and `AppKitSurface::define_view` registers a
+`CustomViewSpec` (`create`, `set_prop`, `measure_leaf`, `destroy`). No fork is
+needed. The AppKit backend gives a custom node a flipped `NSView`
+(`surface.view_of(id)`); `MotionHost` adds the `Stage` container to its layer
+and places it with `placement` from the view's bounds each tick (inside a flipped
+backing layer the container's own flip is turned off, or it would be mirrored).
+Rough edges, with proposed upstream changes:
+
+1. `AppKitSurface` has no `register_view` (UIKit has), so a spec's `create` calls
+   `host_ops().create_node(Custom(name))` itself. Propose `register_view` on AppKit.
+2. `mount_window` creates the surface and mounts before the app can call
+   `define_view`. We mount with `AppKitSurface::new` + `mount_root` and relayout on
+   resize ourselves. Propose a `setup : (AppKitSurface) -> Unit` hook on `mount_window`.
+3. `CustomViewSpec` has no frame callback, so bounds are read each tick. Propose
+   `set_frame : (Node, x, y, w, h) -> Unit` on the spec.
+4. Custom nodes get no pointer events: scene listeners (Click on the switch) are
+   not wired; the app drives inputs from its own state.
+
+`dev.mbtx ui-snapshot --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]`
+mounts the settings demo on a window that is never ordered in and renders its
+content view (`capture_window_png`). The host is stepped by hand, so the output
+is deterministic and nothing is shown or activated.
+
+## Designer gallery (`examples`)
+
+Eight production-style scenes, each a reusable component function
+(`like_button`, `loader`, `tab_bar`, `progress_ring`, `download_button`,
+`notification_stack`, `confetti`, `skeleton_card`) taking the `Builder` and an
+`at` point, registered in `examples.mbt` with a scripted event trace and tested
+in `gallery_test.mbt` (values at key times, interruption continuity). Shared
+palette and helpers live in `palette.mbt`.
+
+| Example | Shows |
+| --- | --- |
+| `like-button` | press squash, pop with overshoot, outline-to-plump path morph, ring plus two replicated bursts, odometer count roll; unlike deflates and rolls back |
+| `loader-to-result` | trim start/end chase on a rotating loop; a choice input `result` morphs one two-contour path ring to a check or a cross, with shake and ripple |
+| `tab-bar` | `tab` choice; two pills on different springs stretch towards the target; the active icon scales, tints and rises; labels crossfade |
+| `progress-ring` | `progress` number with spring smoothing drives a gradient ring (gradient rect masked by the arc trim) and the percentage; completion pulse and check draw |
+| `download-button` | idle, loading, done, idle with exit times (`after`), size morph pill to circle, cancel via a second trigger |
+| `notification-stack` | staggered spring entrance in a state timeline, depth slots, trigger-driven swipe-dismiss, replay |
+| `confetti` | one-shot trigger, five replicators plus a rain of swaying streamers |
+| `skeleton-shimmer` | looping gradient glint with per-row stagger; `loaded` bool crossfades to staggered content |
+
+Patterns worth knowing:
+
+- A trigger is true for the whole pass, so a chain of transitions that all
+  consume it fires in one pass. Give such transitions a short dwell (`after`)
+  or use a different trigger (download: `cancel`; stack: `after=0.05`).
+- A state that plays a timeline with explicit `from` values should be entered
+  by a cut transition (`dur=0`); otherwise the blend offset cancels the start.
+- A replicator evaluates instance `i` at `t - i * delay`, including state
+  machine state, so cut transitions leave late instances finishing, and a
+  one-shot releases at its clip end: pad the clip by `count * delay`.
+- A clear fill is not hittable; hit regions use `hit_fill` (alpha 0.002).
+- A gradient ring is a gradient rect masked by the arc path (there are no
+  gradient strokes). These were written when gradients, springs, replicators and
+  machine states were all sampled; they now lower natively and `verify` covers them.

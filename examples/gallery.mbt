@@ -4,6 +4,8 @@
 /// discrete text and visibility.
 pub fn gallery() -> @motion.Scene {
   let s = @motion.scene(width=300, height=200)
+  // Backdrop, so recordings and snapshots are not drawn on transparent black.
+  ignore(s.rect(size=(300, 200), at=(150, 100), fill=@motion.solid(0x1c1c1e)))
   let card = s.rect(
     size=(80, 40),
     radius=8,
@@ -18,7 +20,7 @@ pub fn gallery() -> @motion.Scene {
     stroke=@motion.hex(0xffffff),
     stroke_width=2,
   )
-  let label = s.text("one", at=(150, 160))
+  let label = s.text("one", at=(150, 160), color=@motion.hex(0xffffff))
   let dot = s.circle(radius=6, at=(20, 180), fill=@motion.solid(0xff9500))
   s.play(
     @motion.seq([

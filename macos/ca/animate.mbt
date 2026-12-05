@@ -15,14 +15,17 @@ fn timing_function(timing : @lower.Timing) -> @QuartzCore.CAMediaTimingFunction 
 }
 
 ///|
-/// Applies one timing level; every level fills both ways. Only the
-/// outermost level is offset by `origin`.
+/// Applies one timing level. Inner levels fill both ways; the outermost
+/// one fills both ways when `hold`, forwards for a `From` level, and not
+/// at all for an overlay. Only the outermost level is offset by `base`.
 fn set_level(
   timing : @QuartzCore.CAMediaTiming,
   level : @lower.Level,
   outermost : Bool,
+  hold : Bool,
+  base : Double,
 ) -> Unit {
-  let base = if outermost { origin } else { 0.0 }
+  let base = if outermost { base } else { 0.0 }
   match level {
     Span(begin, duration) => {
       timing.set_begin_time(base + begin)
@@ -34,29 +37,39 @@ fn set_level(
       timing.set_repeat_count(count)
       timing.set_autoreverses(reverse)
     }
+    From(begin) => {
+      timing.set_begin_time(base + begin)
+      timing.set_duration(1.0e9)
+    }
   }
-  match @QuartzCore.k_ca_fill_mode_both() {
-    Some(mode) => timing.set_fill_mode(mode)
-    None => ()
+  let mode = if level is From(_) {
+    @QuartzCore.k_ca_fill_mode_forwards()
+  } else if !outermost || hold {
+    @QuartzCore.k_ca_fill_mode_both()
+  } else {
+    None
+  }
+  if mode is Some(m) {
+    timing.set_fill_mode(m)
   }
 }
 
 ///|
-/// One track as a keyframe animation inside one group per outer clock.
-pub fn animation(
+/// One track as a keyframe animation of `key_path` inside one group per
+/// outer clock.
+fn build(
   track : @lower.Track,
-  kind : @core.Kind,
+  key_path : String,
+  convert : (@lower.Sample) -> @Foundation.NSObject,
+  additive~ : Bool = false,
+  hold~ : Bool = true,
+  paused? : Double,
 ) -> @QuartzCore.CAAnimation {
-  let key_path = track.channel.key_path(kind)
   let anim = @QuartzCore.CAKeyframeAnimation::animation_with_key_path(
     Some(ns(key_path)),
   )
   anim.set_values(
-    Some(
-      @Foundation.NSArray::from_objects(
-        track.values.map(v => sample_object(track.channel, v)),
-      ),
-    ),
+    Some(@Foundation.NSArray::from_objects(track.values.map(convert))),
   )
   anim.set_key_times(
     Some(
@@ -65,6 +78,7 @@ pub fn animation(
       ),
     ),
   )
+  anim.as_capropertyanimation().set_additive(additive)
   if track.discrete {
     match @QuartzCore.k_ca_animation_discrete() {
       Some(mode) => anim.set_calculation_mode(mode)
@@ -77,18 +91,106 @@ pub fn animation(
       ),
     )
   }
+  let base = if paused is Some(_) { 0.0 } else { origin }
   let depth = track.levels.length()
-  set_level(anim.as_camediatiming(), track.levels[depth - 1], depth == 1)
+  set_level(
+    anim.as_camediatiming(),
+    track.levels[depth - 1],
+    depth == 1,
+    hold,
+    base,
+  )
   anim.as_caanimation().set_removed_on_completion(false)
   let mut current = anim.as_caanimation()
   for i = depth - 2; i >= 0; i = i - 1 {
     let group = @QuartzCore.CAAnimationGroup::new()
     group.set_animations(Some(@Foundation.NSArrayOf::from_array([current])))
-    set_level(group.as_camediatiming(), track.levels[i], i == 0)
+    set_level(group.as_camediatiming(), track.levels[i], i == 0, hold, base)
+    group.as_caanimation().set_removed_on_completion(false)
+    current = group.as_caanimation()
+  }
+  if paused is Some(at) {
+    // Frozen at local time `at`: speed 0 ignores the parent clock.
+    let group = @QuartzCore.CAAnimationGroup::new()
+    group.set_animations(Some(@Foundation.NSArrayOf::from_array([current])))
+    let timing = group.as_camediatiming()
+    timing.set_speed(0.0)
+    timing.set_time_offset(at)
+    timing.set_duration(1.0e9)
+    if @QuartzCore.k_ca_fill_mode_both() is Some(m) {
+      timing.set_fill_mode(m)
+    }
     group.as_caanimation().set_removed_on_completion(false)
     current = group.as_caanimation()
   }
   current
+}
+
+///|
+/// One track as a keyframe animation inside one group per outer clock.
+pub fn animation(
+  track : @lower.Track,
+  kind : @core.Kind,
+) -> @QuartzCore.CAAnimation {
+  build(track, track.channel.key_path(kind), v => {
+    sample_object(track.channel, v)
+  })
+}
+
+///|
+/// Where a channel lives: (layer, key path, value conversion) per target.
+fn Stage::targets(
+  self : Stage,
+  handle : Handle,
+  kind : @core.Kind,
+  channel : @lower.Channel,
+) -> Array[
+  (@QuartzCore.CALayer, String, (@lower.Sample) -> @Foundation.NSObject),
+] {
+  ignore(self)
+  let plain = (layer : @QuartzCore.CALayer) => {
+    [
+      (
+        layer,
+        channel.key_path(kind),
+        (v : @lower.Sample) => sample_object(channel, v),
+      ),
+    ]
+  }
+  match handle {
+    Shape(s, Some(f)) =>
+      match channel {
+        Outline =>
+          [f.mask.as_calayer(), f.stroke.as_calayer()].map(l => {
+            (l, "path", (v : @lower.Sample) => sample_object(channel, v))
+          })
+        Bounds =>
+          [s.as_calayer(), f.gradient.as_calayer()].map(l => {
+            (l, "bounds.size", (v : @lower.Sample) => sample_object(channel, v))
+          })
+        Gradient => {
+          let g = f.gradient.as_calayer()
+          let part = (v : @lower.Sample) => {
+            match v {
+              Paint(p) => gradient_parts(p, @core.white)
+              _ => gradient_parts(Solid(@core.clear), @core.white)
+            }
+          }
+          [
+            (g, "colors", v => part(v).0.as_nsobject()),
+            (g, "locations", v => part(v).1.as_nsarray().as_nsobject()),
+            (g, "startPoint", v => point_object(part(v).2)),
+            (g, "endPoint", v => point_object(part(v).3)),
+          ]
+        }
+        Fill => []
+        Stroke | LineWidth | StrokeStart | StrokeEnd | Dashes | DashPhase =>
+          plain(f.stroke.as_calayer())
+        _ => plain(s.as_calayer())
+      }
+    Shape(_, None) if channel is Gradient => []
+    _ => plain(handle.layer())
+  }
 }
 
 ///|
@@ -98,26 +200,112 @@ pub fn Stage::animate(self : Stage, plan : @lower.Plan) -> Unit {
   @QuartzCore.CATransaction::set_disable_actions(true)
   for track in plan.tracks {
     let node = self.scene.nodes[track.node]
-    guard self.handles.get(node.name) is Some(handle) else { continue }
-    match self.animated.get(node.name) {
-      Some(list) => list.push(track.channel)
-      None => self.animated[node.name] = [track.channel]
+    let key = self.key_of(track.node)
+    guard self.handles.get(key) is Some(handle) else { continue }
+    self.own(key, track.channel)
+    if track.channel is Gradient &&
+      track.values.get(0) is Some(Paint(p)) &&
+      handle is Shape(_, Some(f)) {
+      set_kind(f.gradient, p)
     }
-    handle
-    .layer()
-    .add_animation(
-      animation(track, node.kind),
-      for_key=ns(track.channel.key_path(node.kind)),
-    )
+    let name = ns("plan.\{track.channel.key_path(node.kind)}")
+    for target in self.targets(handle, node.kind, track.channel) {
+      let (layer, key_path, convert) = target
+      layer.add_animation(
+        build(track, key_path, convert),
+        for_key=ns("\{name}.\{key_path}"),
+      )
+    }
   }
   @QuartzCore.CATransaction::commit()
+}
+
+///|
+/// Applies lowered ops: each replaces its channel's model value and live
+/// animations (in order: base, then overlays).
+pub fn Stage::apply(self : Stage, ops : Array[@lower.Op]) -> Unit {
+  @QuartzCore.CATransaction::begin()
+  @QuartzCore.CATransaction::set_disable_actions(true)
+  for op in ops {
+    let node = self.scene.nodes[op.node]
+    let key = self.key_of(op.node)
+    guard self.handles.get(key) is Some(handle) else { continue }
+    self.own(key, op.channel)
+    let slot = "\{key}|\{op.channel.key_path(node.kind)}"
+    let targets = self.targets(handle, node.kind, op.channel)
+    if self.running.get(slot) is Some(names) {
+      for name in names {
+        for target in targets {
+          target.0.remove_animation_for_key(ns(name))
+        }
+      }
+    }
+    if op.model is Some(sample) {
+      self.set(key, handle, op.channel, sample, @core.white)
+    }
+    if op.channel is Gradient && handle is Shape(_, Some(f)) {
+      for a in op.anims {
+        if a.track.values.get(0) is Some(Paint(p)) {
+          set_kind(f.gradient, p)
+          break
+        }
+      }
+    }
+    let names = []
+    for i, a in op.anims {
+      for target in targets {
+        let (layer, key_path, convert) = target
+        let name = "live.\{i}.\{key_path}"
+        names.push(name)
+        layer.add_animation(
+          build(
+            a.track,
+            key_path,
+            convert,
+            additive=a.additive,
+            hold=a.hold,
+            paused?=a.paused,
+          ),
+          for_key=ns(name),
+        )
+      }
+    }
+    self.running[slot] = names
+  }
+  @QuartzCore.CATransaction::commit()
+}
+
+///|
+/// Hands the native channels to Core Animation: the autoplay plan, then
+/// the live channels as `player` (fresh, or after its time-0 events) has
+/// them at time 0. Apply `Native::react` after each later event.
+pub fn Stage::start(self : Stage, player : @core.Player) -> Unit {
+  guard self.native is Some(native) else { return }
+  native.reset()
+  let frame = player.frame(0.0)
+  for entry in native.live {
+    let (id, channel) = entry
+    let key = self.key_of(id)
+    if channel is (Rotation | ScaleX | ScaleY) {
+      for n in frame.nodes {
+        if n.key == key {
+          self.pose[key] = (n.rotation * @math.PI / 180.0, n.scale.0, n.scale.1)
+        }
+      }
+    }
+  }
+  self.animate(native.plan)
+  self.apply(native.react(player, 0.0))
 }
 
 ///|
 /// Removes every native animation (sampler mode).
 pub fn Stage::stop(self : Stage) -> Unit {
   for _, handle in self.handles {
-    handle.layer().remove_all_animations()
+    for layer in handle.layers() {
+      layer.remove_all_animations()
+    }
   }
   self.animated.clear()
+  self.running.clear()
 }

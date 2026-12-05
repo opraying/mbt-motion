@@ -69,14 +69,29 @@ pub fn Stage::measure(
   errors : Errors,
   native_only~ : Bool = false,
 ) -> Unit {
-  for n in frame.nodes {
-    guard self.handles.get(n.key) is Some(handle) else { continue }
+  for raw in frame.nodes {
+    guard self.handles.get(raw.key) is Some(handle) else { continue }
+    let n = self.layer_frame(raw)
     let at = "\{n.key} @ \{frame.time}"
     guard handle.layer().presentation_layer() is Some(p) else {
       errors.flag("\{at}: no presentation layer", false)
       continue
     }
-    let shape = () => @QuartzCore.CAShapeLayer::from_object(p.as_object())
+    let presented = (l : @QuartzCore.CALayer) => {
+      match l.presentation_layer() {
+        Some(q) => q
+        None => l
+      }
+    }
+    // Stroke and outline live on the fillet's stroke layer when the fill
+    // is a gradient.
+    let stroke_layer = match handle {
+      Shape(_, Some(f)) => presented(f.stroke.as_calayer())
+      _ => p
+    }
+    let shape = () => {
+      @QuartzCore.CAShapeLayer::from_object(stroke_layer.as_object())
+    }
     let wanted = (c : @lower.Channel) => {
       (!native_only || self.is_animated(n.key, c)) &&
       !(n.replicated && c is (Position | Anchor | Rotation | ScaleX | ScaleY))
@@ -139,13 +154,18 @@ pub fn Stage::measure(
         }
         (Fill, Rgba(r, g, b, a)) if n.fill is Solid(_) =>
           match handle {
-            Shape(_, _) =>
+            Shape(_, None) =>
               errors.note(
                 "color",
                 at,
-                rgba(color_components(shape().fill_color())),
+                rgba(
+                  color_components(
+                    @QuartzCore.CAShapeLayer::from_object(p.as_object()).fill_color(),
+                  ),
+                ),
                 [r, g, b, a],
               )
+            Shape(_, Some(_)) => ()
             Words(_) => {
               let got = color_components(
                 @QuartzCore.CATextLayer::from_object(p.as_object()).foreground_color(),
@@ -170,6 +190,31 @@ pub fn Stage::measure(
           errors.note("trim", at, [shape().stroke_end()], [x])
         (DashPhase, Scalar(x)) if is_shape =>
           errors.note("lineWidth", at, [shape().line_dash_phase()], [x])
+        (Dashes, List(xs)) if is_shape => {
+          let got = match shape().line_dash_pattern() {
+            Some(list) =>
+              Array::makei(list.count().to_int(), i => {
+                match list.object_at_index(i.to_uint64()) {
+                  Some(x) => x.double_value()
+                  None => 0.0
+                }
+              })
+            None => []
+          }
+          errors.note("lineWidth", at, got, xs)
+        }
+        (Gradient, Paint(paint)) =>
+          if handle is Shape(_, Some(f)) {
+            let g = @QuartzCore.CAGradientLayer::from_object(
+              presented(f.gradient.as_calayer()).as_object(),
+            )
+            errors.note(
+              "color",
+              at,
+              gradient_numbers(g),
+              want_gradient(paint, g),
+            )
+          }
         (Words, Text(s)) => {
           let got = match
             @QuartzCore.CATextLayer::from_object(p.as_object()).string() {
@@ -180,6 +225,33 @@ pub fn Stage::measure(
           errors.flag("\{at}: string \{got} != \{s}", got == s)
         }
         _ => ()
+      }
+    }
+    if handle is Gpu(_, view) && !native_only {
+      // Pixels cannot be checked; the uniform block the GPU got can.
+      errors.flag("\{at}: shader not drawn", view.sent.length() > 0)
+      if view.error is Some(e) {
+        errors.flag("\{at}: shader \{e}", false)
+      }
+      let want = n.uniform_block()
+      let unit = (x : Double) => if x.abs() > 1.0 { x.abs() } else { 1.0 }
+      errors.note(
+        "uniform",
+        at,
+        view.sent.mapi((i, x) => x / unit(want.get(i).unwrap_or(1.0))),
+        want.map(x => x / unit(x)),
+      )
+      if view.metal is Some(m) {
+        match m.as_calayer().presentation_layer() {
+          Some(ml) => {
+            let size = ml.bounds().size
+            errors.note("size", at, [size.width, size.height], [
+              n.size.0,
+              n.size.1,
+            ])
+          }
+          None => errors.flag("\{at}: no metal presentation layer", false)
+        }
       }
     }
     if wanted(Rotation) || wanted(ScaleX) || wanted(ScaleY) {
@@ -201,7 +273,7 @@ pub fn Stage::measure(
 /// Kinds of value `measure` reports, in report order.
 pub let kinds : Array[String] = [
   "position", "transform", "opacity", "size", "outline", "color", "lineWidth", "trim",
-  "shadow",
+  "shadow", "uniform",
 ]
 
 ///|
@@ -212,4 +284,115 @@ pub fn Errors::worst_of(self : Errors, kind : String) -> Double {
 ///|
 pub fn Errors::where_of(self : Errors, kind : String) -> String {
   self.where_.get(kind).unwrap_or("")
+}
+
+///|
+/// Stops (location and colour each), start and end of a presented
+/// gradient layer.
+fn gradient_numbers(g : @QuartzCore.CAGradientLayer) -> Array[Double] {
+  let out = []
+  let colors = g.colors()
+  let stops = g.locations()
+  let count = match colors {
+    Some(c) => c.count().to_int()
+    None => 0
+  }
+  for i in 0..<count {
+    let at = match stops {
+      Some(s) =>
+        match s.object_at_index(i.to_uint64()) {
+          Some(x) => x.double_value()
+          None => 0.0
+        }
+      None => 0.0
+    }
+    out.push(at)
+    let obj = colors.unwrap().object_at_index(i.to_uint64())
+    let ptr = @Objc2Runtime.msg_send_ptr(
+      obj.as_object(),
+      @Objc2Runtime.sel_register(b"self"),
+    )
+    let (r, gr, b, a) = color_components(@CoreGraphics.CGColor::from_ptr(ptr))
+    out.append([r, gr, b, a])
+  }
+  let (s, e) = (g.start_point(), g.end_point())
+  out.append([s.x, s.y, e.x, e.y])
+  out
+}
+
+///|
+/// The same numbers for a core paint, padded to the layer's stop count.
+fn want_gradient(
+  paint : @core.Paint,
+  g : @QuartzCore.CAGradientLayer,
+) -> Array[Double] {
+  let paint = match @lower.sample_of(Gradient, Paint(paint)) {
+    Paint(p) => p
+    _ => paint
+  }
+  let (stops, start, end) = match paint {
+    Linear(start~, end~, stops~) => (stops, start, end)
+    Radial(center~, radius~, stops~) =>
+      (stops, center, (center.0 + radius.0, center.1 + radius.1))
+    Solid(c) =>
+      ([{ at: 0.0, color: c, }, { at: 1.0, color: c, }], (0.5, 0.0), (0.5, 1.0))
+  }
+  let count = match g.colors() {
+    Some(c) => c.count().to_int()
+    None => 0
+  }
+  let out = []
+  for i in 0..<count {
+    let s = stops[if i < stops.length() { i } else { stops.length() - 1 }]
+    out.append([s.at, s.color.r, s.color.g, s.color.b, s.color.a])
+  }
+  out.append([start.0, start.1, end.0, end.1])
+  out
+}
+
+///|
+/// Checks native replicator layers against their scene replicators (their
+/// copies are not layers: copy 0 is measured, the rest follow from these).
+pub fn Stage::measure_replicators(self : Stage, errors : Errors) -> Unit {
+  for _, handle in self.handles {
+    guard handle is Copies(rep) else { continue }
+    for node in self.scene.nodes {
+      guard node.kind is Replicator(r) &&
+        self.handles.get(node.name) is Some(Copies(other)) &&
+        other.as_calayer().as_object() == rep.as_calayer().as_object() else {
+        continue
+      }
+      let at = "\{node.name} replicator"
+      errors.flag("\{at}: count", rep.instance_count() == r.count.to_int64())
+      let m = rep.instance_transform()
+      let step = replicator_step(r)
+      errors.note("transform", at, [m.m11, m.m12, m.m21, m.m22], [
+        step.a,
+        step.b,
+        step.c,
+        step.d,
+      ])
+      errors.note("position", at, [m.m41, m.m42], [step.e, step.f])
+      errors.note("opacity", at, [rep.instance_delay()], [r.delay])
+      let c = r.color
+      errors.note("color", at, rgba(color_components(rep.instance_color())), [
+        c.r,
+        c.g,
+        c.b,
+        c.a,
+      ])
+      let (dr, dg, db, da) = r.color_step
+      errors.note(
+        "color",
+        at,
+        [
+          rep.instance_red_offset(),
+          rep.instance_green_offset(),
+          rep.instance_blue_offset(),
+          rep.instance_alpha_offset(),
+        ],
+        [dr, dg, db, da],
+      )
+    }
+  }
 }

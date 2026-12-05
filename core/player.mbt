@@ -153,7 +153,7 @@ fn state_slots(state : State) -> @set.Set[Int32] {
 
 ///|
 fn unslot(s : Int32) -> (Int32, Prop) {
-  (s / 32, props[s % 32])
+  (s / 64, Prop::of_index(s % 64))
 }
 
 ///|
@@ -395,14 +395,13 @@ pub fn Player::value(
     if !timeline.index.contains(s) {
       continue
     }
-    if t - fire.at <= timeline.duration {
-      let start = match fire.starts.get(s) {
-        Some(x) => x
-        None => v
-      }
-      if timeline.sample(node, prop, t - fire.at, start) is Some(x) {
-        v = x
-      }
+    // A finished one-shot holds its last value until it fires again.
+    let start = match fire.starts.get(s) {
+      Some(x) => x
+      None => v
+    }
+    if timeline.sample(node, prop, t - fire.at, start) is Some(x) {
+      v = x
     }
     break
   }

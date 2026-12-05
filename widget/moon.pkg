@@ -1,0 +1,9 @@
+import {
+  "saiashirwad/motion/core",
+}
+
+import {
+  "saiashirwad/motion/examples",
+} for "wbtest"
+
+supported_targets = "native+js"
