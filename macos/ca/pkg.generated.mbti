@@ -24,8 +24,6 @@ pub let kinds : Array[String]
 
 pub fn make_font(@core.TextStyle) -> @AppKit.NSFont
 
-pub fn msl_program(@core.Shader) -> String
-
 pub let origin : Double
 
 pub fn outline_path(@lower.Geometry) -> @Objc2Runtime.CFRetained[@CoreGraphics.CGMutablePath]
@@ -35,6 +33,8 @@ pub fn path_polyline(@CoreGraphics.CGPath, steps? : Int32) -> Array[(Double, Dou
 pub fn sample_object(@lower.Channel, @lower.Sample) -> @Foundation.NSObject
 
 pub fn shape_distance(Array[(Double, Double)], Array[(Double, Double)]) -> Double
+
+pub fn wgsl_program(@core.Shader) -> String
 
 // Errors
 

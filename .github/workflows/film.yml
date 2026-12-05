@@ -27,6 +27,18 @@ jobs:
           moon run dev.mbtx fetch-vendor
           mv moon.work.off moon.work
 
+      - name: Restore the wgpu-native kit
+        # mbt-webgpu links a patched static wgpu-native that is built from
+        # source (dev.mbtx fetch-wgpu); key on its base commit and patches.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mbt-webgpu/wgpu-native
+          key: wgpu-native-macos-aarch64-589e6caa4e9fa5596f601e82ca5d3937a1afc829-${{ hashFiles('vendor/mbt-webgpu/WebGPUWgpuFfi/native/patches/*.patch') }}
+
+      - name: Build the wgpu-native kit
+        # No-op when the cache hit.
+        run: moon run dev.mbtx fetch-wgpu
+
       - name: Record every example
         run: moon run dev.mbtx film
 

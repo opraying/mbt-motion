@@ -1,27 +1,28 @@
 ///|
-/// Value noise and fbm in Metal Shading Language, shared by the effects.
-let noise_msl : String =
-  #|float fx_hash(float2 p) {
-  #|  p = fract(p * float2(123.34, 456.21));
+/// Value noise and fbm in WGSL, shared by the effects.
+let noise_wgsl : String =
+  #|fn fx_hash(p_in: vec2f) -> f32 {
+  #|  var p = fract(p_in * vec2f(123.34, 456.21));
   #|  p += dot(p, p + 45.32);
   #|  return fract(p.x * p.y);
   #|}
-  #|float fx_noise(float2 p) {
-  #|  float2 i = floor(p);
-  #|  float2 f = fract(p);
-  #|  float2 w = f * f * (3.0 - 2.0 * f);
-  #|  float a = fx_hash(i);
-  #|  float b = fx_hash(i + float2(1.0, 0.0));
-  #|  float c = fx_hash(i + float2(0.0, 1.0));
-  #|  float d = fx_hash(i + float2(1.0, 1.0));
+  #|fn fx_noise(p: vec2f) -> f32 {
+  #|  let i = floor(p);
+  #|  let f = fract(p);
+  #|  let w = f * f * (3.0 - 2.0 * f);
+  #|  let a = fx_hash(i);
+  #|  let b = fx_hash(i + vec2f(1.0, 0.0));
+  #|  let c = fx_hash(i + vec2f(0.0, 1.0));
+  #|  let d = fx_hash(i + vec2f(1.0, 1.0));
   #|  return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
   #|}
-  #|float fx_fbm(float2 p) {
-  #|  float s = 0.0;
-  #|  float a = 0.5;
-  #|  for (int i = 0; i < 5; i++) {
+  #|fn fx_fbm(p_in: vec2f) -> f32 {
+  #|  var p = p_in;
+  #|  var s = 0.0;
+  #|  var a = 0.5;
+  #|  for (var i = 0; i < 5; i++) {
   #|    s += a * fx_noise(p);
-  #|    p = p * 2.03 + float2(17.1, 9.2);
+  #|    p = p * 2.03 + vec2f(17.1, 9.2);
   #|    a *= 0.5;
   #|  }
   #|  return s;
@@ -39,24 +40,24 @@ pub fn noise_glow(
   scale~ : Double = 2.5,
 ) -> Effect {
   let body =
-    #|float4 shade(float2 uv, constant Uniforms& u) {
-    #|  float2 p = uv * 2.0 - 1.0;
-    #|  float r = length(p);
-    #|  float t = u.time * u.speed;
-    #|  float2 dir = r > 0.0001 ? p / r : float2(1.0, 0.0);
-    #|  float wobble = fx_fbm(dir * u.scale + float2(t * 0.7, -t * 0.5)) - 0.5;
-    #|  float edge = 0.42 + 0.16 * u.intensity + 0.14 * wobble * (0.4 + u.intensity);
-    #|  float body = smoothstep(edge, edge - 0.22, r);
-    #|  float glow = exp(-max(r - edge, 0.0) * (9.0 - 5.0 * u.intensity));
+    #|fn shade(uv: vec2f, u: Uniforms) -> vec4f {
+    #|  let p = uv * 2.0 - 1.0;
+    #|  let r = length(p);
+    #|  let t = u.time * u.speed;
+    #|  let dir = select(vec2f(1.0, 0.0), p / r, r > 0.0001);
+    #|  let wobble = fx_fbm(dir * u.scale + vec2f(t * 0.7, -t * 0.5)) - 0.5;
+    #|  let edge = 0.42 + 0.16 * u.intensity + 0.14 * wobble * (0.4 + u.intensity);
+    #|  let body = smoothstep(edge, edge - 0.22, r);
+    #|  var glow = exp(-max(r - edge, 0.0) * (9.0 - 5.0 * u.intensity));
     #|  glow *= smoothstep(1.0, 0.75, r);
-    #|  float swirl = fx_fbm(p * u.scale * 1.3 + float2(t * 0.4, t * 0.3));
-    #|  float hot = pow(smoothstep(edge, 0.0, r), 3.0) * (0.15 + 0.4 * u.intensity);
-    #|  float3 col = u.color.rgb * (0.5 + 0.7 * swirl) + float3(hot);
-    #|  float a = max(body * (0.7 + 0.3 * swirl), glow * (0.25 + 0.45 * u.intensity));
-    #|  return float4(min(col, float3(1.0)), a * u.color.a);
+    #|  let swirl = fx_fbm(p * u.scale * 1.3 + vec2f(t * 0.4, t * 0.3));
+    #|  let hot = pow(smoothstep(edge, 0.0, r), 3.0) * (0.15 + 0.4 * u.intensity);
+    #|  let col = u.color.rgb * (0.5 + 0.7 * swirl) + vec3f(hot);
+    #|  let a = max(body * (0.7 + 0.3 * swirl), glow * (0.25 + 0.45 * u.intensity));
+    #|  return vec4f(min(col, vec3f(1.0)), a * u.color.a);
     #|}
   {
-    source: noise_msl + body,
+    source: noise_wgsl + body,
     uniforms: [
       rgba("color", color),
       float("intensity", intensity),
@@ -78,23 +79,23 @@ pub fn frost(
   radius~ : Double = 24.0,
 ) -> Effect {
   let body =
-    #|float4 shade(float2 uv, constant Uniforms& u) {
-    #|  float2 px = uv * u.size;
-    #|  float2 half_size = u.size * 0.5;
-    #|  float rad = min(u.radius, min(half_size.x, half_size.y));
-    #|  float2 q = abs(px - half_size) - (half_size - rad);
-    #|  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
-    #|  float inside = clamp(0.5 - d, 0.0, 1.0);
-    #|  float grain = fx_fbm(px * 0.35 + float2(u.time * 0.05, 0.0)) - 0.5;
-    #|  float fine = fx_hash(floor(px * 1.5)) - 0.5;
-    #|  float sheen = smoothstep(0.65, 0.0, uv.y) * 0.18;
-    #|  float rim = exp(-abs(d) * 0.9) * u.highlight;
-    #|  float3 col = u.tint.rgb + (grain * 0.18 + fine * 0.06) * u.frost + sheen + rim * 0.5;
-    #|  float a = u.tint.a + (grain * 0.12 + fine * 0.05) * u.frost + sheen + rim * 0.45;
-    #|  return float4(clamp(col, 0.0, 1.0), clamp(a, 0.0, 1.0) * inside);
+    #|fn shade(uv: vec2f, u: Uniforms) -> vec4f {
+    #|  let px = uv * u.size;
+    #|  let half_size = u.size * 0.5;
+    #|  let rad = min(u.radius, min(half_size.x, half_size.y));
+    #|  let q = abs(px - half_size) - (half_size - rad);
+    #|  let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - rad;
+    #|  let inside = clamp(0.5 - d, 0.0, 1.0);
+    #|  let grain = fx_fbm(px * 0.35 + vec2f(u.time * 0.05, 0.0)) - 0.5;
+    #|  let fine = fx_hash(floor(px * 1.5)) - 0.5;
+    #|  let sheen = smoothstep(0.65, 0.0, uv.y) * 0.18;
+    #|  let rim = exp(-abs(d) * 0.9) * u.highlight;
+    #|  let col = u.tint.rgb + (grain * 0.18 + fine * 0.06) * u.frost + sheen + rim * 0.5;
+    #|  let a = u.tint.a + (grain * 0.12 + fine * 0.05) * u.frost + sheen + rim * 0.45;
+    #|  return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), clamp(a, 0.0, 1.0) * inside);
     #|}
   {
-    source: noise_msl + body,
+    source: noise_wgsl + body,
     uniforms: [
       rgba("tint", tint),
       float("frost", frost),
@@ -114,16 +115,16 @@ pub fn ripple(
 ) -> Effect {
   {
     source: (
-      #|float4 shade(float2 uv, constant Uniforms& u) {
-      #|  float m = max(u.size.x, u.size.y);
-      #|  float2 d = (uv - u.center) * u.size / m;
-      #|  float r = length(d);
-      #|  float front = u.progress * 0.9;
-      #|  float x = (r - front) / max(u.width, 0.001);
-      #|  float ring = exp(-x * x);
-      #|  float wake = smoothstep(front, 0.0, r) * 0.35;
-      #|  float fade = (1.0 - u.progress) * step(0.0001, u.progress);
-      #|  return float4(u.color.rgb, (ring + wake) * fade * u.color.a);
+      #|fn shade(uv: vec2f, u: Uniforms) -> vec4f {
+      #|  let m = max(u.size.x, u.size.y);
+      #|  let d = (uv - u.center) * u.size / m;
+      #|  let r = length(d);
+      #|  let front = u.progress * 0.9;
+      #|  let x = (r - front) / max(u.width, 0.001);
+      #|  let ring = exp(-x * x);
+      #|  let wake = smoothstep(front, 0.0, r) * 0.35;
+      #|  let fade = (1.0 - u.progress) * step(0.0001, u.progress);
+      #|  return vec4f(u.color.rgb, (ring + wake) * fade * u.color.a);
       #|}
     ),
     uniforms: [
@@ -146,19 +147,19 @@ pub fn gradient_mesh(
   speed~ : Double = 0.3,
 ) -> Effect {
   let body =
-    #|float4 shade(float2 uv, constant Uniforms& u) {
-    #|  float t = u.time * u.speed;
-    #|  float2 w = uv + 0.18 * float2(
-    #|    fx_noise(uv * 2.0 + float2(t, 0.0)) - 0.5,
-    #|    fx_noise(uv * 2.0 + float2(0.0, t) + 7.0) - 0.5);
-    #|  w = clamp(w, 0.0, 1.0);
-    #|  float2 s = w * w * (3.0 - 2.0 * w);
-    #|  float4 top = mix(u.top_left, u.top_right, s.x);
-    #|  float4 bottom = mix(u.bottom_left, u.bottom_right, s.x);
+    #|fn shade(uv: vec2f, u: Uniforms) -> vec4f {
+    #|  let t = u.time * u.speed;
+    #|  var w = uv + 0.18 * vec2f(
+    #|    fx_noise(uv * 2.0 + vec2f(t, 0.0)) - 0.5,
+    #|    fx_noise(uv * 2.0 + vec2f(0.0, t) + 7.0) - 0.5);
+    #|  w = clamp(w, vec2f(0.0), vec2f(1.0));
+    #|  let s = w * w * (3.0 - 2.0 * w);
+    #|  let top = mix(u.top_left, u.top_right, s.x);
+    #|  let bottom = mix(u.bottom_left, u.bottom_right, s.x);
     #|  return mix(top, bottom, s.y);
     #|}
   {
-    source: noise_msl + body,
+    source: noise_wgsl + body,
     uniforms: [
       rgba("top_left", top_left),
       rgba("top_right", top_right),
@@ -178,15 +179,15 @@ pub fn film_grain(
   fps~ : Double = 24.0,
 ) -> Effect {
   let body =
-    #|float4 shade(float2 uv, constant Uniforms& u) {
-    #|  float frame = floor(u.time * u.fps);
-    #|  float2 px = floor(uv * u.size * 2.0);
-    #|  float n = fx_hash(px + float2(frame * 17.0, frame * 31.0));
-    #|  float3 col = clamp(u.tint.rgb + (n - 0.5), 0.0, 1.0);
-    #|  return float4(col, u.amount * u.tint.a);
+    #|fn shade(uv: vec2f, u: Uniforms) -> vec4f {
+    #|  let frame = floor(u.time * u.fps);
+    #|  let px = floor(uv * u.size * 2.0);
+    #|  let n = fx_hash(px + vec2f(frame * 17.0, frame * 31.0));
+    #|  let col = clamp(u.tint.rgb + (n - 0.5), vec3f(0.0), vec3f(1.0));
+    #|  return vec4f(col, u.amount * u.tint.a);
     #|}
   {
-    source: noise_msl + body,
+    source: noise_wgsl + body,
     uniforms: [rgba("tint", tint), float("amount", amount), float("fps", fps)],
   }
 }

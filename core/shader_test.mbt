@@ -12,7 +12,7 @@ test "uniform slots round-trip and do not collide with fixed props" {
 }
 
 ///|
-test "uniform block: header then one row per uniform" {
+test "uniform block: header then uniforms at WGSL alignment" {
   let root = @core.Node::new("root", Group)
   let node = @core.Node::new(
     "fx",
@@ -53,9 +53,9 @@ test "uniform block: header then one row per uniform" {
     oneshots: [],
   }
   let f = @core.Player::new(scene).frame(0.25).node(1)
+  // a: f32 at 4; b: vec2f aligned to 6; c: vec4f aligned to 8.
   assert_eq(f.uniform_block(), [
-    0.25, 0.0, 40.0, 30.0, 0.75, 0.0, 0.0, 0.0, 1.0, 2.0, 0.0, 0.0, 0.1, 0.2, 0.3,
-    0.4,
+    0.25, 0.0, 40.0, 30.0, 0.75, 0.0, 1.0, 2.0, 0.1, 0.2, 0.3, 0.4,
   ])
   assert_eq(f.contains(39.0, 29.0), true)
   assert_eq(f.contains(41.0, 10.0), false)

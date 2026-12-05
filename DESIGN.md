@@ -13,14 +13,15 @@ Animation. This file is the contract between the packages; keep it current.
 | `svg` (`@svg`) | Pure (native + js). SVG import into a `Builder`: parser, path data with arcs, gradients, id handles. |
 | `examples` | Example scenes (toggle, checkmark, gallery, lab, voice-orb, glass-card, onboarding and the designer gallery) with scripted event traces and tests. |
 | `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, live ops for the state machine, triggers and drives at each event (`Native`), plus the per-property native/sampler decision. |
-| `macos/ca` | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), CoreText text measuring, presentation-layer measuring. |
+| `macos/ca` | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), WebGPU shader nodes, CoreText text measuring, presentation-layer measuring. |
 | `macos/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
 | `macos/preview` | Authoring preview: transport, scrubber, generated input controls, state readout, hot reload. |
 | `widget` (`@widget`) | Pure (native + js). `Controller` (playback, inputs, callbacks), fit math, loop override and Reduce Motion policy. |
 | `macos/motionview` | `MotionView` for opraying/ui-native: `motion_view` and `MotionHost` (AppKit). |
 | `macos/uidemo` | Settings screen as a ui-native app (switch and badge are MotionViews), headless `--snapshot`. |
 
-The core depends on nothing. Only mbt-objc2 is needed for `macos/ca`;
+The core depends on nothing. `macos/ca` needs mbt-objc2 and opraying/mbt-webgpu
+(shader nodes; it links the wgpu-native kit built by `dev.mbtx fetch-wgpu`);
 `macos/motionview` adds opraying/ui-native (pinned by `fetch-vendor`, the same
 SHAs as sendpoint-mbt). opraying/taffy and opraying/reactive remain intended
 integration points.
@@ -444,53 +445,82 @@ uniforms }`: each `Uniform { name, init }` is the node property
 drives and one-shots exactly like other properties. Core evaluates them:
 `NodeFrame::uniforms` holds their values and `NodeFrame::clock` the node's
 time (scene time less replicator delay); `NodeFrame::uniform_block()` is
-the contract with the GPU, 32-bit float rows of four: `(time, 0, width,
-height)`, then per uniform `Num` `(x, 0, 0, 0)`, `Vec` `(x, y, 0, 0)`,
-`Color` straight `(r, g, b, a)`. Shader nodes hit-test as their box.
+the contract with the GPU: 32-bit float slots laid out by WGSL's uniform
+address space rules for the struct `{ time: f32, size: vec2f, <uniforms> }`
+(`f32` aligned to 4 bytes, `vec2f` to 8, `vec4f` to 16, zero padding
+between, the block rounded up to 16 bytes). So the header is `(time, 0,
+width, height)`, then `Num` `x`, `Vec` `(x, y)`, `Color` straight
+`(r, g, b, a)` at their alignment. Shader nodes hit-test as their box.
 
-Source language is Metal Shading Language. The source defines
-`float4 shade(float2 uv, constant Uniforms& u)`: `uv` is the unit box
-point (y down), `u.time`, `u.size` (points) and one field per uniform by
-name (`float`, `float2`, `float4`); it returns straight sRGB RGBA. The
-backend (`macos/ca/shader.mbt`, `msl_program`) prepends the
-`Uniforms` struct (each uniform padded to 16 bytes, matching the block) and
-appends a full-box quad whose fragment premultiplies `shade`'s colour.
-Replicator tints are not applied to shader output.
+Source language is WGSL. The source defines
+`fn shade(uv: vec2f, u: Uniforms) -> vec4f`: `uv` is the unit box point
+(y down), `u.time`, `u.size` (points) and one field per uniform by name
+(`f32`, `vec2f`, `vec4f`); it returns straight sRGB RGBA. The backend
+(`macos/ca/shader.mbt`, `wgsl_program`) prepends the `Uniforms` struct
+and its binding (`@group(0) @binding(0) var<uniform> motion_uniforms`) and
+appends a full-box quad (triangle strip, `motion_vertex`) whose fragment
+(`motion_fragment`) premultiplies `shade`'s clamped colour. Uniform names
+must be WGSL identifiers (not `time` or `size`). Replicator tints are not
+applied to shader output.
 
 Authoring: `s.shader(size=, at=, source=, uniforms=[...])` returns a
 `ShaderNode` (`node` plus `num(name)`, `vec(name)`, `color(name)` typed
 `Prop`s; a wrong name or type aborts). Uniforms are declared with
-`@motion.float`, `float2`, `rgba`. Built-in effects return an `Effect {
-source, uniforms }`: `noise_glow`, `frost` (frosted glass; a shader cannot
-see what is behind it, so the blur is suggested by frost texture, not
-sampled), `ripple`, `gradient_mesh`, `film_grain`.
+`@motion.float` (`f32`), `float2` (`vec2f`), `rgba` (`vec4f`). Built-in
+effects return an `Effect { source, uniforms }`: `noise_glow`, `frost`
+(frosted glass; a shader cannot see what is behind it, so the blur is
+suggested by frost texture, not sampled), `ripple`, `gradient_mesh`,
+`film_grain`.
 
-macOS: a shader node's layer is a plain `CALayer` (so native position,
-transform, opacity, mask and clip apply) with a `CAMetalLayer` sublayer.
-`Stage::show` packs the frame's uniform block, renders a triangle strip into
-the next drawable and presents it (one command buffer per node per tick,
-waited on). Shader nodes are always sampled: `lower.plan` lists animated
-uniforms as `shader uniform (GPU, set per tick)`. With `Stage::new(...,
-offscreen=true)` (used by `--snapshot`) the shader renders into an RGBA
-texture that is read back into the layer's contents, because
-`renderInContext` does not draw Metal layers. `verify` compares the
-block actually handed to Metal (decoded from its bytes) with
-`uniform_block()` (relative error, tolerance 1e-6) and the Metal layer's
-presentation bounds with the node size; it flags shaders that failed to
-compile or were not drawn. Pixels are not verified: GPU output has no core
-reference.
+macOS backend: opraying/mbt-webgpu (vendored, `WebGPUNative.WgpuRuntime`
+over wgpu-native, Metal backend). One runtime and device serve every node;
+pipelines are cached per program and target format, and compile errors are
+caught with a device error scope. A shader node's layer is a plain
+`CALayer` (so native position, transform, opacity, mask and clip apply)
+with a `CAMetalLayer` sublayer. Each layer is registered under a surface id
+in the runtime's `GpuSurfaceHost` (`GpuSurfaceSource::MetalLayer`), and
+the node draws through a `GpuCanvasContext` for that id (`bgra8unorm`,
+premultiplied alpha). `Stage::show` writes the frame's uniform block into
+the node's uniform buffer, draws the strip into the surface texture and
+presents it (`WgpuRuntime::end_frame`). Shader nodes are always sampled:
+`lower.plan` lists animated uniforms as `shader uniform (GPU, set per
+tick)`. With `Stage::new(..., offscreen=true)` (used by `--snapshot` and
+film) the shader renders into an `rgba8unorm` texture that is read back
+(`GpuTexture::read_rgba8`) into the layer's contents, because
+`renderInContext` does not draw Metal layers. `verify` compares the block
+actually handed to the GPU (decoded from its bytes) with `uniform_block()`
+(relative error, tolerance 1e-6) and the Metal layer's presentation bounds
+with the node size; it flags shaders that failed to compile or were not
+drawn. Pixels are not verified: GPU output has no core reference. Nothing
+uses Metal directly any more.
 
-Why Metal and MSL, not WebGPU/WGSL: opraying/mbt-webgpu renders through
-wgpu-native and can target a `CAMetalLayer` (`GpuSurfaceSource::MetalLayer`)
-or an offscreen texture, but it links a patched static wgpu-native kit
-(`holt-wgpu30-589e6ca-extras`) that is not published as a binary: it must be
-built from a patched wgpu-native checkout with cargo, and its pinned library
-hash only matches the upstream toolchain's build. Building it was not
-possible in this environment, so shader nodes use Metal directly through
-mbt-objc2 (no new dependency, nothing new to vendor). Shader sources are
-therefore MSL; a WGSL front end can come back with mbt-webgpu (naga
-translates WGSL to MSL), and only `msl_program` and `ShaderView` would
-change.
+The wgpu-native kit: mbt-webgpu links a patched static wgpu-native
+(`holt-wgpu30-589e6ca-extras`) that is not published as a binary. `moon
+run dev.mbtx fetch-wgpu` builds it (and the other dev.mbtx build commands
+call it): clone gfx-rs/wgpu-native at `589e6caa`, `git submodule update
+--init --depth 1`, apply mbt-webgpu's `WebGPUWgpuFfi/native/patches`,
+`WGPU_NATIVE_VERSION=30.0.1.1 cargo build --release --target
+aarch64-apple-darwin` (about a minute), and copy `libwgpu_native.a`,
+`ffi/webgpu-headers/webgpu.h` and `ffi/wgpu.h` to
+`~/.cache/mbt-webgpu/wgpu-native/macos-aarch64` (or
+`$WGPU_NATIVE_DIR/macos-aarch64`), where mbt-webgpu's `prebuild.mbtx` finds
+it. It is skipped when the kit is there. Patch order matters, and upstream
+gets it wrong: `holt-extras.patch` already contains `wgpu-core-30.patch`'s
+`src/lib.rs` hunks, so it is applied first and the second with
+`--exclude=src/lib.rs`; mbt-webgpu's own `scripts/fetch-wgpu-native.py`
+applies them in the other order and fails. The built library's sha256 does
+not match `PIN.json`'s `libSha256` (the build is not reproducible), so it
+is not checked. CI (`film.yml`) caches the kit with `actions/cache`, keyed
+on the base commit and the patches' hashes.
+
+A web target: mbt-webgpu's typed API (`@WebGPU`) is the same on
+`WebGPUBrowser` (`js`, `navigator.gpu` through opraying/js), and WGSL is
+WebGPU's native shader language, so a browser stage would reuse
+`wgsl_program` and the effects unchanged: a `<canvas>` per shader node (or
+one shared canvas with a viewport per node) as a `GpuSurfaceSource::
+WebCanvas` region, the same uniform buffer bytes, the same pipeline and
+draw. Only surface creation (a canvas instead of a `CAMetalLayer`) and the
+DOM/CSS compositing that replaces Core Animation would be new.
 
 ## MotionView (`widget`, `macos/motionview`)
 

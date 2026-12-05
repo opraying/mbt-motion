@@ -39,7 +39,8 @@ test "shader uniforms are ordinary animatable properties" {
   // The block the GPU reads carries time and size too.
   let block = at(0.75).uniform_block()
   assert_eq(block[0:4].to_owned(), [0.75, 0.0, 80.0, 80.0])
-  assert_eq(block.length(), 4 + 4 * 4)
+  // color: vec4f, then intensity, speed, scale: f32, rounded up to 16 bytes.
+  assert_eq(block.length(), 4 + 4 + 4)
 }
 
 ///|
@@ -93,9 +94,7 @@ test "every built-in effect declares well-formed uniforms" {
     @motion.film_grain(),
   ]
   for fx in effects {
-    assert_true(
-      fx.source.contains("float4 shade(float2 uv, constant Uniforms& u)"),
-    )
+    assert_true(fx.source.contains("fn shade(uv: vec2f, u: Uniforms) -> vec4f"))
     for u in fx.uniforms {
       assert_true(fx.source.contains("u.\{u.name}"), msg=u.name)
     }
