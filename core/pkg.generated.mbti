@@ -29,6 +29,8 @@ pub fn frame(Scene, Array[Event], Double) -> Frame
 
 pub let identity : Matrix
 
+pub let max_uniforms : Int32
+
 pub fn mix(Value, Value, Double) -> Value
 
 pub fn par(Array[Clip]) -> Clip
@@ -247,6 +249,7 @@ pub(all) enum Kind {
   Text(TextStyle)
   Image(String)
   Replicator(Replicator)
+  Shader(Shader)
 }
 pub fn Kind::name(Self) -> String
 
@@ -330,8 +333,11 @@ pub(all) struct NodeFrame {
   cap : Cap
   join : Join
   clip : Bool
+  clock : Double
+  uniforms : Array[Value]
 }
 pub fn NodeFrame::contains(Self, Double, Double) -> Bool
+pub fn NodeFrame::uniform_block(Self) -> Array[Double]
 
 #derive(@debug.Debug)
 pub(all) struct OneShot {
@@ -409,11 +415,13 @@ pub(all) enum Prop {
   ShadowOffset
   Content
   Shape
+  Uniform(Int32)
 }
 pub fn Prop::default_value(Self) -> Value
 pub fn Prop::index(Self) -> Int32
 pub fn Prop::is_discrete(Self) -> Bool
 pub fn Prop::name(Self) -> String
+pub fn Prop::of_index(Int32) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Repeat {
@@ -455,6 +463,12 @@ pub(all) enum Segment {
   Cubic(Double, Double, Double, Double, Double, Double)
 }
 pub fn Segment::end(Self) -> (Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Shader {
+  source : String
+  uniforms : Array[Uniform]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Shadow {
@@ -532,6 +546,12 @@ pub(all) struct Transition {
   when : Array[Cond]
   after : Double?
   blend : Blend
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Uniform {
+  name : String
+  init : Value
 }
 
 #derive(Eq, @debug.Debug)

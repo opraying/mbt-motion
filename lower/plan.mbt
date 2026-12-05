@@ -632,6 +632,14 @@ pub fn plan(scene : @core.Scene) -> Plan {
         each(Fill, Fill, v => color_sample(v.color()))
         each(Content, Words, v => Text(v.text()))
       }
+      Shader(shader) =>
+        for k, u in shader.uniforms {
+          if at(Uniform(k)) is (Animated(_) | Sampled(_)) {
+            plan.sampled.push(
+              "\{node.name}.\{u.name}: shader uniform (GPU, set per tick)",
+            )
+          }
+        }
       _ => ()
     }
   }

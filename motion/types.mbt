@@ -21,6 +21,8 @@ pub using @core {
   type Shadow,
   type Cond,
   type Action,
+  type Uniform,
+  type Shader,
   seq,
   par,
   stagger,

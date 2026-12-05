@@ -23,9 +23,12 @@ pub(all) enum Prop {
   ShadowOffset
   Content
   Shape
+  Uniform(Int32)
 }
 
 ///|
+/// The fixed properties of every node; shader uniforms (`Uniform(k)`) come
+/// on top, one per uniform the node's shader declares.
 pub let props : ReadOnlyArray[Prop] = [
   Position,
   Anchor,
@@ -76,6 +79,17 @@ pub fn Prop::index(self : Prop) -> Int32 {
     ShadowOffset => 19
     Content => 20
     Shape => 21
+    Uniform(k) => 32 + k
+  }
+}
+
+///|
+/// Inverse of `Prop::index`.
+pub fn Prop::of_index(i : Int32) -> Prop {
+  if i >= 32 {
+    Uniform(i - 32)
+  } else {
+    props[i]
   }
 }
 
@@ -104,6 +118,7 @@ pub fn Prop::name(self : Prop) -> String {
     ShadowOffset => "shadow_offset"
     Content => "content"
     Shape => "shape"
+    Uniform(k) => "uniform\{k}"
   }
 }
 
@@ -131,13 +146,14 @@ pub fn Prop::default_value(self : Prop) -> Value {
     ShadowOffset => Vec(0.0, 0.0)
     Content => Text("")
     Shape => Path(Path::new())
+    Uniform(_) => Num(0.0)
   }
 }
 
 ///|
 /// Slot of a node's property, used as a map key.
 pub fn slot(node : Int32, prop : Prop) -> Int32 {
-  node * 32 + prop.index()
+  node * 64 + prop.index()
 }
 
 ///|
@@ -182,6 +198,7 @@ pub(all) enum Kind {
   Text(TextStyle)
   Image(String)
   Replicator(Replicator)
+  Shader(Shader)
 }
 
 ///|
@@ -194,6 +211,7 @@ pub fn Kind::name(self : Kind) -> String {
     Text(_) => "text"
     Image(_) => "image"
     Replicator(_) => "replicator"
+    Shader(_) => "shader"
   }
 }
 

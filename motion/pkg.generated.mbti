@@ -10,13 +10,25 @@ pub fn at(Double, @core.Action) -> @core.Event
 
 pub fn click(Double, Double, Double, hold? : Double) -> Array[@core.Event]
 
+pub fn film_grain(amount? : Double, tint? : @core.Color, fps? : Double) -> Effect
+
+pub fn float(String, Double) -> @core.Uniform
+
+pub fn float2(String, (Double, Double)) -> @core.Uniform
+
 pub fn frame(@core.Scene, Array[@core.Event], Double) -> @core.Frame
+
+pub fn frost(tint? : @core.Color, frost? : Double, highlight? : Double, radius? : Double) -> Effect
+
+pub fn gradient_mesh(top_left? : @core.Color, top_right? : @core.Color, bottom_left? : @core.Color, bottom_right? : @core.Color, speed? : Double) -> Effect
 
 pub fn hex(Int32, alpha? : Double) -> @core.Color
 
 pub fn hover(Double, Double, Double) -> @core.Event
 
 pub fn linear(Array[(Double, @core.Color)], start? : (Double, Double), end? : (Double, Double)) -> @core.Paint
+
+pub fn noise_glow(color? : @core.Color, intensity? : Double, speed? : Double, scale? : Double) -> Effect
 
 pub fn par(Array[@core.Clip]) -> @core.Clip
 
@@ -25,6 +37,10 @@ pub fn press(Double, Double, Double) -> @core.Event
 pub fn radial(Array[(Double, @core.Color)], center? : (Double, Double), radius? : (Double, Double)) -> @core.Paint
 
 pub fn release(Double, Double, Double) -> @core.Event
+
+pub fn rgba(String, @core.Color) -> @core.Uniform
+
+pub fn ripple(color? : @core.Color, center? : (Double, Double), width? : Double) -> Effect
 
 pub fn scene(width~ : Double, height~ : Double, background? : @core.Color) -> Builder
 
@@ -77,6 +93,7 @@ pub fn Builder::rect(Self, size~ : (Double, Double), radius? : Double, name? : S
 pub fn Builder::replicator(Self, count~ : Int32, children? : Array[Node], offset? : (Double, Double), step_rotation? : Double, step_scale? : (Double, Double), delay? : Double, color? : @core.Color, color_step? : (Double, Double, Double, Double), name? : String, parent? : Node, at? : (Double, Double), size? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32) -> Node
 pub fn Builder::root(Self) -> Node
 pub fn Builder::scrub(Self, NumberInput, @core.Clip) -> Unit
+pub fn Builder::shader(Self, size~ : (Double, Double), source~ : String, uniforms? : Array[@core.Uniform], name? : String, parent? : Node, at? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32, clip? : Bool, shadow? : @core.Shadow) -> ShaderNode
 pub fn Builder::text(Self, String, font? : String, size? : Double, weight? : Double, align? : @core.Align, box? : (Double, Double), color? : @core.Color, name? : String, parent? : Node, at? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32, shadow? : @core.Shadow) -> Node
 pub fn Builder::trigger(Self, String) -> TriggerInput
 
@@ -87,6 +104,11 @@ pub struct ChoiceInput {
 pub fn ChoiceInput::equals(Self, String) -> @core.Cond
 pub fn ChoiceInput::is_not(Self, String) -> @core.Cond
 pub fn ChoiceInput::set(Self, String) -> @core.Action
+
+pub struct Effect {
+  source : String
+  uniforms : Array[@core.Uniform]
+}
 
 pub struct Layer {
   index : Int32
@@ -141,6 +163,14 @@ pub fn[T] Prop::jump(Self[T], T, delay? : Double) -> @core.Clip
 pub fn[T] Prop::set(Self[T], T) -> Target
 pub fn[T] Prop::to(Self[T], T, dur? : Double, ease? : @core.Ease, from? : T, delay? : Double) -> @core.Clip
 
+pub struct ShaderNode {
+  node : Node
+  uniforms : Array[@core.Uniform]
+}
+pub fn ShaderNode::color(Self, String) -> Prop[@core.Color]
+pub fn ShaderNode::num(Self, String) -> Prop[Double]
+pub fn ShaderNode::vec(Self, String) -> Prop[(Double, Double)]
+
 pub struct State {
   layer : Int32
   index : Int32
@@ -191,11 +221,15 @@ pub using @core {type Player}
 
 pub using @core {type Scene}
 
+pub using @core {type Shader}
+
 pub using @core {type Shadow}
 
 pub using @core {type Spring}
 
 pub using @core {type Stop}
+
+pub using @core {type Uniform}
 
 pub using @core {type Value}
 
