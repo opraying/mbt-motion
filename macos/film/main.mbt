@@ -53,7 +53,16 @@ fn main {
   fm.create_directory_at_path_with_intermediate_directories(out, true) catch {
     _ => ()
   }
+  let quality_set = env.get_str("FILM_WEBP_QUALITY") is Some(_)
   for example in chosen {
+    let options = if quality_set {
+      options
+    } else {
+      match webp_quality(example.name) {
+        Some(q) => { ..options, webp_quality: q, }
+        None => options
+      }
+    }
     record(example, out, options) catch {
       e => {
         println("film: \{example.name}: \{e}")
@@ -72,7 +81,9 @@ fn record(
   let scene = example.scene
   let (width, height) = scene.size
   let player = @core.Player::new(scene)
-  let stage = @ca.Stage::new(scene, scale=options.scale)
+  // Offscreen: shader nodes render into their layer contents, which
+  // `renderInContext` draws (it cannot see `CAMetalLayer` output).
+  let stage = @ca.Stage::new(scene, scale=options.scale, offscreen=true)
   let caption = Caption::new(stage.container, width, height, options.scale)
   let pointer = Pointer::from_script(example.script, width, height)
   let notes = captions(example)
@@ -126,4 +137,17 @@ fn draw(
   @CoreGraphics.cg_context_scale_ctm(Some(cg), 1.0, -1.0)
   stage.container.render_in_context(cg)
   ctx.flush_graphics()
+}
+
+///|
+/// WebP quality for examples whose frames compress poorly (full-frame
+/// gradients, shader noise, many particles), so each recording stays under
+/// about 1.5 MB at 60 fps. Others keep the default (85). `FILM_WEBP_QUALITY`
+/// overrides this.
+fn webp_quality(name : String) -> Int32? {
+  match name {
+    "glass-card" => Some(60)
+    "voice-orb" | "onboarding" | "confetti" => Some(70)
+    _ => None
+  }
 }

@@ -102,7 +102,8 @@ test "lowered tracks replay to the core evaluator" {
 ///|
 test "gallery lowers every channel natively" {
   let plan = @lower.plan(@examples.gallery())
-  assert_eq(plan.sampled, ["path2.shape: path morph"])
+  // Node 1 is the backdrop rect, so the morphing path is node 3.
+  assert_eq(plan.sampled, ["path3.shape: path morph"])
   let channels = plan.tracks.map(t => t.channel)
   for
     c in [

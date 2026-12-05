@@ -1,5 +1,6 @@
 import {
   "moonbitlang/core/env",
+  "moonbitlang/core/string",
   "saiashirwad/motion/core",
   "saiashirwad/motion/examples",
   "saiashirwad/motion/macos/ca",

@@ -26,7 +26,7 @@ let scene = s.build()
 | `core/` | Pure (native + js): values, paths, eases and springs, timelines, state machine, `Player`, frames, hit testing. |
 | `motion/` | Authoring API (`@motion`): builder and typed handles. |
 | `svg/` | Pure: SVG import into a `Builder` with id handles (`svg.node("leaf-1").rotation.to(...)`), arcs, gradients, warnings. |
-| `examples/` | `toggle`, `checkmark`, `gallery`, `voice-orb`, `glass-card`, `onboarding` (SVG illustration, staggered springs, parallax), each with a scripted event trace and tests. |
+| `examples/` | `toggle`, `checkmark`, `gallery`, `voice-orb`, `glass-card`, `onboarding` (SVG illustration, staggered springs, parallax) and the designer gallery (`like-button`, `loader-to-result`, `tab-bar`, `progress-ring`, `download-button`, `notification-stack`, `confetti`, `skeleton-shimmer`), each with a scripted event trace and tests. |
 | `lower/` | Pure: autoplay timeline to exact Core Animation keyframe tracks; replay test against `core`. |
 | `macos/ca/` | Layer tree, native animations, sampler, CoreText text measuring, presentation-layer measuring. |
 | `macos/demo/` | Side-by-side window, headless snapshots, `--verify`. |
@@ -102,20 +102,93 @@ DESIGN.md, "Shader nodes".
 
 ## Gallery
 
-Recorded offscreen at 2x from each example's scripted event trace
-(`moon run dev.mbtx film`); the cursor and click rings show the pointer
-events, and a caption shows other input changes. Pull requests get the
-recordings as sticky comments (`.github/workflows/film.yml`).
-
+Every example, recorded offscreen at 2x and 60 fps from its scripted event
+trace (`moon run dev.mbtx film`, which writes `docs/film/<name>.webp` and
+`.mp4`). The cursor and click rings show pointer events; a caption shows
+other input changes. Shader nodes render through the offscreen Metal path.
+Pull requests get every recording as a sticky comment
+(`.github/workflows/film.yml`).
 
 ### toggle
+
+Switch: spring flip, pressed stretch, interrupted mid-flight.
 
 ![toggle](docs/film/toggle.webp)
 
 ### checkmark
 
+Badge: disc pop, ripple, replicated burst and trim draw-on; click to squash.
+
 ![checkmark](docs/film/checkmark.webp)
 
 ### gallery
 
+Test sheet of every natively lowered channel: outline clamp, morph, trim, shadow, nested loops.
+
 ![gallery](docs/film/gallery.webp)
+
+### voice-orb
+
+Recording orb: Metal noise-glow shader driven by a smoothed level, pulsing rings.
+
+![voice-orb](docs/film/voice-orb.webp)
+
+### glass-card
+
+Frosted-glass shader card on a mesh gradient; press ripples, hover lights the rim.
+
+![glass-card](docs/film/glass-card.webp)
+
+### onboarding
+
+Imported SVG illustration springs in; a scroll input parallaxes its layers (CoreText-measured text).
+
+![onboarding](docs/film/onboarding.webp)
+
+### like-button
+
+Heart: press squash, outline-to-fill morph, ring and replicated burst, rolling count.
+
+![like-button](docs/film/like-button.webp)
+
+### loader-to-result
+
+Spinner arc chases its tail, then morphs into a check or a shaking cross.
+
+![loader-to-result](docs/film/loader-to-result.webp)
+
+### tab-bar
+
+Pill indicator on two springs stretches to the target tab; icons scale, tint and rise.
+
+![tab-bar](docs/film/tab-bar.webp)
+
+### progress-ring
+
+Spring-smoothed gradient ring and percentage; completion pulse and check.
+
+![progress-ring](docs/film/progress-ring.webp)
+
+### download-button
+
+Pill to circular progress to check and back; the stop square cancels.
+
+![download-button](docs/film/download-button.webp)
+
+### notification-stack
+
+Cards drop in on staggered springs, stack with depth, swipe away on dismiss.
+
+![notification-stack](docs/film/notification-stack.webp)
+
+### confetti
+
+One-shot burst: five replicators of shapes and tints, then streamers rain down.
+
+![confetti](docs/film/confetti.webp)
+
+### skeleton-shimmer
+
+Placeholder rows with a staggered gradient glint, crossfading to real content.
+
+![skeleton-shimmer](docs/film/skeleton-shimmer.webp)

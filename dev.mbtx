@@ -280,11 +280,14 @@ async fn cmd_film(args : Array[String]) -> Unit {
     cmd_fetch_vendor()
   }
   ensure_vendor()
-  run_cmd(
+  let built = run_status(
     "moon",
     ["build", "--target", "native", "--release", "macos/film"],
     extra_env=mac_env(),
   )
+  if built != 0 {
+    fail("film build failed")
+  }
   let code = run_status(film_exe, args)
   if code != 0 {
     fail("film exited with status \{code}")

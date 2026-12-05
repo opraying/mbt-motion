@@ -34,7 +34,7 @@ fn captions(example : @examples.Example) -> Array[(Double, String)] {
       let changed = []
       for i, entry in after {
         if before.get(i).map(b => b.1) != Some(entry.1) {
-          changed.push("\{entry.0} = \{entry.1}")
+          changed.push("\{entry.0} = \{short_number(entry.1)}")
         }
       }
       if !changed.is_empty() {
@@ -122,4 +122,14 @@ fn Caption::show(self : Caption, note : (Double, String)?) -> Unit {
       self.pill.set_hidden(false)
     }
   }
+}
+
+///|
+/// Numbers in captions with at most two decimals ("0.2568175..." reads as
+/// "0.26"); any other input text is kept as is.
+fn short_number(text : String) -> String {
+  guard text.contains(".") && !text.contains("e") else { return text }
+  let x = @string.parse_double(text) catch { _ => return text }
+  let r = (x * 100.0).round() / 100.0
+  r.to_string()
 }

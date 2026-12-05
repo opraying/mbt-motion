@@ -339,6 +339,11 @@ become a cursor that glides to each target (arriving at the event time, with
 a ring for 0.25 s after a press); other events show a caption of the inputs
 they changed (diffed in a second player), for 1 s. Recording length is
 `max(cycle, last pointer event + 0.8, last caption + 1)`, capped at 10 s.
+The stage is built with `offscreen=true`, so shader nodes render into their
+layer contents (as in `--snapshot`) and appear in the frames; text is placed
+with CoreText measuring. WebP quality is 85, lowered per example
+(`webp_quality` in `macos/film/main.mbt`) where frames compress poorly so
+each file stays under about 1.5 MB; `FILM_WEBP_QUALITY` overrides it.
 
 mbt-film is vendored at a pinned SHA (`vendor_repos` in `dev.mbtx`, with the
 `mbt-ui-native` chain its module depends on; `moon.work` lists the members).
