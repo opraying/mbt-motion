@@ -12,6 +12,10 @@ pub struct Example {
 ///|
 pub fn all() -> Array[Example] {
   [
+    pin_example(),
+    hold_example(),
+    record_example(),
+    weather_example(),
     toggle_example(),
     checkmark_example(),
     gallery_example(),
@@ -23,10 +27,6 @@ pub fn all() -> Array[Example] {
     loader_example(),
     tabs_example(),
     ring_example(),
-    download_example(),
-    notifications_example(),
-    confetti_example(),
-    skeleton_example(),
   ]
 }
 

@@ -2,7 +2,7 @@
 
 Rive- and Lottie-style animations, such as like buttons, toggles, loaders and onboarding illustrations, written as MoonBit code next to your app and played natively by Core Animation on macOS.
 
-<img src="docs/film/like-button.webp" width="320" alt="like button">
+<img src="docs/film/weather.webp" width="320" alt="weather glyph: the sun morphs into a cloud, then rain">
 
 ```moonbit
 let s = @motion.scene(width=200, height=150)
@@ -46,6 +46,7 @@ Rive and Lottie compute every frame in your app's process. mbt-motion computes o
 |---|---|---|
 | like-button | **30 / 30** | 1 / 30, frozen 492 ms |
 | progress-ring | **30 / 30** | 1 / 30, frozen 498 ms |
+| record-button | **30 / 30** | 1 / 30, frozen 493 ms |
 
 The default run is headless: Core Animation's own renderer, on a background thread. `--visible` records a real window with ScreenCaptureKit to show what reaches the screen.
 
@@ -61,20 +62,16 @@ The default run is headless: Core Animation's own renderer, on a background thre
 
 ## Gallery
 
-Every example, recorded from its scripted interaction (`moon run dev.mbtx film`).
+Recorded from each example's scripted interaction (`moon run dev.mbtx film`).
 
 | | | |
 |---|---|---|
-| <img src="docs/film/like-button.webp" width="260" alt="like-button"> | <img src="docs/film/toggle.webp" width="260" alt="toggle"> | <img src="docs/film/loader-to-result.webp" width="260" alt="loader-to-result"> |
-| **like-button**<br>Press squash, outline-to-fill morph, replicated burst, rolling count | **toggle**<br>Spring flip, pressed stretch, interruptible mid-flight | **loader-to-result**<br>Spinner arc that morphs into a check or a shaking cross |
-| <img src="docs/film/tab-bar.webp" width="260" alt="tab-bar"> | <img src="docs/film/progress-ring.webp" width="260" alt="progress-ring"> | <img src="docs/film/download-button.webp" width="260" alt="download-button"> |
-| **tab-bar**<br>Indicator on two springs stretches toward the target tab | **progress-ring**<br>Spring-smoothed gradient ring, completion pulse and check | **download-button**<br>Pill → progress circle → check → pill; stop cancels |
-| <img src="docs/film/notification-stack.webp" width="260" alt="notification-stack"> | <img src="docs/film/checkmark.webp" width="260" alt="checkmark"> | <img src="docs/film/confetti.webp" width="260" alt="confetti"> |
-| **notification-stack**<br>Cards drop in on staggered springs and swipe away | **checkmark**<br>Disc pop, ripple, replicated burst, trim draw-on | **confetti**<br>Five replicators of shapes and tints, then streamers |
-| <img src="docs/film/skeleton-shimmer.webp" width="260" alt="skeleton-shimmer"> | <img src="docs/film/onboarding.webp" width="260" alt="onboarding"> | <img src="docs/film/voice-orb.webp" width="260" alt="voice-orb"> |
-| **skeleton-shimmer**<br>Gradient glint loop crossfading to real content | **onboarding**<br>Imported SVG springs in; a scroll input drives parallax | **voice-orb**<br>Metal noise-glow shader driven by a smoothed level |
-| <img src="docs/film/glass-card.webp" width="260" alt="glass-card"> | <img src="docs/film/lab.webp" width="260" alt="lab"> | <img src="docs/film/gallery.webp" width="260" alt="gallery"> |
-| **glass-card**<br>Frosted-glass shader card with a ripple on press | **lab**<br>Test scene for every native-lowering feature | **gallery**<br>Test sheet: outline clamp, morph, trim, shadow, nested loops |
+| <img src="docs/film/pin-drop.webp" width="260" alt="pin-drop"> | <img src="docs/film/weather.webp" width="260" alt="weather"> | <img src="docs/film/hold-to-delete.webp" width="260" alt="hold-to-delete"> |
+| **pin-drop**<br>Imported SVG map; the pin flies on a spring and bends mid-flight when you change your mind | **weather**<br>One glyph: the sun morphs into a cloud, rays retract, rain falls from a replicator | **hold-to-delete**<br>Fill tracks the hold, drains from its own speed when let go; trash morphs into a check |
+| <img src="docs/film/record-button.webp" width="260" alt="record-button"> | <img src="docs/film/like-button.webp" width="260" alt="like-button"> | <img src="docs/film/toggle.webp" width="260" alt="toggle"> |
+| **record-button**<br>Disc to stop square; a replicated waveform and a timer that keep playing through stalls | **like-button**<br>Press squash, outline-to-fill morph, replicated burst, rolling count | **toggle**<br>Spring flip, pressed stretch, interruptible mid-flight |
+
+More scenes (loader, tab bar, progress ring, shader and SVG demos, test scenes) live in `examples/` and `docs/film/`.
 
 ## Getting started
 

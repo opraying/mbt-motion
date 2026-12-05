@@ -11,7 +11,7 @@ Animation. This file is the contract between the packages; keep it current.
 | `core` (`@core`) | Pure (native + js). Model types, timeline compiler, springs, state machine, `Player`, `frame`, hit testing. No dependencies. |
 | `motion` (`@motion`) | Authoring API: `Builder`, typed node/property/input/state handles. Re-exports the value types. |
 | `svg` (`@svg`) | Pure (native + js). SVG import into a `Builder`: parser, path data with arcs, gradients, id handles. |
-| `examples` | Example scenes (toggle, checkmark, gallery, lab, voice-orb, glass-card, onboarding and the designer gallery) with scripted event traces and tests. |
+| `examples` | Example scenes (the showcase: pin-drop, weather, hold-to-delete, record-button, like-button, toggle; plus checkmark, loader-to-result, tab-bar, progress-ring, voice-orb, glass-card, onboarding and the gallery and lab test scenes) with scripted event traces and tests. |
 | `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, live ops for the state machine, triggers and drives at each event (`Native`), plus the per-property native/sampler decision. |
 | `macos/ca` | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), Metal shader nodes, CoreText text measuring, presentation-layer measuring. |
 | `macos/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
@@ -506,7 +506,7 @@ every mode):
 
 | Example | Distinct frames in stall | Frozen in the native strip |
 | --- | --- | --- |
-| toggle, like-button, loader-to-result, tab-bar, progress-ring, download-button, notification-stack, confetti, skeleton-shimmer, onboarding, lab | 30 / 30 | nothing |
+| pin-drop, weather, hold-to-delete, record-button, toggle, like-button, loader-to-result, tab-bar, progress-ring, onboarding, lab | 30 / 30 | nothing |
 | checkmark (`--stall-at 0.1`) | 30 / 30 | nothing |
 | voice-orb, glass-card | 30 / 30 | the shader's pixels |
 
@@ -768,34 +768,51 @@ is deterministic and nothing is shown or activated.
 
 ## Designer gallery (`examples`)
 
-Eight production-style scenes, each a reusable component function
-(`like_button`, `loader`, `tab_bar`, `progress_ring`, `download_button`,
-`notification_stack`, `confetti`, `skeleton_card`) taking the `Builder` and an
-`at` point, registered in `examples.mbt` with a scripted event trace and tested
-in `gallery_test.mbt` (values at key times, interruption continuity). Shared
-palette and helpers live in `palette.mbt`.
+Production-style scenes, each a reusable component function taking the
+`Builder` and an `at` point, registered in `examples.mbt` with a scripted
+event trace and tested (values at key times, interruption continuity) in
+`showcase_test.mbt` and `gallery_test.mbt`. Shared palette and helpers live
+in `palette.mbt`. The README gallery shows the first six; the others stay as
+regression scenes.
+
+Each showcase scene has one event, one hero object, and no motion without a
+cause; text is limited to the product's own labels (a temperature, a timer,
+a button label).
 
 | Example | Shows |
 | --- | --- |
+| `pin-drop` (`pin_drop`) | an imported SVG street map; a `place` choice sends the pin on a spring from any state; a hop layer lifts, carries, drops and squashes it and fires a replicated ground ripple; re-picking mid-flight keeps position and velocity |
+| `weather` (`weather_glyph`) | one path morphs sun → cloud (the disc is built with one arc per cloud segment so the morph has a good correspondence); replicated rays retract one after another; rain is a looping replicator; colour runs on a faster layer than shape; the temperature rolls while faded out |
+| `hold-to-delete` (`hold_delete`) | a fill tracks the press linearly; letting go early drains it on a spring that starts at the fill's speed; holding through (exit time) morphs the trash glyph into a check; a white copy of the content rides inside the fill's clip, moving against it, so text inverts where the fill covers it |
+| `record-button` (`record_button`) | disc → stop square (size and radius springs); a 24-bar replicator reads one looping sample clip at increasing delays, so the waveform fills in from the right and scrolls; a glyph-layer timer ticks; all of it keeps playing through a main-thread stall |
 | `like-button` | press squash, pop with overshoot, outline-to-plump path morph, ring plus two replicated bursts, odometer count roll; unlike deflates and rolls back |
 | `loader-to-result` | trim start/end chase on a rotating loop; a choice input `result` morphs one two-contour path ring to a check or a cross, with shake and ripple |
 | `tab-bar` | `tab` choice; two pills on different springs stretch towards the target; the active icon scales, tints and rises; labels crossfade |
 | `progress-ring` | `progress` number with spring smoothing drives a gradient ring (gradient rect masked by the arc trim) and the percentage; completion pulse and check draw |
-| `download-button` | idle, loading, done, idle with exit times (`after`), size morph pill to circle, cancel via a second trigger |
-| `notification-stack` | staggered spring entrance in a state timeline, depth slots, trigger-driven swipe-dismiss, replay |
-| `confetti` | one-shot trigger, five replicators plus a rain of swaying streamers |
-| `skeleton-shimmer` | looping gradient glint with per-row stagger; `loaded` bool crossfades to staggered content |
+
+download-button, notification-stack, confetti and skeleton-shimmer were removed
+after a taste audit: each was a generic pattern (stock SaaS cards, rainbow
+particles, placeholder bars) whose techniques the scenes above cover.
 
 Patterns worth knowing:
 
 - A trigger is true for the whole pass, so a chain of transitions that all
   consume it fires in one pass. Give such transitions a short dwell (`after`)
-  or use a different trigger (download: `cancel`; stack: `after=0.05`).
+  or use a different trigger (weather: `after=0.05` on each step of its cycle).
 - A state that plays a timeline with explicit `from` values should be entered
   by a cut transition (`dur=0`); otherwise the blend offset cancels the start.
 - A replicator evaluates instance `i` at `t - i * delay`, including state
   machine state, so cut transitions leave late instances finishing, and a
   one-shot releases at its clip end: pad the clip by `count * delay`.
+- A tween without `from` inside a state's `play` starts from the node's
+  initial value, not from the value the state's `set` gives it; give it a
+  `from` (hold-to-delete's drain) or start the clip with a `jump` (the
+  weather temperature).
+- A choice input whose initial case is a target of `from_any` enters that
+  state on load; add a neutral first case (pin-drop's `start`) when entering
+  should only happen on a pick.
+- A looping `seq`'s first tween starts each pass from `Start` unless it has
+  a `from`; give it the last key's value so passes join (record-button).
 - A clear fill is not hittable; hit regions use `hit_fill` (alpha 0.002).
 - A gradient ring is a gradient rect masked by the arc path (there are no
   gradient strokes). These were written when gradients, springs, replicators and
