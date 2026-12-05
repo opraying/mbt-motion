@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "saiashirwad/motion/svg"
+
+import {
+  "saiashirwad/motion/motion",
+}
+
+// Values
+pub fn import_svg(@motion.Builder, String, name? : String, parent? : @motion.Node, at? : (Double, Double), size? : (Double, Double), prefix? : String, clip? : Bool) -> Svg
+
+// Errors
+
+// Types and methods
+pub struct Svg {
+  root : @motion.Node
+  size : (Double, Double)
+  warnings : Array[String]
+  // private fields
+}
+pub fn Svg::find(Self, String) -> @motion.Node?
+pub fn Svg::home(Self, String) -> (Double, Double)
+pub fn Svg::ids(Self) -> Array[String]
+pub fn Svg::node(Self, String) -> @motion.Node
+
+// Type aliases
+
+// Traits

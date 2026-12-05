@@ -40,13 +40,13 @@ let vendor_repos : Array[(String, String, String)] = [
 
 ///|
 let native_pkgs : Array[String] = [
-  "core", "motion", "examples", "lower", "widget", "macos/ca", "macos/demo", "macos/film",
-  "macos/preview", "macos/motionview", "macos/uidemo",
+  "core", "motion", "svg", "examples", "lower", "widget", "macos/ca", "macos/demo",
+  "macos/film", "macos/preview", "macos/motionview", "macos/uidemo",
 ]
 
 ///|
 let pure_pkgs : Array[String] = [
-  "core", "motion", "examples", "lower", "widget",
+  "core", "motion", "svg", "examples", "lower", "widget",
 ]
 
 ///|

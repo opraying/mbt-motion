@@ -246,6 +246,8 @@ pub(all) struct Node {
   mut z : Int32
   mut mask : Int32?
   mut clip : Bool
+  /// A text node whose box follows its measured content.
+  mut auto_size : Bool
 }
 
 ///|
@@ -261,6 +263,7 @@ pub fn Node::new(name : String, kind : Kind) -> Node {
     z: 0,
     mask: None,
     clip: false,
+    auto_size: false,
   }
 }
 

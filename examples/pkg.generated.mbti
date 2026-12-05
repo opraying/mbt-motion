@@ -4,6 +4,7 @@ package "saiashirwad/motion/examples"
 import {
   "saiashirwad/motion/core",
   "saiashirwad/motion/motion",
+  "saiashirwad/motion/svg",
 }
 
 // Values
@@ -16,6 +17,12 @@ pub fn find(String) -> Example?
 pub fn gallery() -> @core.Scene
 
 pub fn glass_card() -> (@core.Scene, GlassCard)
+
+pub fn onboarding() -> (@core.Scene, Onboarding)
+
+pub fn onboarding_script(@motion.NumberInput) -> Array[@core.Event]
+
+pub let parallax : Array[(String, (Double, Double))]
 
 pub fn switch_(@motion.Builder, at~ : (Double, Double), name? : String) -> Switch
 
@@ -55,6 +62,13 @@ pub struct GlassCard {
   ripple : @motion.ShaderNode
   tap : @motion.TriggerInput
   hovered : @motion.BoolInput
+}
+
+pub struct Onboarding {
+  svg : @svg.Svg
+  headline : @motion.Node
+  subtitle : @motion.Node
+  scroll : @motion.NumberInput
 }
 
 pub struct Switch {

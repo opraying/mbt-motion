@@ -1,5 +1,6 @@
 import {
   "saiashirwad/motion/motion",
+  "saiashirwad/motion/svg",
 }
 
 import {

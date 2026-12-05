@@ -17,6 +17,7 @@ pub fn all() -> Array[Example] {
     gallery_example(),
     voice_orb_example(),
     glass_card_example(),
+    onboarding_example(),
   ]
 }
 

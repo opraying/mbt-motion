@@ -51,6 +51,8 @@ pub fn[T] stable_sort(Array[T], (T) -> Double) -> Unit
 
 pub fn stagger(Array[Clip], each? : Double) -> Clip
 
+pub fn text_origin(&Measure, String, TextStyle, (Double, Double)) -> (Double, Double)
+
 pub fn wait(Double) -> Clip
 
 pub let white : Color
@@ -175,6 +177,10 @@ pub(all) enum Ease {
 pub fn Ease::at(Self, Double, duration? : Double) -> Double
 pub fn Ease::bezier(Self) -> (Double, Double, Double, Double)?
 
+pub(all) struct Estimate {
+}
+pub impl Measure for Estimate
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Event {
   at : Double
@@ -295,6 +301,7 @@ pub(all) struct Node {
   mut z : Int32
   mut mask : Int32?
   mut clip : Bool
+  mut auto_size : Bool
 }
 pub fn Node::base_value(Self, Prop) -> Value
 pub fn Node::new(String, Kind) -> Self
@@ -455,6 +462,7 @@ pub(all) struct Scene {
   oneshots : Array[OneShot]
 }
 pub fn Scene::dynamic_slots(Self) -> @set.Set[Int32]
+pub fn Scene::measure_text(Self, &Measure) -> Unit
 pub fn Scene::sorted_children(Self, Int32) -> Array[Int32]
 
 #derive(Eq, @debug.Debug)
@@ -510,6 +518,14 @@ pub(all) struct Target {
   prop : Prop
   value : Value
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextMetrics {
+  width : Double
+  ascent : Double
+  descent : Double
+}
+pub fn TextMetrics::height(Self) -> Double
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TextStyle {
@@ -579,3 +595,6 @@ pub fn Value::with_components(Self, ArrayView[Double]) -> Self
 // Type aliases
 
 // Traits
+pub(open) trait Measure {
+  fn text(Self, String, TextStyle) -> TextMetrics
+}

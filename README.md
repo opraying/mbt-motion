@@ -25,15 +25,30 @@ let scene = s.build()
 | --- | --- |
 | `core/` | Pure (native + js): values, paths, eases and springs, timelines, state machine, `Player`, frames, hit testing. |
 | `motion/` | Authoring API (`@motion`): builder and typed handles. |
-| `examples/` | `toggle`, `checkmark`, `gallery`, `voice-orb`, `glass-card`, each with a scripted event trace and tests. |
+| `svg/` | Pure: SVG import into a `Builder` with id handles (`svg.node("leaf-1").rotation.to(...)`), arcs, gradients, warnings. |
+| `examples/` | `toggle`, `checkmark`, `gallery`, `voice-orb`, `glass-card`, `onboarding` (SVG illustration, staggered springs, parallax), each with a scripted event trace and tests. |
 | `lower/` | Pure: autoplay timeline to exact Core Animation keyframe tracks; replay test against `core`. |
-| `macos/ca/` | Layer tree, native animations, sampler, presentation-layer measuring. |
+| `macos/ca/` | Layer tree, native animations, sampler, CoreText text measuring, presentation-layer measuring. |
 | `macos/demo/` | Side-by-side window, headless snapshots, `--verify`. |
 | `macos/film/` | Deterministic WebP + MP4 recordings of every example, via [mbt-film](https://github.com/saiashirwad/mbt-film). |
 | `macos/preview/` | Authoring preview: scrubber, speed, generated input controls, state readout, hot reload. |
 | `widget/` | Pure `Controller` (playback, inputs, callbacks), fit math, loop and Reduce Motion policy. |
 | `macos/motionview/` | `MotionView` for [opraying/ui-native](https://github.com/opraying/mbt-ui-native): `motion_view` + `MotionHost`. |
 | `macos/uidemo/` | ui-native settings screen with a MotionView switch and success badge. |
+
+## SVG and text
+
+```moonbit
+let s = @motion.scene(width=320, height=520)
+let art = @svg.import_svg(s, svg_source, name="art", clip=true)
+s.play(art.node("leaf-1").scale.to(1, from=0, ease=@motion.spring(bounce=0.4)))
+let (x, y) = art.home("hills")
+s.drive(scroll, art.node("hills").position, (x, y), (x, y - 40))
+```
+
+Unsupported SVG features land in `art.warnings`. Text without a box is
+measured through `@motion.Measure` (an estimate in pure code, CoreText on
+macOS); see DESIGN.md.
 
 ## Run
 
