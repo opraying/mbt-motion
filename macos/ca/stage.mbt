@@ -30,52 +30,31 @@ pub struct Stage {
   scene : @core.Scene
   container : @QuartzCore.CALayer
   priv handles : Map[String, Handle]
+  priv measure : &@core.Measure
   priv animated : Map[String, Array[@lower.Channel]]
 }
 
 ///|
-fn font_weight(css : Double) -> Double {
-  let table = [
-    (100.0, -0.8),
-    (200.0, -0.6),
-    (300.0, -0.4),
-    (400.0, 0.0),
-    (500.0, 0.23),
-    (600.0, 0.3),
-    (700.0, 0.4),
-    (800.0, 0.56),
-    (900.0, 0.62),
-  ]
-  let mut best = table[3]
-  for entry in table {
-    if (entry.0 - css).abs() < (best.0 - css).abs() {
-      best = entry
-    }
-  }
-  best.1
-}
-
-///|
 fn set_font(text : @QuartzCore.CATextLayer, style : @core.TextStyle) -> Unit {
-  let font = match
-    (if style.font.is_empty() {
-      None
-    } else {
-      @AppKit.NSFont::font_with_name_size(style.font, style.size)
-    }) {
-    Some(f) => f
-    None =>
-      @AppKit.NSFont::system_font_of_size_weight(
-        style.size,
-        font_weight(style.weight),
-      )
-  }
+  let font = make_font(style)
   @Objc2Runtime.msg_send_void_id(
     text.as_object(),
     @Objc2Runtime.sel_register(b"setFont:"),
     font.as_object(),
   )
   text.set_font_size(style.size)
+}
+
+///|
+fn set_alignment(text : @QuartzCore.CATextLayer, align : @core.Align) -> Unit {
+  let mode = match align {
+    Left => @QuartzCore.k_ca_alignment_left()
+    Center => @QuartzCore.k_ca_alignment_center()
+    Right => @QuartzCore.k_ca_alignment_right()
+  }
+  if mode is Some(m) {
+    text.set_alignment_mode(m)
+  }
 }
 
 ///|
@@ -119,14 +98,7 @@ fn make_handle(n : @core.NodeFrame, scale : Double) -> Handle {
       let text = @QuartzCore.CATextLayer::new()
       set_font(text, style)
       text.set_wrapped(false)
-      let mode = match style.align {
-        Left => @QuartzCore.k_ca_alignment_left()
-        Center => @QuartzCore.k_ca_alignment_center()
-        Right => @QuartzCore.k_ca_alignment_right()
-      }
-      if mode is Some(m) {
-        text.set_alignment_mode(m)
-      }
+      set_alignment(text, style.align)
       Words(text)
     }
     Image(name) => Plain(image_layer(name))
@@ -140,8 +112,17 @@ fn make_handle(n : @core.NodeFrame, scale : Double) -> Handle {
 }
 
 ///|
-/// Builds the layer tree and shows the scene's first frame.
-pub fn Stage::new(scene : @core.Scene, scale~ : Double = 2.0) -> Stage {
+/// Builds the layer tree and shows the scene's first frame. Text is placed
+/// in its box using `measure` (CoreText by default).
+pub fn Stage::new(
+  scene : @core.Scene,
+  scale~ : Double = 2.0,
+  measure? : &@core.Measure,
+) -> Stage {
+  let measure : &@core.Measure = match measure {
+    Some(m) => m
+    None => CoreTextMeasure::new()
+  }
   let container = @QuartzCore.CALayer::new()
   container.set_geometry_flipped(true)
   container.set_anchor_point(@CoreFoundation.CGPoint::new(0.0, 0.0))
@@ -167,7 +148,7 @@ pub fn Stage::new(scene : @core.Scene, scale~ : Double = 2.0) -> Stage {
       (None, None) => container.add_sublayer(handle.layer())
     }
   }
-  let stage = { scene, container, handles, animated: Map([]), }
+  let stage = { scene, container, handles, measure, animated: Map([]), }
   stage.show(first)
   @QuartzCore.CATransaction::commit()
   stage
@@ -359,6 +340,26 @@ pub fn Stage::show(self : Stage, frame : @core.Frame) -> Unit {
           }
         _ => ()
       }
+    }
+    if handle is Words(text) && n.kind is Text(style) {
+      // The line is placed from its measured size: left-aligned and shifted
+      // by the bounds origin, unless native content animation changes the
+      // string behind our back (then CoreText aligns horizontally).
+      let (x, y) = @core.text_origin(self.measure, n.content, style, n.size)
+      let own = !skip(Words)
+      set_alignment(text, if own { Left } else { style.align })
+      layer.set_bounds(
+        @CoreFoundation.CGRect::new(
+          if own {
+            -x
+          } else {
+            0.0
+          },
+          -y,
+          n.size.0,
+          n.size.1,
+        ),
+      )
     }
     if n.clip && n.kind is Rect {
       layer.set_corner_radius(@core.clamp_radius(n.size.0, n.size.1, n.radius))

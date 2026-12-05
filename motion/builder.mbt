@@ -12,6 +12,7 @@ priv struct LayerDraft {
 pub struct Builder {
   priv size : (Double, Double)
   priv background : Color
+  priv measure : &@core.Measure
   priv nodes : Array[@core.Node]
   priv main : Array[Clip]
   priv inputs : Array[@core.Input]
@@ -34,6 +35,7 @@ pub fn scene(
   width~ : Double,
   height~ : Double,
   background~ : Color = @core.clear,
+  measure? : &@core.Measure,
 ) -> Builder {
   let root = @core.Node::new("root", Group)
   root.base[Size] = Vec(width, height)
@@ -41,6 +43,10 @@ pub fn scene(
   {
     size: (width, height),
     background,
+    measure: match measure {
+      Some(m) => m
+      None => @core.Estimate::{ }
+    },
     nodes: [root],
     main: [],
     inputs: [],
@@ -414,9 +420,9 @@ pub fn Builder::path(
 }
 
 ///|
-/// A line of text in a box (estimated from the text when `box` is not
-/// given), aligned within it and centred on `at`. `font` "" is the system
-/// font; `weight` is 100..900.
+/// A line of text in a box (sized by the builder's `Measure` when `box` is
+/// not given, and re-fitted by `Scene::measure_text`), aligned within it
+/// and centred on `at`. `font` "" is the system font; `weight` is 100..900.
 pub fn Builder::text(
   self : Builder,
   content : String,
@@ -437,12 +443,17 @@ pub fn Builder::text(
   z? : Int32,
   shadow? : Shadow,
 ) -> Node {
+  let style : @core.TextStyle = { font, size, weight, align, }
+  let auto = box is None
   let box = match box {
     Some(b) => b
-    None => (content.length().to_double() * size * 0.6, size * 1.3)
+    None => {
+      let m = self.measure.text(content, style)
+      (m.width, m.height())
+    }
   }
   let n = self.create(
-    Text({ font, size, weight, align, }),
+    Text(style),
     "text",
     size=box,
     fill=Solid(color),
@@ -458,6 +469,7 @@ pub fn Builder::text(
     shadow?,
   )
   self.nodes[n.id].base[Content] = Text(content)
+  self.nodes[n.id].auto_size = auto
   n
 }
 
@@ -585,6 +597,14 @@ pub fn Builder::replicator(
   )
   self.add(r, children)
   r
+}
+
+///|
+/// Sets the authored value a property has before anything animates it.
+pub fn[T] Builder::init(self : Builder, prop : Prop[T], value : T) -> Unit {
+  for p in prop.props {
+    self.nodes[prop.node].base[p] = (prop.lift)(value)
+  }
 }
 
 ///|

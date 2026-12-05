@@ -26,7 +26,7 @@ pub fn radial(Array[(Double, @core.Color)], center? : (Double, Double), radius? 
 
 pub fn release(Double, Double, Double) -> @core.Event
 
-pub fn scene(width~ : Double, height~ : Double, background? : @core.Color) -> Builder
+pub fn scene(width~ : Double, height~ : Double, background? : @core.Color, measure? : &@core.Measure) -> Builder
 
 pub fn seq(Array[@core.Clip]) -> @core.Clip
 
@@ -65,6 +65,7 @@ pub fn[T] Builder::drive(Self, NumberInput, Prop[T], T, T, ease? : @core.Ease) -
 pub fn Builder::ellipse(Self, size~ : (Double, Double), name? : String, parent? : Node, at? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32, clip? : Bool, shadow? : @core.Shadow, fill? : @core.Paint, stroke? : @core.Color, stroke_width? : Double, dashes? : Array[Double], dash_phase? : Double, trim? : (Double, Double)) -> Node
 pub fn Builder::group(Self, children? : Array[Node], name? : String, parent? : Node, at? : (Double, Double), size? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32, clip? : Bool, shadow? : @core.Shadow) -> Node
 pub fn Builder::image(Self, String, size~ : (Double, Double), name? : String, parent? : Node, at? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32, clip? : Bool, shadow? : @core.Shadow) -> Node
+pub fn[T] Builder::init(Self, Prop[T], T) -> Unit
 pub fn Builder::label(Self, Node, NumberInput, (Double) -> String) -> Unit
 pub fn Builder::layer(Self, String) -> Layer
 pub fn Builder::listen(Self, Node, @core.Gesture, Array[@core.Action]) -> Unit
@@ -173,6 +174,8 @@ pub using @core {type Cond}
 
 pub using @core {type Ease}
 
+pub using @core {type Estimate}
+
 pub using @core {type Event}
 
 pub using @core {type Frame}
@@ -197,6 +200,12 @@ pub using @core {type Spring}
 
 pub using @core {type Stop}
 
+pub using @core {type TextMetrics}
+
+pub using @core {type TextStyle}
+
 pub using @core {type Value}
+
+pub using @core {trait Measure}
 
 // Traits
