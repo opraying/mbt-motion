@@ -74,7 +74,7 @@ fn color(c : (Double, Double, Double, Double)) -> Array[Double] {
 
 ///|
 fn check_fixture(name : String) -> Report raise {
-  let text = @testkit.read_text("core/fixtures/\{name}.json")
+  let text = @io.read_text("core/fixtures/\{name}.json")
   assert_true(text.length() > 0, msg="missing fixture \{name}")
   let top = obj(@json.parse(text))
   let scene = @core.decode_scene(top["scene"])

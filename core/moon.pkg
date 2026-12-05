@@ -4,7 +4,7 @@ import {
 }
 
 import {
-  "texoport/motion/testkit",
+  "texoport/motion/io",
 } for "test"
 
 supported_targets = "native+js"

@@ -1,0 +1,103 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "texoport/motion/lower"
+
+import {
+  "moonbitlang/core/debug",
+  "texoport/motion/core",
+}
+
+// Values
+pub fn chain(@core.Scene, String) -> Array[Level]?
+
+pub fn clamp_radius(Double, Double, Double) -> Double
+
+pub fn expected(@core.Scene, @core.Frame, String) -> Array[(Channel, Sample)]
+
+pub let instant : Double
+
+pub fn keyframes(@core.Property, Array[@core.Key], Array[Level]) -> Curve?
+
+pub fn plan(@core.Scene) -> Plan
+
+pub fn sub_curve(Double, Double, Double, Double, Double, Double) -> Timing?
+
+pub fn sub_ease(Double, Double, Double, Double, Double, Double) -> Timing?
+
+// Errors
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Channel {
+  Position
+  Rotation
+  ScaleX
+  ScaleY
+  Opacity
+  Bounds
+  Outline
+  Fill
+  Stroke
+  LineWidth
+  Hidden
+  Words
+}
+pub fn Channel::key_path(Self, @core.Node) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Curve {
+  levels : Array[Level]
+  discrete : Bool
+  times : Array[Double]
+  values : Array[@core.Value]
+  timings : Array[Timing]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Geometry {
+  RoundRect(Double, Double, Double)
+  Oval(Double, Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Level {
+  Span(Double, Double)
+  Loop(Double)
+}
+pub fn Level::duration(Self) -> Double
+
+pub(all) struct Plan {
+  tracks : Array[Track]
+  unsupported : Array[String]
+  notes : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Sample {
+  Scalar(Double)
+  Point(Double, Double)
+  Rgba(Double, Double, Double, Double)
+  Flag(Bool)
+  Text(String)
+  Shape(Geometry)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Timing {
+  Linear
+  Cubic(Double, Double, Double, Double)
+}
+
+#derive(@debug.Debug)
+pub(all) struct Track {
+  node : String
+  channel : Channel
+  levels : Array[Level]
+  discrete : Bool
+  times : Array[Double]
+  values : Array[Sample]
+  timings : Array[Timing]
+}
+
+// Type aliases
+
+// Traits
