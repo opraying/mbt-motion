@@ -1,0 +1,216 @@
+----
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+}
+----
+
+///|
+/// MoonBit automation for mbt-motion:
+///   moon run dev.mbtx <check|run|verify|fetch-vendor> [args...]
+
+///|
+let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
+
+///|
+let objc2_generated_sha : String = "3d87f9cae70a6e270ad80371773f2ca43db6a490"
+
+///|
+let native_pkgs : Array[String] = [
+  "core", "lower", "io", "macos/ca", "macos/demo",
+]
+
+///|
+let pure_pkgs : Array[String] = ["core", "lower", "io"]
+
+///|
+let demo_exe : String = "_build/native/release/build/texoport/motion/macos/demo/demo.exe"
+
+///|
+fn fail(msg : String) -> Unit {
+  println("Error: \{msg}")
+  @env.exit(1)
+}
+
+///|
+async fn run_cmd(
+  prog : String,
+  args : Array[String],
+  extra_env? : Map[String, String],
+) -> Unit {
+  let _ = @process.run(prog, args, extra_env?, stdout=Inherit, stderr=Inherit)
+}
+
+///|
+async fn run_status(
+  prog : String,
+  args : Array[String],
+  extra_env? : Map[String, String],
+) -> Int32 {
+  let res = @process.run(
+    prog,
+    args,
+    extra_env?,
+    stdout=Inherit,
+    stderr=Inherit,
+    accepted_exit_code=fn(_) { true },
+  )
+  res.exit_code
+}
+
+///|
+async fn capture_opt(prog : String, args : Array[String]) -> String? {
+  let res = @process.run(
+    prog,
+    args,
+    stdout=Collect,
+    stderr=Discard,
+    accepted_exit_code=fn(_) { true },
+  )
+  if res.exit_code == 0 {
+    Some(res.stdout_text().trim().to_owned())
+  } else {
+    None
+  }
+}
+
+///|
+async fn mac_env() -> Map[String, String] {
+  let sdkroot = match @env.get_env_var("OBJC2_SDKROOT") {
+    Some(s) if !s.is_empty() => s
+    _ =>
+      match capture_opt("xcrun", ["--sdk", "macosx", "--show-sdk-path"]) {
+        Some(path) => path
+        None => {
+          fail("cannot find the macOS SDK (set OBJC2_SDKROOT)")
+          ""
+        }
+      }
+  }
+  { "OBJC2_SDKROOT": sdkroot, "MBT_TARGET": "macos" }
+}
+
+///|
+/// Clones opraying/mbt-objc2 and its generated bindings at the SHAs
+/// sendpoint-mbt pins.
+async fn cmd_fetch_vendor() -> Unit {
+  @fs.mkdir("vendor", recursive=true, allow_existing=true)
+  let dir = "vendor/mbt-objc2"
+  if !@fs.exists("\{dir}/.git") {
+    println("Cloning opraying/mbt-objc2 (\{objc2_sha})...")
+    run_cmd("git", ["init", "-q", dir])
+    run_cmd("git", [
+      "-C", dir, "remote", "add", "origin", "https://github.com/opraying/mbt-objc2.git",
+    ])
+  }
+  if capture_opt("git", ["-C", dir, "rev-parse", "HEAD"]) != Some(objc2_sha) {
+    run_cmd("git", ["-C", dir, "fetch", "--depth", "1", "origin", objc2_sha])
+    run_cmd("git", ["-C", dir, "checkout", "-q", "--detach", objc2_sha])
+  }
+  run_cmd("git", ["-C", dir, "submodule", "sync", "-q"])
+  let generated = "\{dir}/generated"
+  if !@fs.exists("\{generated}/.git") {
+    run_cmd("git", [
+      "-C", dir, "submodule", "update", "--init", "--depth", "1", "generated",
+    ])
+  }
+  if capture_opt("git", ["-C", generated, "rev-parse", "HEAD"]) !=
+    Some(objc2_generated_sha) {
+    run_cmd("git", [
+      "-C", generated, "fetch", "--depth", "1", "origin", objc2_generated_sha,
+    ])
+    run_cmd("git", ["-C", generated, "checkout", "-q", "--detach", objc2_generated_sha])
+  }
+  println("vendor/mbt-objc2 at \{objc2_sha}")
+}
+
+///|
+async fn ensure_vendor() -> Unit {
+  if !@fs.exists("vendor/mbt-objc2/QuartzCore") {
+    cmd_fetch_vendor()
+  }
+}
+
+///|
+fn with_pkgs(head : Array[String], pkgs : ArrayView[String]) -> Array[String] {
+  let out = head.copy()
+  for p in pkgs {
+    out.push(p)
+  }
+  out
+}
+
+///|
+async fn cmd_check() -> Unit {
+  ensure_vendor()
+  let env = mac_env()
+  let js_env = env.copy()
+  js_env["MBT_TARGET"] = "js"
+  let steps : Array[(String, Array[String], Map[String, String])] = [
+    ("moon", with_pkgs(["fmt", "--check"], native_pkgs), env),
+    ("moon", with_pkgs(["check", "--deny-warn", "--target", "native"], native_pkgs), env),
+    ("moon", with_pkgs(["check", "--deny-warn", "--target", "js"], pure_pkgs), js_env),
+    ("moon", ["test", "--target", "native", "core", "lower", "macos/ca"], env),
+    ("moon", ["test", "--target", "js", "core", "lower"], js_env),
+    ("moon", with_pkgs(["info", "--target", "native"], native_pkgs), env),
+  ]
+  for step in steps {
+    let (prog, args, extra) = step
+    println("==> \{prog} \{args.join(" ")}")
+    if run_status(prog, args, extra_env=extra) != 0 {
+      fail("\{prog} \{args[0]} failed")
+    }
+  }
+  let mbti = native_pkgs.map(p => "\{p}/pkg.generated.mbti")
+  if run_status("git", with_pkgs(["diff", "--exit-code", "--"], mbti)) != 0 {
+    fail("pkg.generated.mbti drifted; commit the 'moon info' update")
+  }
+  println("check: ok")
+}
+
+///|
+async fn build_demo() -> Unit {
+  ensure_vendor()
+  run_cmd(
+    "moon",
+    ["build", "--target", "native", "--release", "macos/demo"],
+    extra_env=mac_env(),
+  )
+}
+
+///|
+async fn cmd_run(args : Array[String]) -> Unit {
+  build_demo()
+  let code = run_status(demo_exe, args)
+  if code != 0 {
+    fail("demo exited with status \{code}")
+  }
+}
+
+///|
+async fn cmd_verify(args : Array[String]) -> Unit {
+  build_demo()
+  let code = run_status(demo_exe, with_pkgs(["--verify"], args))
+  if code != 0 {
+    fail("verify found mismatches")
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args.length() >= 2 else {
+    fail("usage: moon run dev.mbtx <check|run|verify|fetch-vendor> [args...]")
+    return
+  }
+  let rest = args[2:].to_owned()
+  match args[1] {
+    "check" => cmd_check()
+    "run" => cmd_run(rest)
+    "verify" => cmd_verify(rest)
+    "fetch-vendor" => cmd_fetch_vendor()
+    other => fail("unknown command '\{other}'")
+  }
+}
