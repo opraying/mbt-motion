@@ -31,15 +31,19 @@ let scene = s.build()
 | `macos/demo/` | Side-by-side window, headless snapshots, `--verify`. |
 | `macos/film/` | Deterministic WebP + MP4 recordings of every example, via [mbt-film](https://github.com/saiashirwad/mbt-film). |
 | `macos/preview/` | Authoring preview: scrubber, speed, generated input controls, state readout, hot reload. |
+| `widget/` | Pure `Controller` (playback, inputs, callbacks), fit math, loop and Reduce Motion policy. |
+| `macos/motionview/` | `MotionView` for [opraying/ui-native](https://github.com/opraying/mbt-ui-native): `motion_view` + `MotionHost`. |
+| `macos/uidemo/` | ui-native settings screen with a MotionView switch and success badge. |
 
 ## Run
 
 ```sh
-moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 at the pinned SHA
+moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 and ui-native (+deps) at pinned SHAs
 moon run dev.mbtx check                       # fmt, check, tests (native + js), .mbti drift
 moon run dev.mbtx verify [example...]         # native and sampled layers vs core, headless
 moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5
 moon run dev.mbtx film [example...]                # docs/film/<name>.webp + .mp4, 60 fps, 2x
+moon run dev.mbtx ui-snapshot --snapshot out.png --toggle --save --at 1   # headless ui-native demo
 moon run dev.mbtx run toggle [--script] [--at T] [--seconds N] # window (pointer drives it)
 moon run dev.mbtx preview [example]           # authoring window; rebuilds and relaunches on .mbt changes
 # headless preview window (controls included), built by `preview`:

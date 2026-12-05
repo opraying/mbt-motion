@@ -9,11 +9,12 @@ import {
 
 ///|
 /// MoonBit automation for mbt-motion:
-///   moon run dev.mbtx <check|run|verify|film|preview|fetch-vendor> [args...]
+///   moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor> [args...]
 ///   run [example] [--script] [--seconds N]; verify [example...]
 ///   film [example...] [--out docs/film]: WebP + MP4 recordings (FILM_* env)
 ///   preview [example]: builds and opens the authoring preview, then rebuilds
 ///   and relaunches it (same example, time and inputs) when a .mbt changes
+///   ui-snapshot --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]
 
 ///|
 let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
@@ -22,9 +23,10 @@ let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
 let objc2_generated_sha : String = "3d87f9cae70a6e270ad80371773f2ca43db6a490"
 
 ///|
-/// Extra vendored modules for film: mbt-film (branch from-renderer-camera,
-/// Camera::from_renderer) and the ui-native chain it depends on.
-let film_vendor : Array[(String, String, String)] = [
+/// Vendored modules besides mbt-objc2, at the SHAs sendpoint-mbt pins:
+/// mbt-film (branch from-renderer-camera, Camera::from_renderer) for film,
+/// and opraying/ui-native with its dependencies for film and MotionView.
+let vendor_repos : Array[(String, String, String)] = [
   ("saiashirwad", "mbt-film", "b8ba0aadd3ede3cca15c91d93037de4bdc07e5ce"),
   ("opraying", "mbt-ui-native", "f2e171435326da67bd05c9115174267d6dfd8770"),
   ("opraying", "mbt-ui", "4cb90988a54bf97435f3ad777e0238ca2201699e"),
@@ -38,12 +40,17 @@ let film_vendor : Array[(String, String, String)] = [
 
 ///|
 let native_pkgs : Array[String] = [
-  "core", "motion", "examples", "lower", "macos/ca", "macos/demo", "macos/film",
-  "macos/preview",
+  "core", "motion", "examples", "lower", "widget", "macos/ca", "macos/demo", "macos/film",
+  "macos/preview", "macos/motionview", "macos/uidemo",
 ]
 
 ///|
-let pure_pkgs : Array[String] = ["core", "motion", "examples", "lower"]
+let pure_pkgs : Array[String] = [
+  "core", "motion", "examples", "lower", "widget",
+]
+
+///|
+let ui_demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/uidemo/uidemo.exe"
 
 ///|
 let film_exe : String = "_build/native/release/build/saiashirwad/motion/macos/film/film.exe"
@@ -153,31 +160,53 @@ async fn cmd_fetch_vendor() -> Unit {
     ])
   }
   println("vendor/mbt-objc2 at \{objc2_sha}")
-  for entry in film_vendor {
+  for entry in vendor_repos {
     let (owner, repo, sha) = entry
-    let dir = "vendor/\{repo}"
-    if !@fs.exists("\{dir}/.git") {
-      run_cmd("git", ["init", "-q", dir])
-      run_cmd("git", [
-        "-C",
-        dir,
-        "remote",
-        "add",
-        "origin",
-        "https://github.com/\{owner}/\{repo}.git",
-      ])
-    }
-    if capture_opt("git", ["-C", dir, "rev-parse", "HEAD"]) != Some(sha) {
-      run_cmd("git", ["-C", dir, "fetch", "--depth", "1", "origin", sha])
-      run_cmd("git", ["-C", dir, "checkout", "-q", "--detach", sha])
-    }
-    println("\{dir} at \{sha}")
+    git_pin("vendor/\{repo}", "https://github.com/\{owner}/\{repo}.git", sha)
+  }
+  // Unused OS backends, as in sendpoint-mbt.
+  for
+    p in [
+      "vendor/mbt-ui-native/UiGtk", "vendor/mbt-ui-native/UiAndroid", "vendor/mbt-ui-native/UiWin32",
+      "vendor/mbt-ui-native/examples/notebook/linux", "vendor/mbt-ui-native/examples/notebook/android",
+      "vendor/mbt-ui-native/examples/notebook/windows", "vendor/mbt-ui-native/examples/notebook/win32",
+    ] {
+    @fs.remove(p, recursive=true, allow_missing=true)
+  }
+  let mod_path = "vendor/mbt-ui-native/moon.mod"
+  let orig = @fs.read_text(mod_path)
+  let kept = orig
+    .split("\n")
+    .filter(fn(l) {
+      !l.contains("\"opraying/linux@") &&
+      !l.contains("\"opraying/jni@") &&
+      !l.contains("\"opraying/win32@")
+    })
+    .map(fn(l) { l.to_owned() })
+    .collect()
+    .join("\n")
+  if kept != orig {
+    @fs.write_text(mod_path, kept, create_mode=CreateOrTruncate)
+  }
+  println("vendor/mbt-ui-native and deps pinned")
+}
+
+///|
+async fn git_pin(dir : String, url : String, sha : String) -> Unit {
+  if !@fs.exists("\{dir}/.git") {
+    run_cmd("git", ["init", "-q", dir])
+    run_cmd("git", ["-C", dir, "remote", "add", "origin", url])
+  }
+  if capture_opt("git", ["-C", dir, "rev-parse", "HEAD"]) != Some(sha) {
+    run_cmd("git", ["-C", dir, "fetch", "--depth", "1", "origin", sha])
+    run_cmd("git", ["-C", dir, "checkout", "-q", "--detach", sha])
   }
 }
 
 ///|
 async fn ensure_vendor() -> Unit {
-  if !@fs.exists("vendor/mbt-objc2/QuartzCore") {
+  if !@fs.exists("vendor/mbt-objc2/QuartzCore") ||
+    !@fs.exists("vendor/mbt-ui-native/.git") {
     cmd_fetch_vendor()
   }
 }
@@ -268,6 +297,20 @@ async fn cmd_run(args : Array[String]) -> Unit {
   let code = run_status(demo_exe, args)
   if code != 0 {
     fail("demo exited with status \{code}")
+  }
+}
+
+///|
+async fn cmd_ui_snapshot(args : Array[String]) -> Unit {
+  ensure_vendor()
+  run_cmd(
+    "moon",
+    ["build", "--target", "native", "--release", "macos/uidemo"],
+    extra_env=mac_env(),
+  )
+  let code = run_status(ui_demo_exe, args)
+  if code != 0 {
+    fail("uidemo exited with status \{code}")
   }
 }
 
@@ -372,7 +415,7 @@ async fn main {
   let args = @env.args()
   guard args.length() >= 2 else {
     fail(
-      "usage: moon run dev.mbtx <check|run|verify|film|preview|fetch-vendor> [args...]",
+      "usage: moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor> [args...]",
     )
     return
   }
@@ -383,6 +426,7 @@ async fn main {
     "verify" => cmd_verify(rest)
     "film" => cmd_film(rest)
     "preview" => cmd_preview(rest)
+    "ui-snapshot" => cmd_ui_snapshot(rest)
     "fetch-vendor" => cmd_fetch_vendor()
     other => fail("unknown command '\{other}'")
   }
