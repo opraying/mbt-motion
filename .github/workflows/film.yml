@@ -20,7 +20,12 @@ jobs:
       - uses: saiashirwad/mbt-film/.github/actions/setup@9cb651a29a698e87e12f1b9c4b8019cba5c3cff3
 
       - name: Fetch vendored modules
-        run: moon run dev.mbtx fetch-vendor
+        # moon.work lists vendor/* members that don't exist yet, so run the
+        # script without the workspace file.
+        run: |
+          mv moon.work moon.work.off
+          moon run dev.mbtx fetch-vendor
+          mv moon.work.off moon.work
 
       - name: Record every example
         run: moon run dev.mbtx film
