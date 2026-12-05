@@ -110,17 +110,6 @@ pub fn channel_props(kind : @core.Kind, channel : Channel) -> Array[@core.Prop] 
 }
 
 ///|
-fn smoothed_label(scene : @core.Scene, node : Int32) -> Bool {
-  scene.drives
-  .iter()
-  .any(d => {
-    d.target is Label(n, _) &&
-    n == node &&
-    scene.inputs[d.input].kind is NumberIn(smooth=Some(_), ..)
-  })
-}
-
-///|
 pub fn Native::new(scene : @core.Scene) -> Native {
   let (lowered, replicators) = lower_static(scene, true)
   let gradients = gradient_nodes(scene)
@@ -134,7 +123,6 @@ pub fn Native::new(scene : @core.Scene) -> Native {
     }
   }
   let live = []
-  let sampled = lowered.sampled.copy()
   for id, node in scene.nodes {
     if copies.contains(id) {
       continue
@@ -147,16 +135,12 @@ pub fn Native::new(scene : @core.Scene) -> Native {
       if !written {
         continue
       }
-      if channel is Words && smoothed_label(scene, id) {
-        sampled.push("\{node.name}.content: smoothed label text")
-        continue
-      }
       live.push((id, channel))
     }
   }
   {
     scene,
-    plan: { tracks: lowered.tracks, sampled, },
+    plan: { tracks: lowered.tracks, sampled: lowered.sampled, },
     live,
     replicators,
     gradients,
@@ -356,6 +340,93 @@ fn bake(
 }
 
 ///|
+/// A discrete channel over `[t0, t1]` as a discrete keyframe track: every
+/// instant the shown value changes (a label's string as its smoothed number
+/// crosses a rounding step, a flag), found by scanning at 1 ms and halving
+/// each change down to 1e-9 s. A value that changes and changes back within
+/// one millisecond is missed.
+fn bake_discrete(
+  player : @core.Player,
+  node : Int32,
+  kind : @core.Kind,
+  channel : Channel,
+  t0 : Double,
+  t1 : Double,
+) -> Track {
+  let at = (s : Double) => channel_at(player, node, kind, channel, s)
+  let changes = [t0]
+  let values = [at(t0)]
+  fn find(a : Double, sa : Sample, b : Double, sb : Sample) -> Unit {
+    if b - a <= 1.0e-9 {
+      changes.push(b)
+      values.push(sb)
+      return
+    }
+    let m = (a + b) / 2.0
+    let sm = at(m)
+    if sm != sa {
+      find(a, sa, m, sm)
+    }
+    if sm != sb {
+      find(m, sm, b, sb)
+    }
+  }
+
+  let length = t1 - t0
+  let n = @cmp.maximum(1, (length * 1000.0).ceil().to_int())
+  let mut a = t0
+  let mut sa = values[0]
+  for k in 1..<=n {
+    let b = if k == n {
+      t1
+    } else {
+      t0 + length * k.to_double() / n.to_double()
+    }
+    let sb = at(b)
+    if sb != sa {
+      find(a, sa, b, sb)
+    }
+    a = b
+    sa = sb
+  }
+  let times = changes.map(c => (c - t0) / length)
+  times.push(1.0)
+  {
+    node,
+    channel,
+    levels: [Span(t0, length)],
+    discrete: true,
+    times,
+    values,
+    timings: [],
+  }
+}
+
+///|
+/// When a smoothed number input stays within 1e-9 of its range of its raw
+/// value (a tween blend: its end; a spring: its tail), so a discrete value
+/// it drives cannot change any more.
+fn input_settle_time(
+  player : @core.Player,
+  input : Int32,
+  since : Double,
+  min : Double,
+  max : Double,
+) -> Double {
+  let raw = player.input(input, since)
+  let eps = 1.0e-9 * @cmp.maximum(1.0, (max - min).abs())
+  let step = 1.0 / 120.0
+  let mut last = 0.0
+  for k in 0..<(30 * 120) {
+    let s = k.to_double() * step
+    if (player.smoothed(input, since + s) - raw).abs() > eps {
+      last = s
+    }
+  }
+  since + last + step
+}
+
+///|
 fn base_anim(track : Track) -> Anim {
   { track: subdivide(track), additive: false, hold: true, paused: None, }
 }
@@ -439,6 +510,12 @@ fn Native::lower(
         let drive = self.scene.drives[i]
         let input = self.scene.inputs[drive.input]
         match input.kind {
+          NumberIn(smooth=Some(_), min~, max~, ..) if channel
+            is (Hidden | Words) => {
+            let w = input_settle_time(player, drive.input, since, min, max)
+            window = @cmp.maximum(window, w)
+            settled = Some(channel_at(player, id, kind, channel, w))
+          }
           NumberIn(smooth=Some(blend), ..) => {
             let w = settle_time(player, id, kind, channel, since, blend)
             window = @cmp.maximum(window, w)
@@ -586,7 +663,11 @@ fn Native::lower(
   }
   if window > t {
     anims.push({
-      track: bake(player, id, kind, channel, t, window),
+      track: if channel is (Hidden | Words) {
+        bake_discrete(player, id, kind, channel, t, window)
+      } else {
+        bake(player, id, kind, channel, t, window)
+      },
       additive: false,
       hold: false,
       paused: None,

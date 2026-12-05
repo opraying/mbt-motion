@@ -57,6 +57,8 @@ moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 and ui
 moon run dev.mbtx shaders                     # shaders/*.wgsl -> MSL with naga (installs naga-cli into _tools)
 moon run dev.mbtx check                       # shader drift, fmt, check, tests (native + js), .mbti drift
 moon run dev.mbtx verify [example...]         # native and sampled layers vs core, headless
+moon run dev.mbtx bench [example]             # 500 ms main-thread stall: native vs sampler frames, headless (CARenderer)
+moon run dev.mbtx bench [example] --visible   # same, on screen, recorded with ScreenCaptureKit (Screen Recording permission)
 moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5 (add --native for the native stage)
 moon run dev.mbtx film [example...]                # docs/film/<name>.webp + .mp4, 60 fps, 2x
 moon run dev.mbtx ui-snapshot --snapshot out.png --toggle --save --at 1   # headless ui-native demo

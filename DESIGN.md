@@ -15,6 +15,7 @@ Animation. This file is the contract between the packages; keep it current.
 | `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, live ops for the state machine, triggers and drives at each event (`Native`), plus the per-property native/sampler decision. |
 | `macos/ca` | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), Metal shader nodes, CoreText text measuring, presentation-layer measuring. |
 | `macos/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
+| `macos/bench` | Main-thread stall benchmark: native vs sampler, frames captured off the main thread (CARenderer headless, ScreenCaptureKit with `--visible`). |
 | `macos/preview` | Authoring preview: transport, scrubber, generated input controls, state readout, hot reload. |
 | `widget` (`@widget`) | Pure (native + js). `Controller` (playback, inputs, callbacks), fit math, loop override and Reduce Motion policy. |
 | `macos/motionview` | `MotionView` for opraying/ui-native: `motion_view` and `MotionHost` (AppKit). |
@@ -322,9 +323,17 @@ node's layer) into three groups:
   drives: a scrub without smoothing is the scrubbed timeline's animation
   paused at `x * duration` (speed 0, `timeOffset`); a set-property drive
   without smoothing sets the model value; with smoothing, a fitted window
-  until it settles.
+  until it settles. A discrete channel driven through smoothing (a label's
+  `string` formatted from a smoothed number, a flag) cannot be fitted:
+  it gets a discrete window instead (`bake_discrete`), a
+  `CAKeyframeAnimation` in discrete calculation mode whose key times are
+  every instant the shown value changes over the blend (scanned at 1 ms,
+  each change halved down to 1e-9 s; "41%" to "42%" is one key). The
+  window lasts until the smoothed input is within 1e-9 of its range from
+  its target; the model holds the final value. An interruption lowers a
+  new window from the displayed (smoothed) value, like any live op.
 - **Sampled** (`plan.sampled`, each with its reason): what is left for
-  `Stage::show`. Today: smoothed label text, dash count changes, gradients
+  `Stage::show`. Today: dash count changes, gradients
   switching between linear and radial (or solids between differently shaped
   gradients), clipped cubics with no timing function, and replicated nodes
   of replicators that cannot be native.
@@ -372,6 +381,12 @@ every event: mid-blend, mid-interruption), applies the sampler and compares
 every presentation layer with the core frame (native channels separately,
 native replicator layers structurally); tolerances: position/size/outline
 0.01 pt, transform/opacity/colour/trim 1e-4, line width 1e-3, shadow 0.01.
+Strings and flags must match exactly. For discrete windows (smoothed
+labels) verify replays the script through a second, pure `Native` to
+collect every change instant and also checks 0.2, 1 and 4 ms either side
+of each and midway between neighbours; times within 0.1 ms of an instant
+are skipped (key times are single precision in Core Animation, so the
+exact instant may round either way). Its `text:` line counts them.
 `demo --snapshot out.png --at T` renders the sampler headless; with
 `--native` it draws the native stage's presentation layers (offscreen
 window, as verify; `renderInContext` ignores replicator instance colour and
@@ -403,6 +418,88 @@ mbt-film is vendored at a pinned SHA (`vendor_repos` in `dev.mbtx`, with the
 The pinned commit is on the mbt-film branch `from-renderer-camera` (adds
 `Camera::from_renderer` and `Camera::tick(click~)`) and has to be pushed
 before CI can fetch it.
+
+### Stall benchmark (`macos/bench`)
+
+The library's claim: natively lowered animations keep playing while the
+app's main thread is blocked; per-frame sampling (how Rive- and
+Lottie-style runtimes play on Apple platforms, and our pure sampler)
+freezes. `moon run dev.mbtx bench [example]` (like-button by default)
+plays the example's first interaction (its script up to the first pointer
+release, e.g. the like click), blocks the main thread with a 500 ms busy
+loop 50 ms later (`--stall-at`, `--stall-ms`), and reports, per mode
+(`native`: lowering plus the sampler for what stays sampled; `sampler`:
+every layer set from the core frame each 60 Hz tick), the number of
+distinct frames during the stall, the longest interval with no change, and
+an 11-frame PNG strip over the stall plus 100 ms either side
+(`_build/bench/<example>-<mode>-<source>[-control].png`). Each mode also
+runs as a control with the same window of scene time and the main thread
+free (`--no-stall`).
+
+Reading presentation layers would prove nothing: their values are computed
+from animation timing on read, not from composited frames. Frames are
+taken instead, by `capture.m` on threads that never enter MoonBit (the
+MoonBit runtime and objc2's global lock stay on the main thread; MoonBit
+calls the capture only before and after the stall):
+
+- **Headless (default, what CI or an agent may run)**: a `CARenderer`
+  owns the stage's root layer (no window, nothing on screen) and renders
+  the committed layer tree into a Metal texture at 60 Hz from a background
+  queue, at the current media time. It is Core Animation's own renderer
+  evaluating exactly what the app committed. *Proves*: what was committed
+  before the stall is enough for Core Animation to produce changing frames
+  during it without the main thread (native), and the sampler commits
+  nothing during it. *Does not prove*: that the WindowServer composited
+  and the display presented those frames (no window, no vsync, no
+  compositing of other windows); timing is the capture thread's 60 Hz
+  clock.
+- **`--visible` (opt-in, run by the owner, needs Screen Recording
+  permission for the terminal)**: the scene is shown at 2x in a real
+  titled window, and ScreenCaptureKit streams that window
+  (`SCContentFilter` on the window, up to 120 fps, no cursor). Only
+  frames with status `complete` (new content) are kept, stamped with
+  their `SCStreamFrameInfoDisplayTime`, on the same host clock as
+  `CACurrentMediaTime`. *Proves*: what the WindowServer actually
+  composited for the window during the stall. *Limits*: frames are
+  delivered to an in-process dispatch queue (not the main thread); if
+  delivery were starved, frames would be dropped, which can only undercount
+  the native mode; capture rate is bounded by the display refresh.
+
+Results (headless, Apple silicon, 500 ms stall):
+
+| Example | Mode | Distinct frames in stall | Longest frozen | Control (main thread free) |
+| --- | --- | --- | --- | --- |
+| like-button | native | 30 / 30 | 20 ms | 30 / 30, 21 ms |
+| like-button | sampler | 1 / 30 | 492 ms | 30 / 30, 20 ms |
+| progress-ring | native | 30 / 30 | 20 ms | 30 / 30, 20 ms |
+| progress-ring | sampler | 1 / 30 | 498 ms | 30 / 30, 21 ms |
+
+The one sampler frame is the last tick's commit landing just after the
+stall began. The native strips show what is still sampled freezing in
+place: like-button's replicated burst dots (expanded replicators are
+sampled) and progress-ring's percentage text (see below), while the heart,
+ring, arc and everything else keep moving.
+
+**Text is not compositor-native.** `CATextLayer` returns YES from
+`needsDisplayForKey:@"string"`, so a `string` keyframe animation is
+applied by re-drawing the presentation layer in-process, on the main
+thread, every frame while it runs (measured with a probe: a
+`CATextLayer` subclass logging `drawInContext:` and a `CARenderer`:
+with the main run loop turning, the drawn string follows the keyframes and
+`drawInContext:` runs on the main thread at every turn, changed or not;
+with the run loop not turning, the rendered text never changes although
+`presentationLayer.string` does). So smoothed labels are now lowered
+natively and verified exact while the main thread runs, but freeze during
+a stall like the sampler did. A compositor-side alternative would be
+discrete keyframes on `contents` with each distinct string rasterised
+at lowering time (the render server swaps images); not done yet.
+
+A Rive comparison could run later through the same harness: host a
+Rive view (rive-ios / rive-runtime on Apple) in the bench window, fire
+the same click through its state machine input, and capture with
+`--visible`. rive-ios drives its view from a display link on the main
+run loop, so the expectation is the sampler's row; the benchmark exists
+to measure that rather than assume it.
 
 ### Preview (`macos/preview`)
 
