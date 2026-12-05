@@ -215,7 +215,12 @@ fn Ui::load(self : Ui, example : Item, saved : Saved?) -> Unit {
   self.scrub.set_max_value(session.clock.length)
   self.speed.set_selected_segment(speed_index(session.clock.speed).to_int64())
   let dynamic = @AppKit.NSView::with_frame(rect(0.0, 0.0, win_w, win_h))
-  self.content.add_subview(dynamic)
+  // Below the fixed transport controls: this view spans the whole window,
+  // so on top it would swallow their clicks.
+  self.content.add_subview_positioned(
+    dynamic,
+    @AppKit.NSWindowOrderingMode::below(),
+  )
   self.dynamic = Some(dynamic)
   self.stage = @ca.Stage::new(scene, offscreen=!self.live)
   let avail_h = 396.0
@@ -366,6 +371,18 @@ fn Ui::refresh(self : Ui) -> Unit {
     lines.push("(no state machine)")
   }
   lines.push("")
+  lines.push(
+    match self.pointer() {
+      Some((x, y)) => {
+        let down = (@AppKit.NSEvent::pressed_mouse_buttons() & 1UL) != 0UL
+        let hits = frame
+          .hit(x, y)
+          .map(i => session.example.scene.nodes[i.to_int()].name)
+        "pointer \{fixed(x)}, \{fixed(y)}\{if down { " (down)" } else { "" }} over [\{hits.join(", ")}]"
+      }
+      None => "pointer outside stage"
+    },
+  )
   for i, input in session.example.scene.inputs {
     lines.push("\{input.name} = \{session.player.input_text(i, clock.t)}")
   }
