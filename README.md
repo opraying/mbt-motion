@@ -53,7 +53,8 @@ macOS); see DESIGN.md.
 ## Run
 
 ```sh
-moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 and ui-native (+deps) at pinned SHAs
+moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2, ui-native (+deps) and mbt-webgpu at pinned SHAs
+moon run dev.mbtx fetch-wgpu                  # builds the wgpu-native kit mbt-webgpu links (cargo, ~1 min; skipped when present)
 moon run dev.mbtx check                       # fmt, check, tests (native + js), .mbti drift
 moon run dev.mbtx verify [example...]         # native and sampled layers vs core, headless
 moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5 (add --native for the native stage)
@@ -95,8 +96,9 @@ stage.apply(native.react(player, event.at))
 
 ## Shader nodes
 
-A shader node is a box drawn by a GPU fragment shader (Metal Shading
-Language, on a `CAMetalLayer`). Its uniforms are ordinary animatable
+A shader node is a box drawn by a GPU fragment shader written in WGSL,
+rendered with WebGPU (opraying/mbt-webgpu over wgpu-native, Metal on macOS)
+into a `CAMetalLayer`. Its uniforms are ordinary animatable
 properties, so they tween, take state targets and follow number inputs:
 
 ```moonbit
@@ -118,7 +120,7 @@ DESIGN.md, "Shader nodes".
 Every example, recorded offscreen at 2x and 60 fps from its scripted event
 trace (`moon run dev.mbtx film`, which writes `docs/film/<name>.webp` and
 `.mp4`). The cursor and click rings show pointer events; a caption shows
-other input changes. Shader nodes render through the offscreen Metal path.
+other input changes. Shader nodes render through the offscreen WebGPU path.
 Pull requests get every recording as a sticky comment
 (`.github/workflows/film.yml`).
 
@@ -148,7 +150,7 @@ Native-lowering lab: state machine, springs, gradients, dashes, morphs, replicat
 
 ### voice-orb
 
-Recording orb: Metal noise-glow shader driven by a smoothed level, pulsing rings.
+Recording orb: GPU noise-glow shader driven by a smoothed level, pulsing rings.
 
 ![voice-orb](docs/film/voice-orb.webp)
 

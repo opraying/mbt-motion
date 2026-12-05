@@ -9,12 +9,13 @@ import {
 
 ///|
 /// MoonBit automation for mbt-motion:
-///   moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor> [args...]
+///   moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor|fetch-wgpu> [args...]
 ///   run [example] [--script] [--seconds N]; verify [example...]
 ///   film [example...] [--out docs/film]: WebP + MP4 recordings (FILM_* env)
 ///   preview [example]: builds and opens the authoring preview, then rebuilds
 ///   and relaunches it (same example, time and inputs) when a .mbt changes
 ///   ui-snapshot --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]
+///   fetch-wgpu: builds the wgpu-native kit opraying/webgpu links (cargo)
 
 ///|
 let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
@@ -36,6 +37,7 @@ let vendor_repos : Array[(String, String, String)] = [
   ("opraying", "mbt-tailwind", "25b72569de9c107311c939a9307ee63663ee9b02"),
   ("opraying", "mbt-fabric", "5fcd9092296ba21350016468c2a6f62ac50c530a"),
   ("opraying", "mbt-js", "20bb779d454e574d76085d6204a8a90ba9970d7f"),
+  ("opraying", "mbt-webgpu", "afc001258f837c11aa97943afb8ecbe003a64119"),
 ]
 
 ///|
@@ -204,11 +206,105 @@ async fn git_pin(dir : String, url : String, sha : String) -> Unit {
 }
 
 ///|
-async fn ensure_vendor() -> Unit {
-  if !@fs.exists("vendor/mbt-objc2/QuartzCore") ||
-    !@fs.exists("vendor/mbt-ui-native/.git") {
+/// The wgpu-native static kit opraying/webgpu links (its
+/// `holt-wgpu30-589e6ca-extras` pin): wgpu-native at this commit with the
+/// patches vendored in mbt-webgpu, built with cargo for this target.
+let wgpu_base_commit : String = "589e6caa4e9fa5596f601e82ca5d3937a1afc829"
+
+///|
+let wgpu_version : String = "30.0.1.1"
+
+///|
+let wgpu_target : String = "aarch64-apple-darwin"
+
+///|
+/// Where mbt-webgpu's prebuild finds the kit: `$WGPU_NATIVE_DIR/macos-aarch64`
+/// when set, else `~/.cache/mbt-webgpu/wgpu-native/macos-aarch64`.
+fn wgpu_kit_dir() -> String {
+  match @env.get_env_var("WGPU_NATIVE_DIR") {
+    Some(d) if !d.is_empty() => "\{d}/macos-aarch64"
+    _ => {
+      let home = @env.get_env_var("HOME").unwrap_or(".")
+      "\{home}/.cache/mbt-webgpu/wgpu-native/macos-aarch64"
+    }
+  }
+}
+
+///|
+/// Builds the wgpu-native kit into `wgpu_kit_dir()` unless it is there:
+/// clone at the base commit, apply mbt-webgpu's patches (holt-extras first;
+/// it already carries wgpu-core-30's src/lib.rs hunks, so that file is
+/// excluded from the second patch), `cargo build --release`, copy the
+/// static library and headers.
+async fn cmd_fetch_wgpu() -> Unit {
+  let kit = wgpu_kit_dir()
+  let files = [
+    "\{kit}/lib/libwgpu_native.a", "\{kit}/include/webgpu/webgpu.h", "\{kit}/include/webgpu/wgpu.h",
+  ]
+  let mut present = true
+  for f in files {
+    if !@fs.exists(f) {
+      present = false
+    }
+  }
+  if present {
+    println("wgpu-native kit present at \{kit}")
+    return
+  }
+  if !@fs.exists("vendor/mbt-webgpu/.git") {
     cmd_fetch_vendor()
   }
+  let cwd = @env.current_dir().unwrap_or(".")
+  let patches = "\{cwd}/vendor/mbt-webgpu/WebGPUWgpuFfi/native/patches"
+  let home = @env.get_env_var("HOME").unwrap_or(".")
+  let src = "\{home}/.cache/mbt-webgpu/src/wgpu-native"
+  @fs.mkdir(src, recursive=true, allow_existing=true)
+  if !@fs.exists("\{src}/.git") {
+    run_cmd("git", ["init", "-q", src])
+    run_cmd("git", [
+      "-C", src, "remote", "add", "origin", "https://github.com/gfx-rs/wgpu-native.git",
+    ])
+  }
+  println("Building wgpu-native \{wgpu_base_commit} for \{wgpu_target}...")
+  run_cmd("git", ["-C", src, "fetch", "--depth", "1", "origin", wgpu_base_commit])
+  run_cmd("git", ["-C", src, "reset", "-q", "--hard", wgpu_base_commit])
+  run_cmd("git", ["-C", src, "clean", "-q", "-fd"])
+  run_cmd("git", [
+    "-C", src, "submodule", "update", "--init", "--depth", "1",
+  ])
+  run_cmd("git", ["-C", src, "apply", "\{patches}/holt-extras.patch"])
+  run_cmd("git", [
+    "-C", src, "apply", "--exclude=src/lib.rs", "\{patches}/wgpu-core-30.patch",
+  ])
+  let built = run_status(
+    "cargo",
+    [
+      "build", "--release", "--target", wgpu_target, "--manifest-path", "\{src}/Cargo.toml",
+    ],
+    extra_env={ "WGPU_NATIVE_VERSION": wgpu_version },
+  )
+  if built != 0 {
+    fail("cargo build of wgpu-native failed")
+  }
+  @fs.mkdir("\{kit}/lib", recursive=true, allow_existing=true)
+  @fs.mkdir("\{kit}/include/webgpu", recursive=true, allow_existing=true)
+  run_cmd("cp", [
+    "\{src}/target/\{wgpu_target}/release/libwgpu_native.a", "\{kit}/lib/",
+  ])
+  run_cmd("cp", [
+    "\{src}/ffi/webgpu-headers/webgpu.h", "\{src}/ffi/wgpu.h", "\{kit}/include/webgpu/",
+  ])
+  println("wgpu-native kit at \{kit}")
+}
+
+///|
+async fn ensure_vendor() -> Unit {
+  if !@fs.exists("vendor/mbt-objc2/QuartzCore") ||
+    !@fs.exists("vendor/mbt-ui-native/.git") ||
+    !@fs.exists("vendor/mbt-webgpu/.git") {
+    cmd_fetch_vendor()
+  }
+  cmd_fetch_wgpu()
 }
 
 ///|
@@ -418,7 +514,7 @@ async fn main {
   let args = @env.args()
   guard args.length() >= 2 else {
     fail(
-      "usage: moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor> [args...]",
+      "usage: moon run dev.mbtx <check|run|verify|film|preview|ui-snapshot|fetch-vendor|fetch-wgpu> [args...]",
     )
     return
   }
@@ -431,6 +527,7 @@ async fn main {
     "preview" => cmd_preview(rest)
     "ui-snapshot" => cmd_ui_snapshot(rest)
     "fetch-vendor" => cmd_fetch_vendor()
+    "fetch-wgpu" => cmd_fetch_wgpu()
     other => fail("unknown command '\{other}'")
   }
 }

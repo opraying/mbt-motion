@@ -1,17 +1,17 @@
 ///|
-/// A shader uniform of type `float` starting at `init`.
+/// A shader uniform of WGSL type `f32` starting at `init`.
 pub fn float(name : String, init : Double) -> Uniform {
   { name, init: Num(init), }
 }
 
 ///|
-/// A shader uniform of type `float2`.
+/// A shader uniform of WGSL type `vec2f`.
 pub fn float2(name : String, init : (Double, Double)) -> Uniform {
   { name, init: Vec(init.0, init.1), }
 }
 
 ///|
-/// A shader uniform of type `float4`, a straight sRGB colour.
+/// A shader uniform of WGSL type `vec4f`, a straight sRGB colour.
 pub fn rgba(name : String, init : Color) -> Uniform {
   { name, init: Color(init), }
 }
@@ -84,8 +84,8 @@ fn is_identifier(s : String) -> Bool {
 
 ///|
 /// A box of `size` centred on `at`, filled by a GPU fragment shader.
-/// `source` defines `float4 shade(float2 uv, constant Uniforms& u)`
-/// (Metal Shading Language; see DESIGN.md); `u.time`, `u.size` and every
+/// `source` defines `fn shade(uv: vec2f, u: Uniforms) -> vec4f`
+/// (WGSL; see DESIGN.md); `u.time`, `u.size` and every
 /// declared uniform are read each frame from the scene.
 pub fn Builder::shader(
   self : Builder,
