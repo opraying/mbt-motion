@@ -21,7 +21,7 @@ fn snapshot(
       player.send(e)
     }
   }
-  let stage = @ca.Stage::new(scene, scale~)
+  let stage = @ca.Stage::new(scene, scale~, offscreen=true)
   @QuartzCore.CATransaction::begin()
   @QuartzCore.CATransaction::set_disable_actions(true)
   stage.show(player.frame(at))

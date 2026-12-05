@@ -153,7 +153,7 @@ fn state_slots(state : State) -> @set.Set[Int32] {
 
 ///|
 fn unslot(s : Int32) -> (Int32, Prop) {
-  (s / 32, props[s % 32])
+  (s / 64, Prop::of_index(s % 64))
 }
 
 ///|

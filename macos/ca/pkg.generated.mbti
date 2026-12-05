@@ -21,6 +21,8 @@ pub fn color_components(@CoreGraphics.CGColor) -> (Double, Double, Double, Doubl
 
 pub let kinds : Array[String]
 
+pub fn msl_program(@core.Shader) -> String
+
 pub let origin : Double
 
 pub fn outline_path(@lower.Geometry) -> @Objc2Runtime.CFRetained[@CoreGraphics.CGMutablePath]
@@ -51,7 +53,7 @@ pub struct Stage {
 }
 pub fn Stage::animate(Self, @lower.Plan) -> Unit
 pub fn Stage::measure(Self, @core.Frame, Errors, native_only? : Bool) -> Unit
-pub fn Stage::new(@core.Scene, scale? : Double) -> Self
+pub fn Stage::new(@core.Scene, scale? : Double, offscreen? : Bool) -> Self
 pub fn Stage::play(Self, from? : Double) -> Unit
 pub fn Stage::seek(Self, Double) -> Unit
 pub fn Stage::show(Self, @core.Frame) -> Unit

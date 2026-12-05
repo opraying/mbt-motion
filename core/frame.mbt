@@ -115,6 +115,8 @@ pub(all) struct NodeFrame {
   cap : Cap
   join : Join
   clip : Bool
+  clock : Double
+  uniforms : Array[Value]
 }
 
 ///|
@@ -228,6 +230,11 @@ pub fn Player::frame(self : Player, t : Double) -> Frame {
       cap: node.cap,
       join: node.join,
       clip: node.clip,
+      clock: at,
+      uniforms: match node.kind {
+        Shader(sh) => Array::makei(sh.uniforms.length(), k => v(Uniform(k)))
+        _ => []
+      },
     })
     if node.mask is Some(m) {
       visit(
@@ -321,7 +328,7 @@ pub fn NodeFrame::contains(self : NodeFrame, x : Double, y : Double) -> Bool {
   let (w, h) = self.size
   match self.kind {
     Group | Replicator(_) => false
-    Text(_) | Image(_) => x >= 0.0 && y >= 0.0 && x <= w && y <= h
+    Text(_) | Image(_) | Shader(_) => x >= 0.0 && y >= 0.0 && x <= w && y <= h
     Rect | Ellipse | Path => {
       let filled = !(self.fill is Solid(c) && c.a == 0.0)
       (filled && self.path.contains(x, y)) ||

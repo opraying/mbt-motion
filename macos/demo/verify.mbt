@@ -14,6 +14,7 @@ let tolerances : Map[String, Double] = {
   "lineWidth": 0.001,
   "trim": 1.0e-4,
   "shadow": 0.01,
+  "uniform": 1.0e-6,
 }
 
 ///|
