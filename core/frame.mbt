@@ -89,6 +89,7 @@ pub(all) struct NodeFrame {
   parent : Int32?
   mask_of : Int32?
   instance : Int32
+  replicated : Bool
   matrix : Matrix
   world : Matrix
   opacity : Double
@@ -196,6 +197,7 @@ pub fn Player::frame(self : Player, t : Double) -> Frame {
       parent,
       mask_of,
       instance,
+      replicated: suffix != "",
       matrix,
       world,
       opacity,

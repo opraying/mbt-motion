@@ -65,16 +65,32 @@ pub fn switch_(
   let springy = @motion.spring(duration=0.45, bounce=0.32)
   flip.transition(off_, on_, when=[on.is_true()], ease=springy)
   flip.transition(on_, off_, when=[on.is_false()], ease=springy)
+  // Pressed, the knob stretches into a pill towards the middle: the anchor
+  // moves to the knob's outer edge so that edge stays put.
   let press = s.layer("\{name}.press")
   let up = press.state("up")
-  let down = press.state("down", set=[knob.size.set((64, 52))])
-  press.transition(up, down, when=[pressed.is_true()], dur=0.12, ease=Out)
+  let stretched = (anchor : Double) => {
+    [knob.size.set((64, 52)), knob.anchor.set((anchor, 0.5))]
+  }
+  let left = press.state("left", set=stretched(26.0 / 64.0))
+  let right = press.state("right", set=stretched(38.0 / 64.0))
+  let release = @motion.spring(duration=0.3, bounce=0.2)
   press.transition(
-    down,
     up,
-    when=[pressed.is_false()],
-    ease=@motion.spring(duration=0.3, bounce=0.2),
+    left,
+    when=[pressed.is_true(), on.is_false()],
+    dur=0.12,
+    ease=Out,
   )
+  press.transition(
+    up,
+    right,
+    when=[pressed.is_true(), on.is_true()],
+    dur=0.12,
+    ease=Out,
+  )
+  press.transition(left, up, when=[pressed.is_false()], ease=release)
+  press.transition(right, up, when=[pressed.is_false()], ease=release)
   s.listen(track, Down, [pressed.set(true)])
   s.listen(track, Up, [pressed.set(false)])
   s.listen(track, Click, [on.toggle()])

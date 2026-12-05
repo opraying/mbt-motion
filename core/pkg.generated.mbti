@@ -13,6 +13,8 @@ pub fn bezier(Double, Double, Double) -> Double
 
 pub let black : Color
 
+pub fn clamp(Double, Double, Double) -> Double
+
 pub fn clamp_radius(Double, Double, Double) -> Double
 
 pub let clear : Color
@@ -191,6 +193,7 @@ pub(all) struct Frame {
 }
 pub fn Frame::find(Self, String) -> NodeFrame?
 pub fn Frame::hit(Self, Double, Double) -> Array[Int32]
+pub fn Frame::node(Self, Int32) -> NodeFrame
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Gesture {
@@ -301,6 +304,7 @@ pub(all) struct NodeFrame {
   parent : Int32?
   mask_of : Int32?
   instance : Int32
+  replicated : Bool
   matrix : Matrix
   world : Matrix
   opacity : Double

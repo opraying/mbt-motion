@@ -12,23 +12,27 @@ let tolerances : Map[String, Double] = {
   "outline": 0.01,
   "color": 1.0e-4,
   "lineWidth": 0.001,
+  "trim": 1.0e-4,
+  "shadow": 0.01,
 }
 
 ///|
-fn verify_times(scene : @core.Scene, path : String) -> Array[Double] {
-  let times = fixture_times(path)
-  let end = scene.duration + 1.0
-  for k in 0..<240 {
-    times.push(end * k.to_double() / 240.0 + 0.0013)
+fn verify_times(example : @examples.Example) -> Array[Double] {
+  let times = []
+  let end = example.cycle + 1.0
+  for k in 0..<300 {
+    times.push(end * k.to_double() / 300.0 + 0.0013)
   }
   // Just after and before whole seconds, where many keys sit. Exact key
   // instants are skipped: there a discrete value depends on float rounding.
   for d in [0.0001, 0.001, 0.003, 0.007] {
-    for k in 0..<=scene.duration.ceil().to_int() {
+    for k in 0..<=end.ceil().to_int() {
       times.push(k.to_double() + d)
       times.push(k.to_double() - d)
     }
   }
+  let times = times.filter(t => t > 0.0)
+  times.sort()
   times
 }
 
@@ -45,9 +49,11 @@ fn fmt(x : Double) -> String {
 }
 
 ///|
-/// Runs every fixture scene natively with the clock frozen at many times and
-/// compares presentation layers with the core evaluator. Returns the exit code.
-fn verify(paths : Array[String]) -> Int32 {
+/// Plays each example with its script, the clock frozen at many times, the
+/// sampler applied as in the demo, and compares every presentation layer
+/// with the core frame. Native tracks are measured separately. Returns the
+/// exit code.
+fn verify(examples : Array[@examples.Example]) -> Int32 {
   let app = @AppKit.ns_app()
   ignore(
     app.set_activation_policy(
@@ -69,57 +75,67 @@ fn verify(paths : Array[String]) -> Int32 {
     None => abort("layer-backed view")
   }
   window.set_alpha_value(0.0)
-  window.order_front()
+  window.order_back()
   let mut failed = false
-  for path in paths {
-    let name = path
-    let scene = load_scene(path) catch {
-      err => {
-        println("\{name}: \{err}")
-        failed = true
-        continue
-      }
-    }
+  for example in examples {
+    let scene = example.scene
     let plan = @lower.plan(scene)
-    if !plan.unsupported.is_empty() {
-      println("\{name}: not lowered natively, sampler fallback:")
-      for reason in plan.unsupported {
-        println("  - \{reason}")
-      }
-      continue
-    }
     let stage = @ca.Stage::new(scene)
     host.add_sublayer(stage.container)
     stage.animate(plan)
-    let errors = @ca.Errors::new()
-    let times = verify_times(scene, path)
+    let native = @ca.Errors::new()
+    let all = @ca.Errors::new()
+    let times = verify_times(example)
+    let player = @core.Player::new(scene)
+    let mut next = 0
     for t in times {
+      while next < example.script.length() && example.script[next].at <= t {
+        player.send(example.script[next])
+        next += 1
+      }
+      let frame = player.frame(t)
       stage.seek(t)
+      @QuartzCore.CATransaction::begin()
+      @QuartzCore.CATransaction::set_disable_actions(true)
+      stage.show(frame)
+      @QuartzCore.CATransaction::commit()
       @QuartzCore.CATransaction::flush()
-      stage.measure(@core.frame(scene, t), errors)
+      stage.measure(frame, native, native_only=true)
+      stage.measure(frame, all)
     }
     stage.container.remove_from_superlayer()
-    let parts = []
-    let mut ok = errors.flags == 0
-    for kind in @ca.kinds {
-      let worst = errors.worst_of(kind)
-      if worst > tolerances[kind] {
-        ok = false
+    let mut ok = native.flags == 0 && all.flags == 0
+    let report = (errors : @ca.Errors) => {
+      let parts = []
+      for kind in @ca.kinds {
+        let worst = errors.worst_of(kind)
+        if worst > tolerances[kind] {
+          ok = false
+        }
+        parts.push("\{kind} \{fmt(worst)}")
       }
-      parts.push("\{kind} \{fmt(worst)}")
+      parts.join(", ")
     }
+    let native_line = report(native)
+    let all_line = report(all)
     println(
-      "\{if ok { "ok  " } else { "FAIL" }} \{name}: \{plan.tracks.length()} tracks, \{times.length()} times; max error \{parts.join(", ")}; discrete mismatches \{errors.flags}",
+      "\{if ok { "ok  " } else { "FAIL" }} \{example.name}: \{plan.tracks.length()} native tracks, \{plan.sampled.length()} sampled properties, \{times.length()} times",
+    )
+    println("    native:   \{native_line}")
+    println(
+      "    rendered: \{all_line}; discrete mismatches \{native.flags + all.flags}",
     )
     if !ok {
       failed = true
-      for kind in @ca.kinds {
-        if errors.worst_of(kind) > tolerances[kind] {
-          println("    worst \{kind} at \{errors.where_of(kind)}")
+      for errors in [native, all] {
+        for kind in @ca.kinds {
+          if errors.worst_of(kind) > tolerances[kind] {
+            println("    worst \{kind} at \{errors.where_of(kind)}")
+          }
         }
-      }
-      for detail in errors.details {
-        println("    \{detail}")
+        for detail in errors.details {
+          println("    \{detail}")
+        }
       }
     }
   }

@@ -62,58 +62,91 @@ fn rgba(c : (Double, Double, Double, Double)) -> Array[Double] {
 ///|
 /// Compares the presentation layers (what Core Animation renders now) with
 /// `frame`, which must be the core frame at the stage's current time.
+/// With `native_only`, only natively animated channels are compared.
 pub fn Stage::measure(
   self : Stage,
   frame : @core.Frame,
   errors : Errors,
+  native_only~ : Bool = false,
 ) -> Unit {
-  for id in frame.order {
-    guard self.handles.get(id) is Some(handle) else { continue }
-    let at = "\{id} @ \{frame.time}"
+  for n in frame.nodes {
+    guard self.handles.get(n.key) is Some(handle) else { continue }
+    let at = "\{n.key} @ \{frame.time}"
     guard handle.layer().presentation_layer() is Some(p) else {
       errors.flag("\{at}: no presentation layer", false)
       continue
     }
-    let node = self.scene.nodes[id]
-    let mut rotation = 0.0
-    let mut sx = 1.0
-    let mut sy = 1.0
+    let shape = () => @QuartzCore.CAShapeLayer::from_object(p.as_object())
+    let wanted = (c : @lower.Channel) => {
+      (!native_only || self.is_animated(n.key, c)) &&
+      !(n.replicated && c is (Position | Anchor | Rotation | ScaleX | ScaleY))
+    }
+    if n.replicated && !native_only {
+      let got = p.transform()
+      let m = n.matrix
+      errors.note("transform", at, [got.m11, got.m12, got.m21, got.m22], [
+        m.a,
+        m.b,
+        m.c,
+        m.d,
+      ])
+      errors.note("position", at, [got.m41, got.m42], [m.e, m.f])
+    }
     let mut width = 0.0
-    for entry in @lower.expected(self.scene, frame, id) {
-      match (entry.0, entry.1) {
+    for entry in @lower.expected(n) {
+      let (channel, sample) = entry
+      if channel is LineWidth && sample is Scalar(w) {
+        width = w
+      }
+      if !wanted(channel) {
+        continue
+      }
+      let is_shape = handle is Shape(_, _)
+      match (channel, sample) {
         (Position, Point(x, y)) => {
           let got = p.position()
           errors.note("position", at, [got.x, got.y], [x, y])
         }
-        (Rotation, Scalar(r)) => rotation = r
-        (ScaleX, Scalar(x)) => sx = x
-        (ScaleY, Scalar(y)) => sy = y
+        (Anchor, Point(x, y)) => {
+          let got = p.anchor_point()
+          errors.note("transform", at, [got.x, got.y], [x, y])
+        }
         (Opacity, Scalar(o)) => errors.note("opacity", at, [p.opacity()], [o])
         (Hidden, Flag(h)) => errors.flag("\{at}: hidden", p.is_hidden() == h)
         (Bounds, Point(w, h)) => {
           let size = p.bounds().size
           errors.note("size", at, [size.width, size.height], [w, h])
         }
-        (Outline, Shape(g)) =>
-          if self.is_animated(id, Outline) {
-            let got = path_polyline(
-              @QuartzCore.CAShapeLayer::from_object(p.as_object()).path(),
-            )
-            let want = outline_path(g).with_raw(q => {
-              path_polyline(q.as_cgpath())
-            })
-            errors.note("outline", at, [shape_distance(got, want)], [0.0])
-          }
-        (Fill, Rgba(r, g, b, a)) =>
-          match (handle, node) {
-            (Shape(_), Path(_, false)) => ()
-            (Shape(_), _) => {
-              let got = color_components(
-                @QuartzCore.CAShapeLayer::from_object(p.as_object()).fill_color(),
+        (ShadowOpacity, Scalar(x)) =>
+          errors.note("opacity", at, [p.shadow_opacity()], [x])
+        (ShadowRadius, Scalar(x)) =>
+          errors.note("shadow", at, [p.shadow_radius()], [x])
+        (ShadowOffset, Point(x, y)) => {
+          let got = p.shadow_offset()
+          errors.note("shadow", at, [got.width, got.height], [x, y])
+        }
+        (ShadowColor, Rgba(r, g, b, a)) =>
+          errors.note("color", at, rgba(color_components(p.shadow_color())), [
+            r, g, b, a,
+          ])
+        (Outline, Shape(g)) if is_shape => {
+          let got = path_polyline(shape().path(), steps=96)
+          let want = outline_path(g).with_raw(q => {
+            path_polyline(q.as_cgpath(), steps=96)
+          })
+          let dist = shape_distance(got, want)
+          errors.note("outline", at, [dist], [0.0])
+        }
+        (Fill, Rgba(r, g, b, a)) if n.fill is Solid(_) =>
+          match handle {
+            Shape(_, _) =>
+              errors.note(
+                "color",
+                at,
+                rgba(color_components(shape().fill_color())),
+                [r, g, b, a],
               )
-              errors.note("color", at, rgba(got), [r, g, b, a])
-            }
-            (Words(_), _) => {
+            Words(_) => {
               let got = color_components(
                 @QuartzCore.CATextLayer::from_object(p.as_object()).foreground_color(),
               )
@@ -121,19 +154,22 @@ pub fn Stage::measure(
             }
             _ => ()
           }
-        (LineWidth, Scalar(w)) => {
-          width = w
-          let got = @QuartzCore.CAShapeLayer::from_object(p.as_object()).line_width()
-          errors.note("lineWidth", at, [got], [w])
-        }
-        (Stroke, Rgba(r, g, b, a)) => {
-          let color = @QuartzCore.CAShapeLayer::from_object(p.as_object()).stroke_color()
+        (LineWidth, Scalar(w)) if is_shape =>
+          errors.note("lineWidth", at, [shape().line_width()], [w])
+        (Stroke, Rgba(r, g, b, a)) if is_shape => {
+          let color = shape().stroke_color()
           if @Objc2Runtime.ptr_is_null(color.as_ptr()) {
             errors.flag("\{at}: stroke dropped", width <= 0.0 || a == 0.0)
           } else {
             errors.note("color", at, rgba(color_components(color)), [r, g, b, a])
           }
         }
+        (StrokeStart, Scalar(x)) if is_shape =>
+          errors.note("trim", at, [shape().stroke_start()], [x])
+        (StrokeEnd, Scalar(x)) if is_shape =>
+          errors.note("trim", at, [shape().stroke_end()], [x])
+        (DashPhase, Scalar(x)) if is_shape =>
+          errors.note("lineWidth", at, [shape().line_dash_phase()], [x])
         (Words, Text(s)) => {
           let got = match
             @QuartzCore.CATextLayer::from_object(p.as_object()).string() {
@@ -146,21 +182,26 @@ pub fn Stage::measure(
         _ => ()
       }
     }
-    let m = p.transform()
-    let (cos, sin) = (@math.cos(rotation), @math.sin(rotation))
-    errors.note("transform", at, [m.m11, m.m12, m.m21, m.m22], [
-      cos * sx,
-      sin * sx,
-      -sin * sy,
-      cos * sy,
-    ])
+    if wanted(Rotation) || wanted(ScaleX) || wanted(ScaleY) {
+      let m = p.transform()
+      let r = n.rotation * @math.PI / 180.0
+      let (cos, sin) = (@math.cos(r), @math.sin(r))
+      let (sx, sy) = n.scale
+      errors.note("transform", at, [m.m11, m.m12, m.m21, m.m22], [
+        cos * sx,
+        sin * sx,
+        -sin * sy,
+        cos * sy,
+      ])
+    }
   }
 }
 
 ///|
 /// Kinds of value `measure` reports, in report order.
 pub let kinds : Array[String] = [
-  "position", "transform", "opacity", "size", "outline", "color", "lineWidth",
+  "position", "transform", "opacity", "size", "outline", "color", "lineWidth", "trim",
+  "shadow",
 ]
 
 ///|

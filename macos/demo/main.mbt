@@ -1,19 +1,36 @@
 ///|
+fn names() -> String {
+  @examples.all().map(e => e.name).join(", ")
+}
+
+///|
 fn main {
   let args = @env.args()
-  if args.contains("--verify") {
-    let given = args[1:].filter(a => !a.has_prefix("--"))
-    let paths = if given.is_empty() {
-      fixture_names.map(name => "core/fixtures/\{name}.json")
-    } else {
-      given
+  let given = args[1:].filter(a => !a.has_prefix("--"))
+  if args.contains("--list") {
+    for e in @examples.all() {
+      println("\{e.name}: \{e.about}")
     }
-    let code = verify(paths)
-    @env.exit(code)
     return
   }
-  let mut path = default_scene
+  if args.contains("--verify") {
+    let chosen = if given.is_empty() {
+      @examples.all()
+    } else {
+      given.filter_map(@examples.find)
+    }
+    if chosen.length() != given.length() && !given.is_empty() {
+      println("unknown example; have \{names()}")
+      @env.exit(1)
+      return
+    }
+    @env.exit(verify(chosen))
+    return
+  }
+  let mut name = "toggle"
   let mut seconds = 0.0
+  let mut frozen : Double? = None
+  let mut out : String? = None
   let mut i = 1
   while i < args.length() {
     let arg = args[i]
@@ -22,17 +39,29 @@ fn main {
       i += 2
       continue
     }
+    if arg == "--snapshot" && i + 1 < args.length() {
+      out = Some(args[i + 1])
+      i += 2
+      continue
+    }
+    if arg == "--at" && i + 1 < args.length() {
+      frozen = Some(@string.parse_double(args[i + 1]) catch { _ => 0.0 })
+      i += 2
+      continue
+    }
     if !arg.has_prefix("--") {
-      path = arg
+      name = arg
     }
     i += 1
   }
-  let scene = load_scene(path) catch {
-    err => {
-      println("mbt-motion: \{err}")
-      @env.exit(1)
-      return
-    }
+  guard @examples.find(name) is Some(example) else {
+    println("mbt-motion: unknown example \{name}; have \{names()}")
+    @env.exit(1)
+    return
   }
-  run(scene, path, seconds)
+  if out is Some(path) {
+    @env.exit(snapshot(example, frozen.unwrap_or(0.0), path, 2.0))
+    return
+  }
+  run(example, scripted=args.contains("--script"), seconds~, frozen~)
 }

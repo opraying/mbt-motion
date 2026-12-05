@@ -62,7 +62,10 @@ test "toggle: the knob stretches while pressed" {
     p.send(e)
   }
   assert_eq(p.frame(1.9).node(sw.knob.id).size, (64.0, 52.0))
-  assert_eq(p.frame(1.9).states[1].1, "down")
+  assert_eq(p.frame(1.9).states[1].1, "left")
+  // The outer edge stays put while stretched.
+  let k = p.frame(1.9).node(sw.knob.id)
+  assert_true((k.world.e - (k.position.0 - 26.0)).abs() < 1.0e-9)
   assert_true((p.frame(3.0).node(sw.knob.id).size.0 - 52.0).abs() < 0.01)
 }
 

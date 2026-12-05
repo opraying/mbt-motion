@@ -1,7 +1,4 @@
 ///|
-let kappa : Double = 0.5522847498307936
-
-///|
 fn mutable_path() -> @Objc2Runtime.CFRetained[@CoreGraphics.CGMutablePath] {
   match @CoreGraphics.cg_path_create_mutable() {
     Some(path) => path
@@ -10,69 +7,43 @@ fn mutable_path() -> @Objc2Runtime.CFRetained[@CoreGraphics.CGMutablePath] {
 }
 
 ///|
-/// The outline in layer bounds `[0, w] x [0, h]`. Every outline has the same
-/// elements whatever its size or radius, and every point is affine in
-/// `(w, h, r)`, so Core Animation's per-point path interpolation is exact.
-pub fn outline_path(
-  geometry : @lower.Geometry,
+/// A core path as a Core Graphics path (same elements, so per-point
+/// interpolation between compatible paths is exact).
+pub fn cg_path(
+  path : @core.Path,
 ) -> @Objc2Runtime.CFRetained[@CoreGraphics.CGMutablePath] {
   let retained = mutable_path()
   let p = Some(retained.raw())
-  let move_to = (x : Double, y : Double) => {
-    @CoreGraphics.cg_path_move_to_point(p, None, x, y)
-  }
-  let line = (x : Double, y : Double) => {
-    @CoreGraphics.cg_path_add_line_to_point(p, None, x, y)
-  }
-  let curve = (x1, y1, x2, y2, x, y) => {
-    @CoreGraphics.cg_path_add_curve_to_point(p, None, x1, y1, x2, y2, x, y)
-  }
-  match geometry {
-    RoundRect(w, h, r) => {
-      let k = kappa * r
-      move_to(r, 0.0)
-      line(w - r, 0.0)
-      curve(w - r + k, 0.0, w, r - k, w, r)
-      line(w, h - r)
-      curve(w, h - r + k, w - r + k, h, w - r, h)
-      line(r, h)
-      curve(r - k, h, 0.0, h - r + k, 0.0, h - r)
-      line(0.0, r)
-      curve(0.0, r - k, r - k, 0.0, r, 0.0)
+  for c in path.contours {
+    @CoreGraphics.cg_path_move_to_point(p, None, c.start.0, c.start.1)
+    for s in c.segments {
+      match s {
+        Line(x, y) => @CoreGraphics.cg_path_add_line_to_point(p, None, x, y)
+        Cubic(x1, y1, x2, y2, x, y) =>
+          @CoreGraphics.cg_path_add_curve_to_point(
+            p,
+            None,
+            x1,
+            y1,
+            x2,
+            y2,
+            x,
+            y,
+          )
+      }
     }
-    Oval(w, h) => {
-      let (cx, cy, rx, ry) = (w / 2.0, h / 2.0, w / 2.0, h / 2.0)
-      let (kx, ky) = (kappa * rx, kappa * ry)
-      move_to(cx + rx, cy)
-      curve(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry)
-      curve(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy)
-      curve(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry)
-      curve(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy)
+    if c.closed {
+      @CoreGraphics.cg_path_close_subpath(p)
     }
   }
-  @CoreGraphics.cg_path_close_subpath(p)
   retained
 }
 
 ///|
-/// A path node's static polyline around the node's origin.
-pub fn polyline_path(
-  points : Array[(Double, Double)],
-  closed : Bool,
+pub fn outline_path(
+  geometry : @lower.Geometry,
 ) -> @Objc2Runtime.CFRetained[@CoreGraphics.CGMutablePath] {
-  let retained = mutable_path()
-  let path = retained.raw()
-  for i, pt in points {
-    if i == 0 {
-      @CoreGraphics.cg_path_move_to_point(Some(path), None, pt.0, pt.1)
-    } else {
-      @CoreGraphics.cg_path_add_line_to_point(Some(path), None, pt.0, pt.1)
-    }
-  }
-  if closed && !points.is_empty() {
-    @CoreGraphics.cg_path_close_subpath(Some(path))
-  }
-  retained
+  cg_path(geometry.path())
 }
 
 ///|

@@ -232,6 +232,30 @@ fill both. Cubic segments are cut exactly and split until each moves at most
 end).
 
 Not lowered yet (sampler): springs, gradients, dashes, multi-track
-properties, replicators (expanded to one layer per instance), masks/clip
-(static, applied by the stage), the state machine (lowering plan: model value
-= new target, additive animation of the offset).
+properties, path morphs, replicators, the state machine. Masks and clip are
+static layer setup. Notes for the native backend:
+
+- Path morphs: Core Animation does not interpolate rotating cubic control
+  points linearly (endpoints exact, tangents off by ~0.1 pt on the gallery
+  morph), so they need dense keyframes or another approach.
+- Replicators are expanded to one layer per copy; a copy's layer has anchor
+  (0, 0), position (0, 0) and its full local matrix (`NodeFrame::matrix`,
+  which includes the instance transform) as its transform. Native lowering
+  should use `CAReplicatorLayer` (instanceTransform, instanceDelay,
+  instanceColor and its offsets map 1:1).
+- State machine: set the model value to the new target and add an
+  `additive` animation of the offset (tween: keyframes of
+  `delta * (1 - ease)`; spring: `CASpringAnimation` from `delta` with the
+  computed velocity).
+
+## Stage, demo and verification (`macos`)
+
+`Stage` makes one layer per frame node (key = node name, `name#i` for
+copies). `Stage::show(frame)` sets every channel from `lower.expected`
+except channels animated natively. Gradient fills are a `CAGradientLayer`
+sublayer masked by the outline (it covers the inner half of a stroke).
+`demo --verify` seeks the native clock, applies the sampler and compares
+every presentation layer with the core frame (native tracks separately);
+tolerances: position/size/outline 0.01 pt, transform/opacity/colour/trim 1e-4,
+line width 1e-3, shadow 0.01. `demo --snapshot out.png --at T` renders
+headless.

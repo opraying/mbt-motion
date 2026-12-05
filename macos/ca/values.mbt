@@ -45,6 +45,13 @@ pub fn color_components(
 }
 
 ///|
+fn numbers(xs : Array[Double]) -> @Foundation.NSArrayOf[@Foundation.NSNumber] {
+  @Foundation.NSArrayOf::from_array(
+    xs.map(x => @Foundation.NSNumber::number_with_double(x)),
+  )
+}
+
+///|
 /// A sample as the object Core Animation expects for `channel`.
 pub fn sample_object(
   channel : @lower.Channel,
@@ -54,7 +61,7 @@ pub fn sample_object(
     Scalar(x) => @Foundation.NSNumber::number_with_double(x).as_nsobject()
     Flag(b) => @Foundation.NSNumber::number_with_bool(b).as_nsobject()
     Point(x, y) =>
-      if channel is Bounds {
+      if channel is (Bounds | ShadowOffset) {
         @Foundation.NSValue::value_with_size(@CoreFoundation.CGSize::new(x, y)).as_nsobject()
       } else {
         @Foundation.NSValue::value_with_point(
@@ -66,5 +73,7 @@ pub fn sample_object(
     Text(s) => ns(s).as_nsobject()
     Shape(geometry) =>
       outline_path(geometry).with_raw(p => cf_object(p.as_cftype()))
+    List(xs) => numbers(xs).as_nsarray().as_nsobject()
+    Paint(_) => abort("gradients are not animated natively")
   }
 }

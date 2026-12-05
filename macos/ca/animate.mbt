@@ -15,11 +15,8 @@ fn timing_function(timing : @lower.Timing) -> @QuartzCore.CAMediaTimingFunction 
 }
 
 ///|
-let forever : Double = 1.0 / 0.0
-
-///|
-/// Applies one clock level. Spans begin at their start and hold both ends;
-/// loops repeat forever. Only the outermost level is offset by `origin`.
+/// Applies one timing level; every level fills both ways. Only the
+/// outermost level is offset by `origin`.
 fn set_level(
   timing : @QuartzCore.CAMediaTiming,
   level : @lower.Level,
@@ -31,10 +28,11 @@ fn set_level(
       timing.set_begin_time(base + begin)
       timing.set_duration(duration)
     }
-    Loop(period) => {
-      timing.set_begin_time(base)
+    Repeat(begin, period, count, reverse) => {
+      timing.set_begin_time(base + begin)
       timing.set_duration(period)
-      timing.set_repeat_count(forever)
+      timing.set_repeat_count(count)
+      timing.set_autoreverses(reverse)
     }
   }
   match @QuartzCore.k_ca_fill_mode_both() {
@@ -47,9 +45,9 @@ fn set_level(
 /// One track as a keyframe animation inside one group per outer clock.
 pub fn animation(
   track : @lower.Track,
-  node : @core.Node,
+  kind : @core.Kind,
 ) -> @QuartzCore.CAAnimation {
-  let key_path = track.channel.key_path(node)
+  let key_path = track.channel.key_path(kind)
   let anim = @QuartzCore.CAKeyframeAnimation::animation_with_key_path(
     Some(ns(key_path)),
   )
@@ -99,17 +97,17 @@ pub fn Stage::animate(self : Stage, plan : @lower.Plan) -> Unit {
   @QuartzCore.CATransaction::begin()
   @QuartzCore.CATransaction::set_disable_actions(true)
   for track in plan.tracks {
-    guard self.handles.get(track.node) is Some(handle) else { continue }
     let node = self.scene.nodes[track.node]
-    match self.animated.get(track.node) {
+    guard self.handles.get(node.name) is Some(handle) else { continue }
+    match self.animated.get(node.name) {
       Some(list) => list.push(track.channel)
-      None => self.animated[track.node] = [track.channel]
+      None => self.animated[node.name] = [track.channel]
     }
     handle
     .layer()
     .add_animation(
-      animation(track, node),
-      for_key=ns(track.channel.key_path(node)),
+      animation(track, node.kind),
+      for_key=ns(track.channel.key_path(node.kind)),
     )
   }
   @QuartzCore.CATransaction::commit()

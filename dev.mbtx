@@ -10,6 +10,7 @@ import {
 ///|
 /// MoonBit automation for mbt-motion:
 ///   moon run dev.mbtx <check|run|verify|fetch-vendor> [args...]
+///   run [example] [--script] [--seconds N]; verify [example...]
 
 ///|
 let objc2_sha : String = "3fd4e36f32fb817c7a134a130c9ea0dc97969dc7"
@@ -19,11 +20,11 @@ let objc2_generated_sha : String = "3d87f9cae70a6e270ad80371773f2ca43db6a490"
 
 ///|
 let native_pkgs : Array[String] = [
-  "core", "lower", "io", "macos/ca", "macos/demo",
+  "core", "motion", "examples", "lower", "macos/ca", "macos/demo",
 ]
 
 ///|
-let pure_pkgs : Array[String] = ["core", "lower", "io"]
+let pure_pkgs : Array[String] = ["core", "motion", "examples", "lower"]
 
 ///|
 let demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/demo/demo.exe"
@@ -152,8 +153,8 @@ async fn cmd_check() -> Unit {
     ("moon", with_pkgs(["fmt", "--check"], native_pkgs), env),
     ("moon", with_pkgs(["check", "--deny-warn", "--target", "native"], native_pkgs), env),
     ("moon", with_pkgs(["check", "--deny-warn", "--target", "js"], pure_pkgs), js_env),
-    ("moon", ["test", "--target", "native", "core", "lower", "macos/ca"], env),
-    ("moon", ["test", "--target", "js", "core", "lower"], js_env),
+    ("moon", with_pkgs(["test", "--target", "native", "macos/ca"], pure_pkgs), env),
+    ("moon", with_pkgs(["test", "--target", "js"], pure_pkgs), js_env),
     ("moon", with_pkgs(["info", "--target", "native"], native_pkgs), env),
   ]
   for step in steps {

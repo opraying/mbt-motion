@@ -619,7 +619,13 @@ pub fn plan(scene : @core.Scene) -> Plan {
         each(DashPhase, DashPhase, scalar)
         note(Dashes, at(Dashes))
         if node.kind is Path {
-          each(Shape, Outline, v => Shape(Curve(v.path())))
+          // Core Animation does not interpolate rotating control points
+          // linearly (endpoints match, tangents drift ~0.1 pt).
+          let morph = match at(Shape) {
+            Animated(_) => Sampled("path morph")
+            other => other
+          }
+          note(Shape, morph)
         }
       }
       Text(_) => {

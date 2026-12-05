@@ -9,11 +9,11 @@ import {
 // Values
 pub fn all() -> Array[Example]
 
-pub let check_period : Double
-
 pub fn checkmark() -> (@core.Scene, Checkmark)
 
 pub fn find(String) -> Example?
+
+pub fn gallery() -> @core.Scene
 
 pub fn switch_(@motion.Builder, at~ : (Double, Double), name? : String) -> Switch
 
@@ -32,6 +32,7 @@ pub struct Checkmark {
   burst : @motion.Node
   dot : @motion.Node
   pop : @motion.TriggerInput
+  period : Double
 }
 
 pub struct Example {

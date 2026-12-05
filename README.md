@@ -1,60 +1,56 @@
 # mbt-motion
 
-Motion-graphics scenes in MoonBit, compiled to native Core Animation on macOS.
+Code-first motion graphics in MoonBit for Apple platforms: micro-interactions,
+state-driven icons, loaders. Scenes are written next to app code, evaluated
+exactly by a pure core, and played by Core Animation. See [DESIGN.md](DESIGN.md)
+for the model, the API and the lowering contract.
 
-A scene is [motionir](../motionir)'s IR: the same JSON (`SceneIR` in
-`motionir/src/ir.ts`), with nodes, bindings, clocks and inputs as records keyed
-by id, unions tagged by `kind`, and `time` as the global clock. Scenes
-written with motionir's builder can be saved with `encodeScene` and loaded here.
+```moonbit
+let s = @motion.scene(width=200, height=150)
+let track = s.rect(size=(104, 60), radius=30, at=(100, 62), fill=Solid(grey))
+let knob = s.rect(size=(52, 52), radius=26, at=(72, 62), fill=Solid(white))
+let on = s.bool("on")
+let flip = s.layer("flip")
+let off_ = flip.state("off", set=[knob.position.set((72, 62))])
+let on_ = flip.state("on", set=[knob.position.set((128, 62)), track.color.set(green)])
+flip.transition(off_, on_, when=[on.is_true()], ease=@motion.spring(bounce=0.3))
+flip.transition(on_, off_, when=[on.is_false()], ease=@motion.spring(bounce=0.3))
+s.listen(track, Click, [on.toggle()])
+let scene = s.build()
+```
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `core/` | Pure MoonBit (native + js): IR types, JSON decoding with path-named errors, evaluator (`value`, `frame`). |
-| `core/fixtures/` | motionir's own frame values for 6 scenes, made by `scripts/fixtures.ts`. |
-| `lower/` | Pure: turns a scene into Core Animation keyframe tracks; a replay test checks them against `core`. |
-| `macos/ca/` | Core Animation backend: layer tree, native animations, sampler mode, presentation-layer checks. |
-| `macos/demo/` | Window with native (left) and sampler (right) side by side; `--verify` mode. |
-| `io/` | Reads text files on native and js (fixtures, scene paths). |
+| `core/` | Pure (native + js): values, paths, eases and springs, timelines, state machine, `Player`, frames, hit testing. |
+| `motion/` | Authoring API (`@motion`): builder and typed handles. |
+| `examples/` | `toggle`, `checkmark`, `gallery`, each with a scripted event trace and tests. |
+| `lower/` | Pure: autoplay timeline to exact Core Animation keyframe tracks; replay test against `core`. |
+| `macos/ca/` | Layer tree, native animations, sampler, presentation-layer measuring. |
+| `macos/demo/` | Side-by-side window, headless snapshots, `--verify`. |
 
 ## Run
 
 ```sh
-moon run dev.mbtx fetch-vendor        # clones opraying/mbt-objc2 at the pinned SHA
-moon run dev.mbtx check               # fmt, check, tests (native + js), .mbti drift
-moon run dev.mbtx run [scene.json]    # demo window; default core/fixtures/launch.json
-moon run dev.mbtx verify [scene.json] # native vs core at ~330 times per scene
+moon run dev.mbtx fetch-vendor                # clones opraying/mbt-objc2 at the pinned SHA
+moon run dev.mbtx check                       # fmt, check, tests (native + js), .mbti drift
+moon run dev.mbtx verify [example...]         # native and sampled layers vs core, headless
+moon run dev.mbtx run checkmark --snapshot out.png --at 0.5   # headless PNG at t=0.5
+moon run dev.mbtx run toggle [--script] [--at T] [--seconds N] # window (pointer drives it)
 ```
 
-`run` also takes `--seconds N` to quit after N seconds. To refresh fixtures:
-`cd ../motionir && bun ../mbt-motion/scripts/fixtures.ts`.
+`--snapshot` never shows a window or activates the app: the sampler sets
+the layer tree to the frame at `--at` (script events included) and it is
+drawn with `renderInContext`. `verify` uses an offscreen, transparent,
+ordered-back window only because presentation layers need one.
 
-## How it lowers
+## What is native today
 
-- Each clock in a binding's chain becomes one timing level: a span is
-  `beginTime`/`duration` with fill both, a loop repeats forever. The key list
-  is a `CAKeyframeAnimation` on the innermost clock; outer clocks wrap it in
-  nested `CAAnimationGroup`s. This is exact for any nesting, infinite loops
-  included, which flattening to absolute times is not.
-- Cubic eases become timing functions; a cubic cut by the clock's range is
-  re-normalised exactly. Steps are two keyframes at one time; `visible` and
-  `content` use discrete mode.
-- Rect and ellipse outlines animate as paths. Where canvas clamps a corner
-  radius, the outline bends, so the bend becomes a keyframe.
-- Core Animation snaps a keyframe segment to its end value within about 1e-3
-  of its length, so segments are split (exactly) until each moves at most 2 pt,
-  0.02 rad or 0.02 in colour/opacity.
-
-## Not supported yet
-
-- Choice events, interrupted transitions, range changes: inputs keep their
-  initial value. Proofs, checks, queries and solving are out of scope.
-- Images are not drawn; holes draw nothing.
-- Text uses `CATextLayer` in a fixed wide box: glyph metrics differ from the
-  canvas renderer and text size is not rendered.
-- A rect whose size and radius animate on different keyframes falls back to the
-  sampler (its outline is not linear between keyframes).
-- A stroke width animated through 0 with a visible colour shows Core
-  Graphics' hairline at 0.
-- At the exact instant of a key, a discrete value can differ by float rounding.
+Autoplay timeline properties lower to Core Animation (position, anchor,
+rotation, scale, opacity, visibility, size and rect/ellipse outline with
+corner radius, solid fill, stroke colour and width, trim, dash phase, shadow,
+text content). Everything else is drawn by the sampler each tick: the state
+machine, drives, one-shots, springs, gradients, dashes, path morphs,
+replicated copies, and properties animated in more than one loop. `lower.plan`
+lists each sampled property and why.

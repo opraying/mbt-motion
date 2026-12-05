@@ -1,21 +1,17 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "texoport/motion/lower"
+package "saiashirwad/motion/lower"
 
 import {
   "moonbitlang/core/debug",
-  "texoport/motion/core",
+  "saiashirwad/motion/core",
 }
 
 // Values
-pub fn chain(@core.Scene, String) -> Array[Level]?
-
-pub fn clamp_radius(Double, Double, Double) -> Double
-
-pub fn expected(@core.Scene, @core.Frame, String) -> Array[(Channel, Sample)]
+pub fn expected(@core.NodeFrame) -> Array[(Channel, Sample)]
 
 pub let instant : Double
 
-pub fn keyframes(@core.Property, Array[@core.Key], Array[Level]) -> Curve?
+pub fn keyframes(@core.Prop, Array[@core.Key], @core.Value, Array[Level]) -> Curve?
 
 pub fn plan(@core.Scene) -> Plan
 
@@ -31,19 +27,29 @@ pub fn subdivide(Track) -> Track
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum Channel {
   Position
+  Anchor
   Rotation
   ScaleX
   ScaleY
   Opacity
+  Hidden
   Bounds
   Outline
   Fill
+  Gradient
   Stroke
   LineWidth
-  Hidden
+  StrokeStart
+  StrokeEnd
+  Dashes
+  DashPhase
+  ShadowColor
+  ShadowOpacity
+  ShadowRadius
+  ShadowOffset
   Words
 }
-pub fn Channel::key_path(Self, @core.Node) -> String
+pub fn Channel::key_path(Self, @core.Kind) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Curve {
@@ -58,19 +64,21 @@ pub(all) struct Curve {
 pub(all) enum Geometry {
   RoundRect(Double, Double, Double)
   Oval(Double, Double)
+  Curve(@core.Path)
 }
+pub fn Geometry::path(Self) -> @core.Path
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Level {
   Span(Double, Double)
-  Loop(Double)
+  Repeat(Double, Double, Double, Bool)
 }
 pub fn Level::duration(Self) -> Double
+pub fn Level::read(Self, Double) -> Double
 
 pub(all) struct Plan {
   tracks : Array[Track]
-  unsupported : Array[String]
-  notes : Array[String]
+  sampled : Array[String]
 }
 
 #derive(Eq, @debug.Debug)
@@ -81,6 +89,8 @@ pub(all) enum Sample {
   Flag(Bool)
   Text(String)
   Shape(Geometry)
+  Paint(@core.Paint)
+  List(Array[Double])
 }
 pub fn Sample::lerp(Self, Self, Double) -> Self
 
@@ -92,7 +102,7 @@ pub(all) enum Timing {
 
 #derive(@debug.Debug)
 pub(all) struct Track {
-  node : String
+  node : Int32
   channel : Channel
   levels : Array[Level]
   discrete : Bool
