@@ -336,7 +336,7 @@ node's layer) into three groups:
   `Stage::show`. Today: dash count changes, gradients
   switching between linear and radial (or solids between differently shaped
   gradients), clipped cubics with no timing function, and replicated nodes
-  of replicators that cannot be native.
+  of nested replicators.
 
 Fitting (`fit`) keys a function of time with cubic Hermite segments (timing
 control points at x = 1/3 and 2/3, so the curve's x is time and y matches
@@ -354,13 +354,22 @@ length linear; a zero handle points at the next control point; measured
 on macOS, modelled by `ca_mix`). Morph keyframes are split until that
 stays within tolerance of the exact linear morph.
 
-Replicators without anything machine-written below them (and not nested)
-become a `CAReplicatorLayer`: `instanceCount`, `instanceTransform` (one
-step, pivoting about the anchor like the core), `instanceDelay`,
-`instanceColor` and its offsets; copy 0 is a real layer animated like any
-node, the other copies are drawn by the render server. Other replicators
-expand to one layer per copy (a copy's layer has anchor (0, 0), position
-(0, 0) and its full local matrix as its transform) and are sampled.
+Replicators that are not nested become a `CAReplicatorLayer`:
+`instanceCount`, `instanceTransform` (one step, pivoting about the anchor
+like the core), `instanceDelay`, `instanceColor` and its offsets; copy 0
+is a real layer animated like any node, the other copies are drawn by the
+render server. Copy i shows copy 0's animations `i * delay` earlier, which
+is the core's rule (a copy's subtree is read at `t - i * delay`), state
+machine included, as long as copy 0's animations still describe the past:
+so live ops on copy 0 of a delayed replicator are applied without removing
+anything (`Stage::apply_lagged`). Each op becomes one `CAAnimationGroup`
+per target from the event on (fill forwards): the op's model value as a
+non-additive constant first (it replaces everything older), then its
+animations, times relative to the group. The model is set only by the
+first op; a group is removed once the next one began more than the last
+copy's lag ago. Nested replicators expand to one layer per copy (a copy's
+layer has anchor (0, 0), position (0, 0) and its full local matrix as its
+transform) and are sampled.
 
 Colours are created in extended sRGB, so spring overshoot past 0..1
 survives keyframes (alpha still clamps).
@@ -368,7 +377,14 @@ survives keyframes (alpha still clamps).
 ## Stage, demo and verification (`macos`)
 
 `Stage` makes one layer per frame node (key = node name, `name#i` for
-copies). `Stage::new(scene, native=n)` builds native replicators and
+copies). A text node whose string is native (live or plan) is a glyph
+layer: a plain layer showing its fill as `backgroundColor` through a mask
+whose `contents` is the line rendered once per string (a `CATextLayer`
+with the same font, size and weight drawn with `renderInContext` at the
+stage scale, placed in the box by `@core.text_origin` per string, white
+glyphs so alpha is coverage; cached per node, box and string). The
+`string` channel animates the mask's `contents` with the same discrete
+keyframes, so a change is an image swap in the render server. `Stage::new(scene, native=n)` builds native replicators and
 `Stage::start(player)` adds the plan and the live ops at time 0;
 `Stage::apply(native.react(player, t))` after every event and exit-time
 pass. `Stage::show(frame)` sets every channel from `lower.expected`
@@ -379,9 +395,13 @@ one-colour gradients). `demo --verify` plays each example's script
 through the native stage, seeks the clock to many times (also just after
 every event: mid-blend, mid-interruption), applies the sampler and compares
 every presentation layer with the core frame (native channels separately,
-native replicator layers structurally); tolerances: position/size/outline
+native replicator layers structurally, and each delayed copy i by moving
+the clock to `t - i * delay` and comparing copy 0's native channels with
+the core's copy i, skipping a copy whose time sits on a jump of the core's
+value); tolerances: position/size/outline
 0.01 pt, transform/opacity/colour/trim 1e-4, line width 1e-3, shadow 0.01.
-Strings and flags must match exactly. For discrete windows (smoothed
+Strings and flags must match exactly (a glyph layer's string is the one
+its presented contents image was rendered from). For discrete windows (smoothed
 labels) verify replays the script through a second, pure `Native` to
 collect every change instant and also checks 0.2, 1 and 4 ms either side
 of each and midway between neighbours; times within 0.1 ms of an instant
@@ -475,10 +495,29 @@ Results (headless, Apple silicon, 500 ms stall):
 | progress-ring | sampler | 1 / 30 | 498 ms | 30 / 30, 21 ms |
 
 The one sampler frame is the last tick's commit landing just after the
-stall began. The native strips show what is still sampled freezing in
-place: like-button's replicated burst dots (expanded replicators are
-sampled) and progress-ring's percentage text (see below), while the heart,
-ring, arc and everything else keep moving.
+stall began. In native mode nothing in these two strips freezes any more:
+like-button's burst dots and sparks are a `CAReplicatorLayer` (see
+"Native lowering") and progress-ring's percentage is a glyph layer.
+
+Every interactive example, headless, native mode, 500 ms stall 50 ms after
+its first pointer release (checkmark at `--stall-at 0.1`: its first
+release is after the animation ends, so the default window is static in
+every mode):
+
+| Example | Distinct frames in stall | Frozen in the native strip |
+| --- | --- | --- |
+| toggle, like-button, loader-to-result, tab-bar, progress-ring, download-button, notification-stack, confetti, skeleton-shimmer, onboarding, lab | 30 / 30 | nothing |
+| checkmark (`--stall-at 0.1`) | 30 / 30 | nothing |
+| voice-orb, glass-card | 30 / 30 | the shader's pixels |
+
+The sampler mode shows 1 / 30 for all of them. Shader nodes stay
+per-frame by design: our process encodes their Metal draws with uniforms
+from the core frame each tick, so during a stall their pixels hold the
+last drawn image while native channels of the same and other layers
+(transforms, opacity, rings) keep moving, which is why their frame count
+stays at 30. What remains sampled (nested replicators, dash count changes,
+radial/linear gradient switches, clipped cubics without a timing
+function) is not used by any example.
 
 **Text is not compositor-native.** `CATextLayer` returns YES from
 `needsDisplayForKey:@"string"`, so a `string` keyframe animation is
@@ -488,11 +527,9 @@ thread, every frame while it runs (measured with a probe: a
 with the main run loop turning, the drawn string follows the keyframes and
 `drawInContext:` runs on the main thread at every turn, changed or not;
 with the run loop not turning, the rendered text never changes although
-`presentationLayer.string` does). So smoothed labels are now lowered
-natively and verified exact while the main thread runs, but freeze during
-a stall like the sampler did. A compositor-side alternative would be
-discrete keyframes on `contents` with each distinct string rasterised
-at lowering time (the render server swaps images); not done yet.
+`presentationLayer.string` does). That is why labels with a native string
+are glyph layers: every string the label can show is rasterised when its
+animation is built, and the keyframes swap `contents` images.
 
 A Rive comparison could run later through the same harness: host a
 Rive view (rive-ios / rive-runtime on Apple) in the bench window, fire

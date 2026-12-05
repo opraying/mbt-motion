@@ -64,6 +64,7 @@ fn build(
   additive~ : Bool = false,
   hold~ : Bool = true,
   paused? : Double,
+  within? : Double,
 ) -> @QuartzCore.CAAnimation {
   let anim = @QuartzCore.CAKeyframeAnimation::animation_with_key_path(
     Some(ns(key_path)),
@@ -91,7 +92,13 @@ fn build(
       ),
     )
   }
-  let base = if paused is Some(_) { 0.0 } else { origin }
+  // Inside a group that begins at scene time `within`, times are relative
+  // to it.
+  let base = match (paused, within) {
+    (Some(_), _) => 0.0
+    (None, Some(at)) => -at
+    (None, None) => origin
+  }
   let depth = track.levels.length()
   set_level(
     anim.as_camediatiming(),
@@ -141,13 +148,13 @@ pub fn animation(
 /// Where a channel lives: (layer, key path, value conversion) per target.
 fn Stage::targets(
   self : Stage,
+  key : String,
   handle : Handle,
   kind : @core.Kind,
   channel : @lower.Channel,
 ) -> Array[
   (@QuartzCore.CALayer, String, (@lower.Sample) -> @Foundation.NSObject),
 ] {
-  ignore(self)
   let plain = (layer : @QuartzCore.CALayer) => {
     [
       (
@@ -189,6 +196,31 @@ fn Stage::targets(
         _ => plain(s.as_calayer())
       }
     Shape(_, None) if channel is Gradient => []
+    Glyph(host, mask) =>
+      match channel {
+        Fill =>
+          [
+            (
+              host,
+              "backgroundColor",
+              (v : @lower.Sample) => sample_object(channel, v),
+            ),
+          ]
+        Words =>
+          [
+            (
+              mask,
+              "contents",
+              (v : @lower.Sample) => {
+                match v {
+                  Text(s) => self.glyph_image(key, s)
+                  _ => self.glyph_image(key, "")
+                }
+              },
+            ),
+          ]
+        _ => plain(host)
+      }
     _ => plain(handle.layer())
   }
 }
@@ -209,7 +241,7 @@ pub fn Stage::animate(self : Stage, plan : @lower.Plan) -> Unit {
       set_kind(f.gradient, p)
     }
     let name = ns("plan.\{track.channel.key_path(node.kind)}")
-    for target in self.targets(handle, node.kind, track.channel) {
+    for target in self.targets(key, handle, node.kind, track.channel) {
       let (layer, key_path, convert) = target
       layer.add_animation(
         build(track, key_path, convert),
@@ -232,7 +264,11 @@ pub fn Stage::apply(self : Stage, ops : Array[@lower.Op]) -> Unit {
     guard self.handles.get(key) is Some(handle) else { continue }
     self.own(key, op.channel)
     let slot = "\{key}|\{op.channel.key_path(node.kind)}"
-    let targets = self.targets(handle, node.kind, op.channel)
+    let targets = self.targets(key, handle, node.kind, op.channel)
+    if self.delays.get(op.node) is Some((_, lag)) && lag > 0.0 {
+      self.apply_lagged(key, handle, op, targets, slot, lag)
+      continue
+    }
     if self.running.get(slot) is Some(names) {
       for name in names {
         for target in targets {
@@ -308,4 +344,84 @@ pub fn Stage::stop(self : Stage) -> Unit {
   }
   self.animated.clear()
   self.running.clear()
+  self.history.clear()
+}
+
+///|
+/// Applies an op to copy 0 of a native replicator whose copies lag behind
+/// it (`instanceDelay`): copy i shows copy 0's animations `i * delay`
+/// earlier, so what copy 0 showed before `op.at` must stay. Nothing is
+/// removed or set on the model (after the first op): the op becomes one
+/// group per target from `op.at` on, its model value a constant first
+/// (non-additive, so it replaces everything older), then its animations.
+/// Groups older than every copy's clock are dropped.
+fn Stage::apply_lagged(
+  self : Stage,
+  key : String,
+  handle : Handle,
+  op : @lower.Op,
+  targets : Array[
+    (@QuartzCore.CALayer, String, (@lower.Sample) -> @Foundation.NSObject),
+  ],
+  slot : String,
+  lag : Double,
+) -> Unit {
+  let generations = self.history.get(slot).unwrap_or([])
+  if generations.is_empty() && op.model is Some(sample) {
+    self.set(key, handle, op.channel, sample, @core.white)
+  }
+  let serial = self.serial.val
+  self.serial.val += 1
+  let added = []
+  for target in targets {
+    let (layer, key_path, convert) = target
+    let parts = []
+    if op.model is Some(sample) {
+      let still : @lower.Track = {
+        node: op.node,
+        channel: op.channel,
+        levels: [Span(op.at, 1.0e9)],
+        discrete: true,
+        times: [0.0, 0.5, 1.0],
+        values: [sample, sample],
+        timings: [],
+      }
+      parts.push(build(still, key_path, convert, within=op.at))
+    }
+    for a in op.anims {
+      parts.push(
+        build(
+          a.track,
+          key_path,
+          convert,
+          additive=a.additive,
+          hold=a.hold,
+          paused?=a.paused,
+          within=op.at,
+        ),
+      )
+    }
+    let group = @QuartzCore.CAAnimationGroup::new()
+    group.set_animations(Some(@Foundation.NSArrayOf::from_array(parts)))
+    let timing = group.as_camediatiming()
+    timing.set_begin_time(origin + op.at)
+    timing.set_duration(1.0e9)
+    if @QuartzCore.k_ca_fill_mode_forwards() is Some(m) {
+      timing.set_fill_mode(m)
+    }
+    group.as_caanimation().set_removed_on_completion(false)
+    let name = "lagged.\{serial}.\{key_path}"
+    layer.add_animation(group.as_caanimation(), for_key=ns(name))
+    added.push((layer, name))
+  }
+  generations.push((op.at, added))
+  // A group is hidden by the next one from its start on; once even the
+  // last copy's clock is past that start, it is never shown again.
+  while generations.length() >= 2 && generations[1].0 < op.at - lag - 0.1 {
+    for entry in generations[0].1 {
+      entry.0.remove_animation_for_key(ns(entry.1))
+    }
+    generations.remove(0) |> ignore
+  }
+  self.history[slot] = generations
 }

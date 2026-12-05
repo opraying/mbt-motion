@@ -166,6 +166,13 @@ pub fn Stage::measure(
                 [r, g, b, a],
               )
             Shape(_, Some(_)) => ()
+            Glyph(_, _) =>
+              errors.note(
+                "color",
+                at,
+                rgba(color_components(p.background_color())),
+                [r, g, b, a],
+              )
             Words(_) => {
               let got = color_components(
                 @QuartzCore.CATextLayer::from_object(p.as_object()).foreground_color(),
@@ -216,11 +223,21 @@ pub fn Stage::measure(
             )
           }
         (Words, Text(s)) => {
-          let got = match
-            @QuartzCore.CATextLayer::from_object(p.as_object()).string() {
-            Some(obj) =>
-              @Foundation.NSString::from_object(obj.as_object()).to_string()
-            None => ""
+          let got = match handle {
+            Glyph(_, mask) =>
+              // The image shown maps back to the string it was rendered
+              // from.
+              match self.glyph_string(presented(mask).contents()) {
+                Some(content) => content
+                None => "<unknown image>"
+              }
+            _ =>
+              match
+                @QuartzCore.CATextLayer::from_object(p.as_object()).string() {
+                Some(obj) =>
+                  @Foundation.NSString::from_object(obj.as_object()).to_string()
+                None => ""
+              }
           }
           errors.flag("\{at}: string \{got} != \{s}", got == s)
         }
@@ -395,4 +412,84 @@ pub fn Stage::measure_replicators(self : Stage, errors : Errors) -> Unit {
       )
     }
   }
+}
+
+///|
+/// Measures the delayed copies of native replicators: copy i at time t is
+/// copy 0 at `t - i * delay` (the replicator's `instanceDelay`), so the
+/// clock is moved back to each copy's time and copy 0's natively animated
+/// channels are compared with the core's copy i. `frame` is the core frame
+/// at the stage's current time; the clock is restored. With `player`
+/// (the core at that time), a copy whose time sits on a jump of the core's
+/// value (a repeat wrapping, a discrete key) is skipped: there the value
+/// depends on rounding, as at an exact key time of copy 0. Returns the
+/// number of copies measured.
+pub fn Stage::measure_copies(
+  self : Stage,
+  frame : @core.Frame,
+  errors : Errors,
+  player? : @core.Player,
+) -> Int32 {
+  let lags : Map[String, (Double, Array[@core.NodeFrame])] = Map([])
+  for n in frame.nodes {
+    guard self.inside.contains(n.node) &&
+      n.instance > 0 &&
+      self.delays.get(n.node) is Some((delay, _)) &&
+      delay > 0.0 else {
+      continue
+    }
+    let lag = n.instance.to_double() * delay
+    let copy = { ..n, key: self.scene.nodes[n.node].name + "#0", }
+    match lags.get(lag.to_string()) {
+      Some(entry) => entry.1.push(copy)
+      None => lags[lag.to_string()] = (lag, [copy])
+    }
+  }
+  let mut count = 0
+  for _, entry in lags {
+    let (lag, all) = entry
+    let nodes = match player {
+      None => all
+      Some(p) => {
+        let eps = 2.0e-5
+        let index = (f : @core.Frame) => {
+          let m : Map[String, @core.NodeFrame] = Map([])
+          for n in f.nodes {
+            m[n.key] = n
+          }
+          m
+        }
+        let before = index(p.frame(frame.time - lag - eps))
+        let after = index(p.frame(frame.time - lag + eps))
+        all.filter(n => {
+          match (before.get(n.key), after.get(n.key)) {
+            (Some(a), Some(b)) => {
+              let xs = @lower.expected(a)
+              let ys = @lower.expected(b)
+              xs
+              .iter()
+              .zip(ys.iter())
+              .all(pair => {
+                let (x, y) = pair
+                let (cx, cy) = (x.1.components(), y.1.components())
+                if cx.is_empty() || cx.length() != cy.length() {
+                  x.1 == y.1
+                } else {
+                  cx.iter().zip(cy.iter()).all(c => (c.0 - c.1).abs() < 0.05)
+                }
+              })
+            }
+            _ => true
+          }
+        })
+      }
+    }
+    self.seek(frame.time - lag)
+    @QuartzCore.CATransaction::flush()
+    self.measure({ ..frame, nodes, }, errors, native_only=true)
+    count += nodes.length()
+  }
+  self.seek(frame.time)
+  @QuartzCore.CATransaction::flush()
+  count
 }

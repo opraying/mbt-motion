@@ -211,6 +211,7 @@ fn verify(examples : Array[@examples.Example]) -> Int32 {
     let mut text_checks = 0
     let mut text_mid = 0
     let mut text_near = 0
+    let mut copy_checks = 0
     let next = Ref(0)
     for t in times {
       catch_up(player, native, stage, example.script, next, t)
@@ -223,6 +224,7 @@ fn verify(examples : Array[@examples.Example]) -> Int32 {
       @QuartzCore.CATransaction::flush()
       stage.measure(frame, native_errors, native_only=true)
       stage.measure(frame, all)
+      copy_checks += stage.measure_copies(frame, native_errors, player~)
       text_checks += words.length()
       if windows.iter().any(w => t > w.0 && t < w.1) {
         text_mid += words.length()
@@ -258,6 +260,11 @@ fn verify(examples : Array[@examples.Example]) -> Int32 {
     if !instants.is_empty() || !words.is_empty() {
       println(
         "    text:     \{text_checks} native string checks (\{text_mid} inside discrete windows, \{text_near} within 5 ms of one of \{instants.length()} change instants; \{skipped} times within 1e-4 s of one skipped)",
+      )
+    }
+    if copy_checks > 0 {
+      println(
+        "    copies:   \{copy_checks} delayed replicator copies measured at their own clock",
       )
     }
     for reason in sampled {

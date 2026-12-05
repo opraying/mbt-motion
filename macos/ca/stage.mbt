@@ -19,6 +19,11 @@ priv enum Handle {
   Words(@QuartzCore.CATextLayer)
   Gpu(@QuartzCore.CALayer, ShaderView)
   Copies(@QuartzCore.CAReplicatorLayer)
+  /// A label whose string Core Animation animates: `host` shows its fill
+  /// colour through `mask`, whose contents are the line rendered to an
+  /// image per string, so string changes are image swaps the render server
+  /// does without the main thread (`CATextLayer` redraws there).
+  Glyph(@QuartzCore.CALayer, @QuartzCore.CALayer)
 }
 
 ///|
@@ -29,6 +34,7 @@ fn Handle::layer(self : Handle) -> @QuartzCore.CALayer {
     Words(t) => t.as_calayer()
     Gpu(l, _) => l
     Copies(r) => r.as_calayer()
+    Glyph(host, _) => host
   }
 }
 
@@ -43,6 +49,7 @@ fn Handle::layers(self : Handle) -> Array[@QuartzCore.CALayer] {
         f.mask.as_calayer(),
         f.stroke.as_calayer(),
       ]
+    Glyph(host, mask) => [host, mask]
     _ => [self.layer()]
   }
 }
@@ -62,6 +69,16 @@ pub struct Stage {
   priv inside : @set.Set[Int32]
   priv running : Map[String, Array[String]]
   priv pose : Map[String, (Double, Double, Double)]
+  priv scale : Double
+  priv glyphs : Map[String, Glyphs]
+  priv boxes : Map[String, (Double, Double)]
+  priv styles : Map[String, @core.TextStyle]
+  priv delays : Map[Int32, (Double, Double)]
+  priv history : Map[
+    String,
+    Array[(Double, Array[(@QuartzCore.CALayer, String)])],
+  ]
+  priv serial : Ref[Int32]
 }
 
 ///|
@@ -159,6 +176,7 @@ fn make_handle(
   offscreen : Bool,
   gradient : Bool,
   native_copies : Bool,
+  glyph : Bool,
 ) -> Handle {
   let handle = match n.kind {
     Rect | Ellipse | Path => {
@@ -181,6 +199,14 @@ fn make_handle(
       } else {
         Shape(shape, None)
       }
+    }
+    Text(_) if glyph => {
+      let host = @QuartzCore.CALayer::new()
+      let mask = @QuartzCore.CALayer::new()
+      corner(mask)
+      mask.set_contents_scale(scale)
+      host.set_mask(Some(mask))
+      Glyph(host, mask)
     }
     Text(style) => {
       let text = @QuartzCore.CATextLayer::new()
@@ -249,17 +275,29 @@ pub fn Stage::new(
     None => (@lower.gradient_nodes(scene), [])
   }
   let inside = @set.Set([])
-  fn mark(id : Int32) {
+  // Per node inside a native replicator: its instance delay, and how far
+  // the last copy lags behind copy 0.
+  let delays : Map[Int32, (Double, Double)] = Map([])
+  fn mark(id : Int32, delay : (Double, Double)) {
     inside.insert(id)
+    delays[id] = delay
     for c in scene.nodes[id].children {
-      mark(c)
+      mark(c, delay)
     }
   }
 
   for r in replicators {
-    for c in scene.nodes[r].children {
-      mark(c)
+    if scene.nodes[r].kind is Replicator(rep) {
+      for c in scene.nodes[r].children {
+        mark(c, (rep.delay, (rep.count - 1).to_double() * rep.delay))
+      }
     }
+  }
+  let glyph = (id : Int32) => {
+    native is Some(n) &&
+    scene.nodes[id].mask is None &&
+    scene.nodes[id].kind is Text(_) &&
+    n.owns(id, Words)
   }
   let first = @core.Player::new(scene).frame(0.0)
   let handles = Map([])
@@ -275,6 +313,7 @@ pub fn Stage::new(
       offscreen,
       gradients.contains(n.node),
       replicators.contains(n.node),
+      glyph(n.node),
     )
     handles[n.key] = handle
     match (n.mask_of, n.parent) {
@@ -295,6 +334,22 @@ pub fn Stage::new(
     inside,
     running: Map([]),
     pose: Map([]),
+    scale,
+    glyphs: Map([]),
+    boxes: Map([]),
+    styles: Map([]),
+    delays,
+    history: Map([]),
+    serial: Ref(0),
+  }
+  for key, handle in handles {
+    if handle is Glyph(_, _) {
+      for n in first.nodes {
+        if n.key == key && n.kind is Text(style) {
+          stage.styles[key] = style
+        }
+      }
+    }
   }
   stage.show(first)
   @QuartzCore.CATransaction::commit()
@@ -447,6 +502,8 @@ fn Stage::set(
           cg_color(r, g, b, a).with_raw(c => s.set_fill_color(Some(c)))
         Words(text) =>
           cg_color(r, g, b, a).with_raw(c => text.set_foreground_color(Some(c)))
+        Glyph(host, _) =>
+          cg_color(r, g, b, a).with_raw(c => host.set_background_color(Some(c)))
         _ => ()
       }
     (Gradient, Paint(p)) =>
@@ -472,8 +529,10 @@ fn Stage::set(
       }
     (DashPhase, Scalar(x)) => if stroked is Some(s) { s.set_line_dash_phase(x) }
     (Words, Text(s)) =>
-      if handle is Words(text) {
-        text.set_string(Some(ns(s).as_nsobject()))
+      match handle {
+        Words(text) => text.set_string(Some(ns(s).as_nsobject()))
+        Glyph(_, mask) => mask.set_contents(Some(self.glyph_image(key, s)))
+        _ => ()
       }
     _ => ()
   }
@@ -489,6 +548,10 @@ pub fn Stage::show(self : Stage, frame : @core.Frame) -> Unit {
     let layer = handle.layer()
     let skip = (c : @lower.Channel) => {
       self.is_animated(n.key, c) || (n.replicated && c is (Position | Anchor))
+    }
+    if handle is Glyph(_, mask) {
+      self.boxes[n.key] = n.size
+      mask.set_bounds(@CoreFoundation.CGRect::new(0.0, 0.0, n.size.0, n.size.1))
     }
     let mut width = 0.0
     for entry in @lower.expected(n) {
