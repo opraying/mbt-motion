@@ -12,23 +12,17 @@ pub fn all() -> Array[Example]
 
 pub fn checkmark() -> (@core.Scene, Checkmark)
 
-pub fn confetti(@motion.Builder, at~ : (Double, Double), name? : String) -> Confetti
-
-pub fn confetti_scene() -> (@core.Scene, Confetti)
-
-pub fn confetti_script(Confetti) -> Array[@core.Event]
-
-pub fn download() -> (@core.Scene, Download)
-
-pub fn download_button(@motion.Builder, at~ : (Double, Double), name? : String) -> Download
-
-pub let download_script : Array[@core.Event]
-
 pub fn find(String) -> Example?
 
 pub fn gallery() -> @core.Scene
 
 pub fn glass_card() -> (@core.Scene, GlassCard)
+
+pub fn hold() -> (@core.Scene, HoldDelete)
+
+pub fn hold_delete(@motion.Builder, at~ : (Double, Double), name? : String) -> HoldDelete
+
+pub let hold_script : Array[@core.Event]
 
 pub fn lab() -> (@core.Scene, Lab)
 
@@ -46,29 +40,31 @@ pub fn loader_scene() -> (@core.Scene, Loader)
 
 pub fn loader_script(Loader) -> Array[@core.Event]
 
-pub fn notification_stack(@motion.Builder, at~ : (Double, Double), name? : String) -> Notifications
-
-pub fn notifications() -> (@core.Scene, Notifications)
-
-pub fn notifications_script(Notifications) -> Array[@core.Event]
-
 pub fn onboarding() -> (@core.Scene, Onboarding)
 
 pub fn onboarding_script(@motion.NumberInput) -> Array[@core.Event]
 
 pub let parallax : Array[(String, (Double, Double))]
 
+pub fn pin_drop(@motion.Builder, at~ : (Double, Double), name? : String) -> PinDrop
+
+pub fn pin_map() -> (@core.Scene, PinDrop)
+
+pub let pin_places : Array[(String, (Double, Double))]
+
+pub let pin_script : Array[@core.Event]
+
 pub fn progress_ring(@motion.Builder, at~ : (Double, Double), name? : String) -> ProgressRing
+
+pub fn record() -> (@core.Scene, RecordButton)
+
+pub fn record_button(@motion.Builder, at~ : (Double, Double), name? : String) -> RecordButton
+
+pub let record_script : Array[@core.Event]
 
 pub fn ring() -> (@core.Scene, ProgressRing)
 
 pub fn ring_script(ProgressRing) -> Array[@core.Event]
-
-pub fn skeleton() -> (@core.Scene, Skeleton)
-
-pub fn skeleton_card(@motion.Builder, at~ : (Double, Double), name? : String) -> Skeleton
-
-pub fn skeleton_script(Skeleton) -> Array[@core.Event]
 
 pub fn switch_(@motion.Builder, at~ : (Double, Double), name? : String) -> Switch
 
@@ -86,6 +82,12 @@ pub fn voice_orb() -> (@core.Scene, VoiceOrb)
 
 pub fn voice_orb_script(VoiceOrb) -> Array[@core.Event]
 
+pub fn weather() -> (@core.Scene, Weather)
+
+pub fn weather_glyph(@motion.Builder, at~ : (Double, Double), name? : String) -> Weather
+
+pub let weather_script : Array[@core.Event]
+
 // Errors
 
 // Types and methods
@@ -98,28 +100,6 @@ pub struct Checkmark {
   dot : @motion.Node
   pop : @motion.TriggerInput
   period : Double
-}
-
-pub struct Confetti {
-  pop : @motion.TriggerInput
-  rect : @motion.Node
-  dot : @motion.Node
-  tri : @motion.Node
-  ribbon : @motion.Node
-  fall : @motion.Node
-  flash : @motion.Node
-  duration : Double
-}
-
-pub struct Download {
-  btn : @motion.Node
-  arrow : @motion.Node
-  label : @motion.Node
-  ring : @motion.Node
-  check : @motion.Node
-  tap : @motion.TriggerInput
-  cancel : @motion.TriggerInput
-  duration : Double
 }
 
 pub struct Example {
@@ -136,6 +116,15 @@ pub struct GlassCard {
   ripple : @motion.ShaderNode
   tap : @motion.TriggerInput
   hovered : @motion.BoolInput
+}
+
+pub struct HoldDelete {
+  pill : @motion.Node
+  fill : @motion.Node
+  inverse : @motion.Node
+  icon : @motion.Node
+  label : @motion.Node
+  pressed : @motion.BoolInput
 }
 
 pub struct Lab {
@@ -172,18 +161,21 @@ pub struct Loader {
   result : @motion.ChoiceInput
 }
 
-pub struct Notifications {
-  cards : Array[@motion.Node]
-  dismiss : @motion.TriggerInput
-  reset : @motion.TriggerInput
-  intro : Double
-}
-
 pub struct Onboarding {
   svg : @svg.Svg
   headline : @motion.Node
   subtitle : @motion.Node
   scroll : @motion.NumberInput
+}
+
+pub struct PinDrop {
+  map : @svg.Svg
+  pin : @motion.Node
+  lift : @motion.Node
+  head : @motion.Node
+  shadow : @motion.Node
+  ring : @motion.Node
+  place : @motion.ChoiceInput
 }
 
 pub struct ProgressRing {
@@ -195,11 +187,14 @@ pub struct ProgressRing {
   progress : @motion.NumberInput
 }
 
-pub struct Skeleton {
-  placeholders : Array[@motion.Node]
-  skeleton : @motion.Node
-  content : Array[@motion.Node]
-  loaded : @motion.BoolInput
+pub struct RecordButton {
+  ring : @motion.Node
+  core : @motion.Node
+  bar : @motion.Node
+  wave : @motion.Node
+  timer : @motion.Node
+  recording : @motion.BoolInput
+  pressed : @motion.BoolInput
 }
 
 pub struct Switch {
@@ -223,6 +218,16 @@ pub struct VoiceOrb {
   orb : @motion.ShaderNode
   rings : Array[@motion.Node]
   level : @motion.NumberInput
+}
+
+pub struct Weather {
+  body : @motion.Node
+  ray : @motion.Node
+  rays : @motion.Node
+  drop : @motion.Node
+  rain : @motion.Node
+  temp : @motion.Node
+  next : @motion.TriggerInput
 }
 
 // Type aliases

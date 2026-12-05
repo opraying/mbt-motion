@@ -26,9 +26,6 @@ let pal_blue : @motion.Color = @motion.hex(0x0A84FF)
 let pal_amber : @motion.Color = @motion.hex(0xFFB340)
 
 ///|
-let pal_violet : @motion.Color = @motion.hex(0xBF5AF2)
-
-///|
 /// Hit regions must not have a clear fill (it is not hittable), so they use
 /// an alpha below one 8-bit step.
 let hit_fill : @motion.Paint = Solid(@motion.hex(0xFFFFFF, alpha=0.002))

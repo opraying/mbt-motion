@@ -147,7 +147,7 @@ fn draw(
 fn webp_quality(name : String) -> Int32? {
   match name {
     "glass-card" => Some(60)
-    "voice-orb" | "onboarding" | "confetti" | "lab" => Some(70)
+    "voice-orb" | "onboarding" | "lab" => Some(70)
     _ => None
   }
 }
