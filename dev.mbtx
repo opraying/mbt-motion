@@ -28,7 +28,7 @@ let objc2_generated_sha : String = "3d87f9cae70a6e270ad80371773f2ca43db6a490"
 /// mbt-film (branch from-renderer-camera, Camera::from_renderer) for film,
 /// and opraying/ui-native with its dependencies for film and MotionView.
 let vendor_repos : Array[(String, String, String)] = [
-  ("saiashirwad", "mbt-film", "b8ba0aadd3ede3cca15c91d93037de4bdc07e5ce"),
+  ("saiashirwad", "mbt-film", "a3b17e6916e5d299c0a5a39d41f17ffa8ae353e2"),
   ("opraying", "mbt-ui-native", "f2e171435326da67bd05c9115174267d6dfd8770"),
   ("opraying", "mbt-ui", "4cb90988a54bf97435f3ad777e0238ca2201699e"),
   ("opraying", "mbt-reactive", "3ad250c1b55d257f25c9a27b3ce9a4872e52bdb5"),
