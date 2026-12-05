@@ -1,11 +1,11 @@
 import {
-  "texoport/motion/core",
+  "saiashirwad/motion/core",
   "moonbitlang/core/math",
+  "moonbitlang/core/set",
 }
 
 import {
-  "texoport/motion/io",
-  "moonbitlang/core/json",
+  "saiashirwad/motion/examples",
   "moonbitlang/core/double",
 } for "test"
 

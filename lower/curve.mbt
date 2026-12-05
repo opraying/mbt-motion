@@ -1,17 +1,28 @@
 ///|
-/// One level of a clock chain, as Core Animation timing: a span plays once
-/// from `begin` for `duration` and holds its ends; a loop repeats forever.
+/// One timing level, as a Core Animation group: a span plays once from
+/// `begin` for `duration` and holds its ends; a repeat is
+/// `@core.Repeat` (begin, period, count, autoreverse).
 #derive(Eq, Debug)
 pub(all) enum Level {
   Span(Double, Double)
-  Loop(Double)
+  Repeat(Double, Double, Double, Bool)
 }
 
 ///|
 pub fn Level::duration(self : Level) -> Double {
   match self {
     Span(_, duration) => duration
-    Loop(period) => period
+    Repeat(_, period, _, _) => period
+  }
+}
+
+///|
+/// Reading of the level for parent time `x`.
+pub fn Level::read(self : Level, x : Double) -> Double {
+  match self {
+    Span(begin, duration) => @core.clamp(x - begin, 0.0, duration)
+    Repeat(begin, period, count, reverse) =>
+      @core.Repeat::{ begin, period, count, reverse, }.read(x)
   }
 }
 
@@ -36,53 +47,6 @@ pub(all) struct Curve {
   times : Array[Double]
   values : Array[@core.Value]
   timings : Array[Timing]
-}
-
-///|
-/// Reading of the innermost clock is constant when the chain ends at a range
-/// input or passes through a zero-length span.
-pub fn chain(scene : @core.Scene, clock : String) -> Array[Level]? {
-  let levels = []
-  let mut id = clock
-  while id != @core.TIME {
-    match scene.clocks.get(id) {
-      Some(Span(parent, start, duration)) => {
-        if duration <= 0.0 {
-          return None
-        }
-        levels.push(Level::Span(start, duration))
-        id = parent
-      }
-      Some(Loop(parent, period)) => {
-        levels.push(Level::Loop(period))
-        id = parent
-      }
-      None => return None
-    }
-  }
-  levels.rev_in_place()
-  Some(levels)
-}
-
-///|
-fn solve_x(x1 : Double, x2 : Double, p : Double) -> Double {
-  if p <= 0.0 {
-    return 0.0
-  }
-  if p >= 1.0 {
-    return 1.0
-  }
-  let mut low = 0.0
-  let mut high = 1.0
-  for _ in 0..<40 {
-    let middle = (low + high) / 2.0
-    if @core.bezier(x1, x2, middle) < p {
-      low = middle
-    } else {
-      high = middle
-    }
-  }
-  (low + high) / 2.0
 }
 
 ///|
@@ -130,7 +94,14 @@ pub fn sub_ease(
   if p0 <= 0.0 && p1 >= 1.0 {
     return Some(Cubic(x1, y1, x2, y2))
   }
-  sub_curve(x1, y1, x2, y2, solve_x(x1, x2, p0), solve_x(x1, x2, p1))
+  sub_curve(
+    x1,
+    y1,
+    x2,
+    y2,
+    @core.solve_x(x1, x2, p0),
+    @core.solve_x(x1, x2, p1),
+  )
 }
 
 ///|
@@ -176,11 +147,12 @@ priv struct Piece {
 pub let instant : Double = 1.0e-6
 
 ///|
-/// Rewrites `keys` over the clock domain `[0, span]`. Raises when a clipped
-/// cubic segment cannot be expressed.
+/// Rewrites `keys` over the domain `[0, span]` of the innermost level.
+/// `None` when a segment cannot be expressed (springs, flat clipped cubics).
 pub fn keyframes(
-  property : @core.Property,
+  property : @core.Prop,
   keys : Array[@core.Key],
+  start : @core.Value,
   levels : Array[Level],
 ) -> Curve? {
   let span = levels[levels.length() - 1].duration()
@@ -191,8 +163,17 @@ pub fn keyframes(
     }
   }
   bounds.push(span)
-  let at = (u : Double) => @core.sample_keys(property, keys, u)
+  let at = (u : Double) => @core.sample_keys(property, keys, u, start)
+  let value = (k : @core.Key) => {
+    match k.value {
+      Start => start
+      Set(v) => v
+    }
+  }
   let discrete = property.is_discrete()
+  if keys.iter().any(k => k.ease is Spring(_)) {
+    return None
+  }
   let pieces : Array[Piece] = []
   for i in 0..<(bounds.length() - 1) {
     let u0 = bounds[i]
@@ -212,27 +193,28 @@ pub fn keyframes(
       timing: Linear,
     }
     let piece = if segment < 0 {
-      hold(keys[0].value)
+      hold(value(keys[0]))
     } else if segment >= keys.length() - 1 {
-      hold(keys[keys.length() - 1].value)
+      hold(value(keys[keys.length() - 1]))
     } else {
       let a = keys[segment]
       let b = keys[segment + 1]
       let progress = (u : Double) => (u - a.at) / (b.at - a.at)
-      match a.ease {
-        Step => hold(a.value)
-        _ if discrete => hold(b.value)
-        Linear => { u0, u1, first: at(u0), last: at(u1), timing: Linear, }
-        Cubic(x1, y1, x2, y2) =>
+      match (a.ease, a.ease.bezier()) {
+        (Hold, _) => hold(value(a))
+        _ if discrete => hold(value(b))
+        (Linear, _) => { u0, u1, first: at(u0), last: at(u1), timing: Linear, }
+        (_, Some((x1, y1, x2, y2))) =>
           match sub_ease(x1, y1, x2, y2, progress(u0), progress(u1)) {
             Some(timing) => {
               let eased = (u : Double) => {
-                @core.mix(a.value, b.value, @core.ease(a.ease, progress(u)))
+                @core.mix(value(a), value(b), a.ease.at(progress(u)))
               }
               { u0, u1, first: eased(u0), last: eased(u1), timing, }
             }
             None => return None
           }
+        _ => return None
       }
     }
     pieces.push(piece)

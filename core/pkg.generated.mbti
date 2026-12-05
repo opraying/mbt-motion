@@ -1,86 +1,265 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "texoport/motion/core"
+package "saiashirwad/motion/core"
 
 import {
   "moonbitlang/core/debug",
-  "moonbitlang/core/json",
+  "moonbitlang/core/set",
 }
 
 // Values
-pub const TIME : String = "time"
+pub fn align(Value, Value) -> (Value, Value)
 
 pub fn bezier(Double, Double, Double) -> Double
 
-pub fn clock_at(Scene, String, Double) -> Double
+pub let black : Color
 
-pub fn decode_scene(@json.Json) -> Scene raise DecodeError
+pub fn clamp_radius(Double, Double, Double) -> Double
 
-pub fn ease(Ease, Double) -> Double
+pub let clear : Color
 
-pub fn frame(Scene, Double) -> Frame
+pub fn compile(Clip) -> Timeline raise
+
+pub let cut : Blend
+
+pub let empty_timeline : Timeline
+
+pub fn frame(Scene, Array[Event], Double) -> Frame
 
 pub let identity : Matrix
 
 pub fn mix(Value, Value, Double) -> Value
 
-pub fn parse_scene(StringView) -> Scene raise DecodeError
+pub fn par(Array[Clip]) -> Clip
 
-pub let properties : ReadOnlyArray[Property]
+pub let props : ReadOnlyArray[Prop]
 
-pub fn range_value(Scene, String) -> Double?
+pub fn same_shape(Value, Value) -> Bool
 
-pub fn resolve(Scene, Binding) -> Binding?
+pub fn sample_keys(Prop, Array[Key], Double, Value) -> Value
 
-pub fn sample_keys(Property, Array[Key], Double) -> Value
+pub fn seq(Array[Clip]) -> Clip
 
-pub fn value(Scene, String, Property, Double) -> Value
+pub fn slot(Int32, Prop) -> Int32
+
+pub fn solve_x(Double, Double, Double) -> Double
+
+pub fn[T] stable_sort(Array[T], (T) -> Double) -> Unit
+
+pub fn stagger(Array[Clip], each? : Double) -> Clip
+
+pub fn wait(Double) -> Clip
+
+pub let white : Color
 
 // Errors
-#derive(@debug.Debug)
-pub(all) suberror DecodeError {
-  Invalid(String, String)
-}
-pub fn DecodeError::message(Self) -> String
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) enum Binding {
-  Const(Value)
-  Keys(String, Array[Key])
-  Match(String, Map[String, Binding], Binding?)
+pub(all) enum Action {
+  SetBool(Int32, Bool)
+  Toggle(Int32)
+  SetNumber(Int32, Double)
+  Fire(Int32)
+  SetChoice(Int32, Int32)
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Clock {
-  Span(String, Double, Double)
-  Loop(String, Double)
+pub(all) enum Align {
+  Left
+  Center
+  Right
 }
-pub fn Clock::parent(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Blend {
+  duration : Double
+  ease : Ease
+}
+pub fn Blend::length(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Cap {
+  Butt
+  Round
+  Square
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Clip {
+  Tween(node~ : Int32, prop~ : Prop, from~ : Value?, to~ : Value, duration~ : Double, ease~ : Ease)
+  Wait(Double)
+  Seq(Array[Clip])
+  Par(Array[Clip])
+  Stagger(Array[Clip], Double)
+  Loop(Clip, Int32?, Bool)
+  Delay(Double, Clip)
+}
+pub fn Clip::delay(Self, Double) -> Self
+pub fn Clip::duration(Self) -> Double
+pub fn Clip::repeat(Self, times? : Int32, reverse? : Bool) -> Self
+pub fn Clip::then(Self, Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Color {
+  r : Double
+  g : Double
+  b : Double
+  a : Double
+}
+pub fn Color::alpha(Self, Double) -> Self
+pub fn Color::hex(Int32, alpha? : Double) -> Self
+pub fn Color::rgba(Double, Double, Double, a? : Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Cond {
+  IsTrue(Int32)
+  IsFalse(Int32)
+  Above(Int32, Double)
+  Below(Int32, Double)
+  Fired(Int32)
+  Is(Int32, Int32)
+  IsNot(Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Contour {
+  mut start : (Double, Double)
+  segments : Array[Segment]
+  mut closed : Bool
+}
+pub fn Contour::end(Self) -> (Double, Double)
+
+pub(all) struct Drive {
+  input : Int32
+  target : DriveTarget
+}
+
+pub(all) enum DriveTarget {
+  SetProp(Int32, Prop, Value, Value, Ease)
+  Scrub(Timeline)
+  Label(Int32, (Double) -> String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Ease {
   Linear
-  Step
-  Cubic(Double, Double, Double, Double)
+  Hold
+  In
+  Out
+  InOut
+  InSine
+  OutSine
+  InOutSine
+  InQuad
+  OutQuad
+  InOutQuad
+  InCubic
+  OutCubic
+  InOutCubic
+  InQuart
+  OutQuart
+  InOutQuart
+  InExpo
+  OutExpo
+  InOutExpo
+  InBack
+  OutBack
+  InOutBack
+  Bezier(Double, Double, Double, Double)
+  Spring(Spring)
+}
+pub fn Ease::at(Self, Double, duration? : Double) -> Double
+pub fn Ease::bezier(Self) -> (Double, Double, Double, Double)?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Event {
+  at : Double
+  kind : EventKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EventKind {
+  Act(Action)
+  Pointer(PointerKind, Double, Double)
 }
 
 pub(all) struct Frame {
   time : Double
-  nodes : Map[String, NodeState]
-  order : Array[String]
+  nodes : Array[NodeFrame]
+  states : Array[(String, String)]
+  inputs : Array[(String, String)]
+}
+pub fn Frame::find(Self, String) -> NodeFrame?
+pub fn Frame::hit(Self, Double, Double) -> Array[Int32]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Gesture {
+  Enter
+  Leave
+  Down
+  Up
+  Click
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Input {
-  Choice(Array[String], String, Double, Ease)
-  Range(Double, Double, Double)
+pub(all) struct Input {
+  name : String
+  kind : InputKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InputKind {
+  BoolIn(Bool)
+  NumberIn(min~ : Double, max~ : Double, init~ : Double, smooth~ : Blend?)
+  TriggerIn
+  ChoiceIn(Array[String], Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Join {
+  Miter
+  Round
+  Bevel
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Key {
   at : Double
-  value : Value
+  value : KeyValue
   ease : Ease
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyValue {
+  Start
+  Set(Value)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Kind {
+  Group
+  Rect
+  Ellipse
+  Path
+  Text(TextStyle)
+  Image(String)
+  Replicator(Replicator)
+}
+pub fn Kind::name(Self) -> String
+
+#derive(@debug.Debug)
+pub(all) struct Layer {
+  name : String
+  states : Array[State]
+  initial : Int32
+  transitions : Array[Transition]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Listener {
+  node : Int32
+  on : Gesture
+  actions : Array[Action]
 }
 
 #derive(Eq, @debug.Debug)
@@ -92,83 +271,286 @@ pub(all) struct Matrix {
   e : Double
   f : Double
 }
+pub fn Matrix::apply(Self, Double, Double) -> (Double, Double)
+pub fn Matrix::invert(Self) -> Self?
 pub fn Matrix::multiply(Self, Self) -> Self
-pub fn Matrix::pose((Double, Double), Double, (Double, Double)) -> Self
-
-#derive(Eq, @debug.Debug)
-pub(all) enum Node {
-  Group(Array[String])
-  Rect
-  Ellipse
-  Path(Array[(Double, Double)], Bool)
-  Text(String, Double, Double)
-  Image(String)
-  Hole
-}
-pub fn Node::kind(Self) -> String
+pub fn Matrix::rotate_scale(Double, Double, Double) -> Self
+pub fn Matrix::translate(Double, Double) -> Self
 
 #derive(@debug.Debug)
-pub(all) struct NodeState {
-  id : String
-  kind : String
+pub(all) struct Node {
+  name : String
+  kind : Kind
+  children : Array[Int32]
+  base : Map[Prop, Value]
+  mut parent : Int32?
+  mut cap : Cap
+  mut join : Join
+  mut z : Int32
+  mut mask : Int32?
+  mut clip : Bool
+}
+pub fn Node::base_value(Self, Prop) -> Value
+pub fn Node::new(String, Kind) -> Self
+
+#derive(@debug.Debug)
+pub(all) struct NodeFrame {
+  key : String
+  node : Int32
+  kind : Kind
+  parent : Int32?
+  mask_of : Int32?
+  instance : Int32
   matrix : Matrix
   world : Matrix
-  local_opacity : Double
   opacity : Double
+  world_opacity : Double
+  shown : Bool
   visible : Bool
+  position : (Double, Double)
+  anchor : (Double, Double)
+  rotation : Double
+  scale : (Double, Double)
   size : (Double, Double)
-  fill : (Double, Double, Double, Double)
   radius : Double
+  fill : Paint
+  stroke : Color
   stroke_width : Double
-  stroke_color : (Double, Double, Double, Double)
-  content : String?
+  dashes : Array[Double]
+  dash_phase : Double
+  trim : (Double, Double)
+  shadow : Shadow
+  path : Path
+  content : String
+  tint : Color
+  cap : Cap
+  join : Join
+  clip : Bool
 }
+pub fn NodeFrame::contains(Self, Double, Double) -> Bool
 
-#derive(Eq, Hash, @debug.Debug)
-pub(all) enum Property {
-  Offset
-  Rotate
-  Scale
-  Opacity
-  Size
-  Fill
-  Radius
-  StrokeWidth
-  StrokeColor
-  Visible
-  Content
+#derive(@debug.Debug)
+pub(all) struct OneShot {
+  trigger : Int32
+  timeline : Timeline
 }
-pub fn Property::default_value(Self) -> Value
-pub fn Property::is_discrete(Self) -> Bool
-pub fn Property::name(Self) -> String
-pub fn Property::parse(String) -> Self?
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Paint {
+  Solid(Color)
+  Linear(start~ : (Double, Double), end~ : (Double, Double), stops~ : Array[Stop])
+  Radial(center~ : (Double, Double), radius~ : (Double, Double), stops~ : Array[Stop])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Path {
+  contours : Array[Contour]
+}
+pub fn Path::close(Self) -> Self
+pub fn Path::compatible(Self, Self) -> (Self, Self)
+pub fn Path::contains(Self, Double, Double) -> Bool
+pub fn Path::cubic_to(Self, Double, Double, Double, Double, Double, Double) -> Self
+pub fn Path::distance(Self, Double, Double) -> Double
+pub fn Path::flatten(Self, steps? : Int32) -> Array[Array[(Double, Double)]]
+pub fn Path::line_to(Self, Double, Double) -> Self
+pub fn Path::move_to(Self, Double, Double) -> Self
+pub fn Path::new() -> Self
+pub fn Path::oval(Double, Double) -> Self
+pub fn Path::polygon(Array[(Double, Double)], closed? : Bool) -> Self
+pub fn Path::quad_to(Self, Double, Double, Double, Double) -> Self
+pub fn Path::round_rect(Double, Double, Double) -> Self
+pub fn Path::same_structure(Self, Self) -> Bool
+
+pub struct Player {
+  scene : Scene
+  // private fields
+}
+pub fn Player::frame(Self, Double) -> Frame
+pub fn Player::input(Self, Int32, Double) -> Double
+pub fn Player::input_text(Self, Int32, Double) -> String
+pub fn Player::new(Scene) -> Self
+pub fn Player::send(Self, Event) -> Unit
+pub fn Player::smoothed(Self, Int32, Double) -> Double
+pub fn Player::states(Self, Double) -> Array[(String, String)]
+pub fn Player::value(Self, Int32, Prop, Double) -> Value
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PointerKind {
+  Move
+  Press
+  Release
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Prop {
+  Position
+  Anchor
+  Rotation
+  ScaleX
+  ScaleY
+  Opacity
+  Visible
+  Size
+  CornerRadius
+  Fill
+  Stroke
+  StrokeWidth
+  Dashes
+  DashPhase
+  TrimStart
+  TrimEnd
+  ShadowColor
+  ShadowOpacity
+  ShadowRadius
+  ShadowOffset
+  Content
+  Shape
+}
+pub fn Prop::default_value(Self) -> Value
+pub fn Prop::index(Self) -> Int32
+pub fn Prop::is_discrete(Self) -> Bool
+pub fn Prop::name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Repeat {
+  begin : Double
+  period : Double
+  count : Double
+  reverse : Bool
+}
+pub fn Repeat::read(Self, Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Replicator {
+  count : Int32
+  offset : (Double, Double)
+  rotation : Double
+  scale : (Double, Double)
+  delay : Double
+  color : Color
+  color_step : (Double, Double, Double, Double)
+}
+
 pub(all) struct Scene {
   size : (Double, Double)
-  duration : Double
-  root : String
-  nodes : Map[String, Node]
-  bindings : Map[String, Map[Property, Binding]]
-  clocks : Map[String, Clock]
-  inputs : Map[String, Input]
-  parents : Map[String, String]
+  background : Color
+  nodes : Array[Node]
+  autoplay : Timeline
+  inputs : Array[Input]
+  layers : Array[Layer]
+  drives : Array[Drive]
+  listeners : Array[Listener]
+  oneshots : Array[OneShot]
 }
-pub fn Scene::binding(Self, String, Property) -> Binding?
+pub fn Scene::dynamic_slots(Self) -> @set.Set[Int32]
+pub fn Scene::sorted_children(Self, Int32) -> Array[Int32]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Segment {
+  Line(Double, Double)
+  Cubic(Double, Double, Double, Double, Double, Double)
+}
+pub fn Segment::end(Self) -> (Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Shadow {
+  color : Color
+  opacity : Double
+  radius : Double
+  offset : (Double, Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Spring {
+  stiffness : Double
+  damping : Double
+  mass : Double
+  velocity : Double
+}
+pub fn Spring::motion(Self, Double, Double, Double) -> (Double, Double)
+pub fn Spring::new(stiffness? : Double, damping? : Double, mass? : Double, velocity? : Double) -> Self
+pub fn Spring::progress(Self, Double) -> Double
+pub fn Spring::settling(Self, epsilon? : Double) -> Double
+pub fn Spring::with_bounce(duration? : Double, bounce? : Double, velocity? : Double) -> Self
+
+#derive(@debug.Debug)
+pub(all) struct State {
+  name : String
+  set : Array[Target]
+  play : Timeline?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stop {
+  at : Double
+  color : Color
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Target {
+  node : Int32
+  prop : Prop
+  value : Value
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextStyle {
+  font : String
+  size : Double
+  weight : Double
+  align : Align
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Timeline {
+  duration : Double
+  tracks : Array[Track]
+  index : Map[Int32, Array[Int32]]
+}
+pub fn Timeline::sample(Self, Int32, Prop, Double, Value) -> Value?
+pub fn Timeline::touches(Self, Int32, Prop) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Track {
+  node : Int32
+  prop : Prop
+  levels : Array[Repeat]
+  keys : Array[Key]
+  begins : Double
+}
+pub fn Track::reading(Self, Double) -> Double
+pub fn Track::value_at(Self, Double, Value) -> Value
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Transition {
+  from : Int32?
+  to : Int32
+  when : Array[Cond]
+  after : Double?
+  blend : Blend
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Value {
   Num(Double)
   Vec(Double, Double)
-  Color(Double, Double, Double, Double)
+  Color(Color)
+  Paint(Paint)
+  Path(Path)
   Flag(Bool)
   Text(String)
+  Dashes(Array[Double])
 }
-pub fn Value::color(Self) -> (Double, Double, Double, Double)
+pub fn Value::color(Self) -> Color
+pub fn Value::components(Self) -> Array[Double]?
+pub fn Value::dashes(Self) -> Array[Double]
 pub fn Value::flag(Self) -> Bool
 pub fn Value::num(Self) -> Double
+pub fn Value::paint(Self) -> Paint
+pub fn Value::path(Self) -> Path
 pub fn Value::text(Self) -> String
 pub fn Value::vec(Self) -> (Double, Double)
+pub fn Value::with_components(Self, ArrayView[Double]) -> Self
 
 // Type aliases
 

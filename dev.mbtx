@@ -26,7 +26,7 @@ let native_pkgs : Array[String] = [
 let pure_pkgs : Array[String] = ["core", "lower", "io"]
 
 ///|
-let demo_exe : String = "_build/native/release/build/texoport/motion/macos/demo/demo.exe"
+let demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/demo/demo.exe"
 
 ///|
 fn fail(msg : String) -> Unit {

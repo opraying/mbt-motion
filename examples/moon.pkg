@@ -1,0 +1,10 @@
+import {
+  "saiashirwad/motion/motion",
+}
+
+import {
+  "saiashirwad/motion/core",
+  "moonbitlang/core/cmp",
+} for "test"
+
+supported_targets = "native+js"

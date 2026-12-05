@@ -1,10 +1,10 @@
 import {
-  "moonbitlang/core/json",
   "moonbitlang/core/math",
+  "moonbitlang/core/set",
 }
 
 import {
-  "texoport/motion/io",
+  "moonbitlang/core/cmp",
 } for "test"
 
 supported_targets = "native+js"

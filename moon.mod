@@ -1,4 +1,4 @@
-name = "texoport/motion"
+name = "saiashirwad/motion"
 
 version = "0.1.0"
 

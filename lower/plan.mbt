@@ -1,46 +1,76 @@
 ///|
-/// A Core Animation layer property driven by one or more IR properties.
+/// A Core Animation layer property.
 #derive(Eq, Hash, Debug)
 pub(all) enum Channel {
   Position
+  Anchor
   Rotation
   ScaleX
   ScaleY
   Opacity
+  Hidden
   Bounds
   Outline
   Fill
+  Gradient
   Stroke
   LineWidth
-  Hidden
+  StrokeStart
+  StrokeEnd
+  Dashes
+  DashPhase
+  ShadowColor
+  ShadowOpacity
+  ShadowRadius
+  ShadowOffset
   Words
 }
 
 ///|
-/// Key path of the channel on a layer of the given node kind.
-pub fn Channel::key_path(self : Channel, node : @core.Node) -> String {
+/// Key path of the channel on a layer of the given kind.
+pub fn Channel::key_path(self : Channel, kind : @core.Kind) -> String {
   match self {
     Position => "position"
+    Anchor => "anchorPoint"
     Rotation => "transform.rotation.z"
     ScaleX => "transform.scale.x"
     ScaleY => "transform.scale.y"
     Opacity => "opacity"
+    Hidden => "hidden"
     Bounds => "bounds.size"
     Outline => "path"
-    Fill => if node is Text(_, _, _) { "foregroundColor" } else { "fillColor" }
+    Fill => if kind is Text(_) { "foregroundColor" } else { "fillColor" }
+    Gradient => "colors"
     Stroke => "strokeColor"
     LineWidth => "lineWidth"
-    Hidden => "hidden"
+    StrokeStart => "strokeStart"
+    StrokeEnd => "strokeEnd"
+    Dashes => "lineDashPattern"
+    DashPhase => "lineDashPhase"
+    ShadowColor => "shadowColor"
+    ShadowOpacity => "shadowOpacity"
+    ShadowRadius => "shadowRadius"
+    ShadowOffset => "shadowOffset"
     Words => "string"
   }
 }
 
 ///|
-/// The outline of a rect or ellipse in its layer's bounds `[0, w] x [0, h]`.
+/// A shape layer's outline in its bounds `[0, w] x [0, h]`.
 #derive(Eq, Debug)
 pub(all) enum Geometry {
   RoundRect(Double, Double, Double)
   Oval(Double, Double)
+  Curve(@core.Path)
+}
+
+///|
+pub fn Geometry::path(self : Geometry) -> @core.Path {
+  match self {
+    RoundRect(w, h, r) => @core.Path::round_rect(w, h, r)
+    Oval(w, h) => @core.Path::oval(w, h)
+    Curve(p) => p
+  }
 }
 
 ///|
@@ -52,13 +82,15 @@ pub(all) enum Sample {
   Flag(Bool)
   Text(String)
   Shape(Geometry)
+  Paint(@core.Paint)
+  List(Array[Double])
 }
 
 ///|
-/// One native animation: keyframes of one channel under a clock chain.
+/// One native animation: keyframes of one channel under nested levels.
 #derive(Debug)
 pub(all) struct Track {
-  node : String
+  node : Int32
   channel : Channel
   levels : Array[Level]
   discrete : Bool
@@ -68,105 +100,100 @@ pub(all) struct Track {
 }
 
 ///|
-/// Everything a scene needs natively. `unsupported` lists what cannot be
-/// lowered exactly; such a scene must be driven by the sampler instead.
+/// Native tracks for the autoplay timeline, and why the other animated
+/// properties are left to the sampler.
 pub(all) struct Plan {
   tracks : Array[Track]
-  unsupported : Array[String]
-  notes : Array[String]
+  sampled : Array[String]
 }
 
 ///|
 priv enum Source {
   Fixed(@core.Value)
   Animated(Curve)
+  Sampled(String)
+}
+
+///|
+fn replicated(scene : @core.Scene) -> @set.Set[Int32] {
+  let out = @set.Set([])
+  fn mark(id : Int32) {
+    out.insert(id)
+    for c in scene.nodes[id].children {
+      mark(c)
+    }
+  }
+
+  for node in scene.nodes {
+    if node.kind is Replicator(_) {
+      for c in node.children {
+        mark(c)
+      }
+    }
+  }
+  out
 }
 
 ///|
 fn source(
   scene : @core.Scene,
-  node : String,
-  property : @core.Property,
-  problems : Array[String],
+  dynamic : @set.Set[Int32],
+  copies : @set.Set[Int32],
+  node : Int32,
+  prop : @core.Prop,
 ) -> Source {
-  let fixed = () => Fixed(@core.value(scene, node, property, 0.0))
-  let binding = match scene.binding(node, property) {
-    Some(b) => @core.resolve(scene, b)
-    None => None
-  }
-  guard binding is Some(Keys(clock, keys)) else {
-    if property is Size &&
-      binding is None &&
-      scene.nodes.get(node) is Some(Text(_, _, _)) {
-      return derived_text_size(scene, node, problems)
+  let base = scene.nodes[node].base_value(prop)
+  let s = @core.slot(node, prop)
+  guard scene.autoplay.index.get(s) is Some(ids) else {
+    return if dynamic.contains(s) {
+      Sampled("state machine")
+    } else {
+      Fixed(base)
     }
-    return fixed()
   }
-  guard chain(scene, clock) is Some(levels) else { return fixed() }
+  if dynamic.contains(s) {
+    return Sampled("state machine")
+  }
+  if copies.contains(node) {
+    return Sampled("replicated")
+  }
+  if ids.length() > 1 {
+    return Sampled("animated in several loops")
+  }
+  let track = scene.autoplay.tracks[ids[0]]
+  if prop is Fill &&
+    track.keys.iter().any(k => !(k.value is (Start | Set(Paint(Solid(_)))))) {
+    return Sampled("gradient")
+  }
+  if prop is Dashes {
+    return Sampled("dash pattern")
+  }
+  let levels : Array[Level] = track.levels.map(r => {
+    Level::Repeat(r.begin, r.period, r.count, r.reverse)
+  })
   if levels.is_empty() {
-    let last = keys[keys.length() - 1].at
+    let last = track.keys[track.keys.length() - 1].at
     if last <= 0.0 {
-      return fixed()
+      return Fixed(@core.sample_keys(prop, track.keys, 1.0, base))
     }
-    levels.push(Span(0.0, last + 1.0))
+    levels.push(Span(0.0, last))
   }
-  match keyframes(property, keys, levels) {
+  match keyframes(prop, track.keys, base, levels) {
     Some(curve) => Animated(curve)
-    None => {
-      problems.push(
-        "\{node}.\{property.name()}: a clipped cubic segment has no timing function",
+    None =>
+      Sampled(
+        if track.keys.iter().any(k => k.ease is Spring(_)) {
+          "spring"
+        } else {
+          "clipped cubic with no timing function"
+        },
       )
-      fixed()
-    }
-  }
-}
-
-///|
-fn derived_text_size(
-  scene : @core.Scene,
-  node : String,
-  problems : Array[String],
-) -> Source {
-  guard scene.nodes.get(node) is Some(Text(_, font_size, _)) else {
-    return Fixed(@core.value(scene, node, Size, 0.0))
-  }
-  match source(scene, node, Content, problems) {
-    Fixed(_) => Fixed(@core.value(scene, node, Size, 0.0))
-    Animated(curve) => {
-      let values = curve.values.map(v => {
-        guard v is Text(s) else { v }
-        @core.Value::Vec(
-          s.length().to_double() * font_size * 0.56,
-          font_size * 1.25,
-        )
-      })
-      Animated({ ..curve, values, })
-    }
-  }
-}
-
-///|
-fn color_sample(v : @core.Value) -> Sample {
-  let (r, g, b, a) = v.color()
-  Rgba(r, g, b, a)
-}
-
-///|
-/// Corner radius as a canvas `roundRect` draws it: never past half a side.
-pub fn clamp_radius(w : Double, h : Double, r : Double) -> Double {
-  let limit = (if w < h { w } else { h }) / 2.0
-  if r > limit {
-    limit
-  } else if r < 0.0 {
-    0.0
-  } else {
-    r
   }
 }
 
 ///|
 fn track(
-  node : String,
+  node : Int32,
   channel : Channel,
   curve : Curve,
   f : (@core.Value) -> Sample,
@@ -222,13 +249,13 @@ fn crossings(timing : Timing, y : Double) -> Array[Double] {
 }
 
 ///|
-/// A rect or ellipse outline, `(w, h, r)` per keyframe. Canvas clamps the
-/// radius to half the shorter side, which bends the outline where the clamp
-/// starts or stops. Each such point becomes a keyframe, so the outline stays
-/// linear between keyframes and the native path animation is exact.
+/// A rect or ellipse outline, `(w, h, r)` per keyframe. The radius clamp
+/// bends the outline where it starts or stops; each bend becomes a keyframe
+/// so the outline is linear between keyframes and native path animation is
+/// exact.
 fn outline_track(
-  id : String,
-  node : @core.Node,
+  id : Int32,
+  rect : Bool,
   levels : Array[Level],
   times : Array[Double],
   params : Array[(Double, Double, Double)],
@@ -246,7 +273,7 @@ fn outline_track(
   for i in 0..<timings.length() {
     let (p0, p1, t0, t1) = (params[i], params[i + 1], times[i], times[i + 1])
     let kinks = []
-    if node is Rect && p0 != p1 {
+    if rect && p0 != p1 {
       let gs = [
         (p : (Double, Double, Double)) => p.2 - p.0 / 2.0,
         (p : (Double, Double, Double)) => p.2 - p.1 / 2.0,
@@ -289,7 +316,7 @@ fn outline_track(
         Some(timing) => out_timings.push(timing)
         None => {
           problems.push(
-            "\{id}: outline bends inside a flat stretch of its easing",
+            "node \{id}: outline bends inside a flat stretch of its easing",
           )
           out_timings.push(Linear)
         }
@@ -305,8 +332,8 @@ fn outline_track(
     values: out_params.map(p => {
       let (w, h, r) = p
       Shape(
-        if node is Rect {
-          RoundRect(w, h, clamp_radius(w, h, r))
+        if rect {
+          RoundRect(w, h, @core.clamp_radius(w, h, r))
         } else {
           Oval(w, h)
         },
@@ -317,74 +344,17 @@ fn outline_track(
 }
 
 ///|
-fn outline(
-  id : String,
-  node : @core.Node,
-  size : Source,
-  radius : Source,
-  plan : Plan,
-) -> Unit {
-  let push = (c : Curve, params : Array[(Double, Double, Double)]) => {
-    plan.tracks.push(
-      outline_track(
-        id,
-        node,
-        c.levels,
-        c.times,
-        params,
-        c.timings,
-        plan.unsupported,
-      ),
-    )
-  }
-  let r_of = (s : Source) => {
-    match s {
-      Fixed(v) => v.num()
-      Animated(_) => 0.0
-    }
-  }
-  match (node, size, radius) {
-    (Ellipse, Animated(c), _) | (Rect, Animated(c), Fixed(_)) =>
-      push(
-        c,
-        c.values.map(v => {
-          let (w, h) = v.vec()
-          (w, h, r_of(radius))
-        }),
-      )
-    (Rect, Fixed(s), Animated(c)) => {
-      let (w, h) = s.vec()
-      push(c, c.values.map(v => (w, h, v.num())))
-    }
-    (Rect, Animated(sc), Animated(rc)) =>
-      if same_timing(sc, rc) {
-        push(
-          sc,
-          sc.values.mapi((i, v) => {
-            let (w, h) = v.vec()
-            (w, h, rc.values[i].num())
-          }),
-        )
-      } else {
-        plan.unsupported.push(
-          "\{id}: size and radius animate on different keyframes; the outline is not linear between them",
-        )
-      }
-    _ => ()
-  }
-}
-
-///|
 /// Largest change one keyframe segment may make, per channel. Core Animation
 /// snaps a segment to its end value when its local progress is within about
 /// 1e-3 of an end (measured on macOS), so a segment that moves `d` can be
 /// off by ~1e-3 * d next to a keyframe. Splitting bounds that error.
 fn step_of(channel : Channel) -> Double {
   match channel {
-    Position | Bounds | Outline => 2.0
-    LineWidth => 0.2
-    Rotation | ScaleX | ScaleY | Opacity | Fill | Stroke => 0.02
-    Hidden | Words => 1.0 / 0.0
+    Position | Bounds | Outline | ShadowOffset => 2.0
+    LineWidth | ShadowRadius | DashPhase => 0.2
+    Anchor | Rotation | ScaleX | ScaleY | Opacity | Fill | Stroke => 0.02
+    StrokeStart | StrokeEnd | ShadowOpacity | ShadowColor => 0.02
+    Hidden | Words | Gradient | Dashes => 1.0 / 0.0
   }
 }
 
@@ -402,12 +372,20 @@ fn spread(a : Sample, b : Sample) -> Double {
     (Shape(RoundRect(w0, h0, r0)), Shape(RoundRect(w1, h1, r1))) =>
       most([d(w0, w1), d(h0, h1), d(r0, r1)])
     (Shape(Oval(w0, h0)), Shape(Oval(w1, h1))) => most([d(w0, w1), d(h0, h1)])
+    (Shape(Curve(p)), Shape(Curve(q))) =>
+      match
+        (@core.Value::Path(p).components(), @core.Value::Path(q).components()) {
+        (Some(x), Some(y)) if x.length() == y.length() =>
+          most(Array::makei(x.length(), i => d(x[i], y[i])))
+        _ => 0.0
+      }
     _ => 0.0
   }
 }
 
 ///|
-/// `a + (b - a) * u` per component; outlines interpolate their parameters.
+/// `a + (b - a) * u` per component; outlines interpolate their parameters
+/// (or points), as Core Animation does.
 pub fn Sample::lerp(a : Sample, b : Sample, u : Double) -> Sample {
   let l = (x : Double, y : Double) => x + (y - x) * u
   match (a, b) {
@@ -419,6 +397,8 @@ pub fn Sample::lerp(a : Sample, b : Sample, u : Double) -> Sample {
       Shape(RoundRect(l(w0, w1), l(h0, h1), l(r0, r1)))
     (Shape(Oval(w0, h0)), Shape(Oval(w1, h1))) =>
       Shape(Oval(l(w0, w1), l(h0, h1)))
+    (Shape(Curve(p)), Shape(Curve(q))) =>
+      Shape(Curve(@core.mix(Path(p), Path(q), u).path()))
     _ => if u < 1.0 { a } else { b }
   }
 }
@@ -497,116 +477,209 @@ pub fn subdivide(track : Track) -> Track {
 }
 
 ///|
-/// Lowers every keys binding of the scene to native tracks.
+fn color_sample(c : @core.Color) -> Sample {
+  Rgba(c.r, c.g, c.b, c.a)
+}
+
+///|
+/// Lowers the autoplay timeline. Properties that cannot be lowered exactly,
+/// or that the state machine, drives or one-shots also write, are listed in
+/// `sampled` and left to the sampler.
 pub fn plan(scene : @core.Scene) -> Plan {
-  let plan = { tracks: [], unsupported: [], notes: [], }
+  let plan = { tracks: [], sampled: [], }
+  let dynamic = scene.dynamic_slots()
+  let copies = replicated(scene)
   for id, node in scene.nodes {
-    let at = (p : @core.Property) => source(scene, id, p, plan.unsupported)
+    let at = (p : @core.Prop) => source(scene, dynamic, copies, id, p)
+    let note = (p : @core.Prop, s : Source) => {
+      if s is Sampled(why) {
+        plan.sampled.push("\{node.name}.\{p.name()}: \{why}")
+      }
+    }
     let add = (channel : Channel, s : Source, f : (@core.Value) -> Sample) => {
       if s is Animated(curve) {
         plan.tracks.push(track(id, channel, curve, f))
       }
     }
-    add(Position, at(Offset), v => {
+    let each = (p : @core.Prop, channel : Channel, f : (@core.Value) -> Sample) => {
+      let s = at(p)
+      note(p, s)
+      add(channel, s, f)
+    }
+    let scalar = (v : @core.Value) => Sample::Scalar(v.num())
+    let point = (v : @core.Value) => {
       let (x, y) = v.vec()
-      Point(x, y)
-    })
-    add(Rotation, at(Rotate), v => Scalar(v.num() * @math.PI / 180.0))
-    let scale = at(Scale)
-    add(ScaleX, scale, v => Scalar(v.vec().0))
-    add(ScaleY, scale, v => Scalar(v.vec().1))
-    add(Opacity, at(Opacity), v => Scalar(v.num()))
-    add(Hidden, at(Visible), v => Flag(!v.flag()))
-    match node {
-      Group(_) => ()
-      Rect | Ellipse | Path(_, _) => {
-        if !(node is Path(_, _)) {
-          let size = at(Size)
-          add(Bounds, size, v => {
-            let (w, h) = v.vec()
-            Point(w, h)
-          })
-          outline(id, node, size, at(Radius), plan)
+      Sample::Point(x, y)
+    }
+    each(Position, Position, point)
+    each(Anchor, Anchor, point)
+    each(Opacity, Opacity, scalar)
+    each(Visible, Hidden, v => Flag(!v.flag()))
+    let pose = [at(Rotation), at(ScaleX), at(ScaleY)]
+    if pose.iter().any(s => s is Sampled(_)) {
+      for p in [@core.Prop::Rotation, ScaleX, ScaleY] {
+        note(
+          p,
+          if at(p) is Sampled(_) {
+            at(p)
+          } else {
+            Sampled("transform sampled")
+          },
+        )
+      }
+    } else {
+      add(Rotation, pose[0], v => Scalar(v.num() * @math.PI / 180.0))
+      add(ScaleX, pose[1], scalar)
+      add(ScaleY, pose[2], scalar)
+    }
+    each(ShadowColor, ShadowColor, v => color_sample(v.color()))
+    each(ShadowOpacity, ShadowOpacity, scalar)
+    each(ShadowRadius, ShadowRadius, scalar)
+    each(ShadowOffset, ShadowOffset, point)
+    let size = at(Size)
+    let radius = at(CornerRadius)
+    match node.kind {
+      Rect | Ellipse => {
+        let rect = node.kind is Rect
+        let sampled = size is Sampled(_) || (rect && radius is Sampled(_))
+        if sampled {
+          note(
+            Size,
+            if size is Sampled(_) {
+              size
+            } else {
+              Sampled("outline sampled")
+            },
+          )
+          if rect {
+            note(
+              CornerRadius,
+              if radius is Sampled(_) {
+                radius
+              } else {
+                Sampled("outline sampled")
+              },
+            )
+          }
+        } else {
+          add(Bounds, size, point)
+          let fixed_r = match radius {
+            Fixed(v) => v.num()
+            _ => 0.0
+          }
+          let push = (c : Curve, params : Array[(Double, Double, Double)]) => {
+            plan.tracks.push(
+              outline_track(
+                id,
+                rect,
+                c.levels,
+                c.times,
+                params,
+                c.timings,
+                plan.sampled,
+              ),
+            )
+          }
+          match (size, radius) {
+            (Animated(c), Fixed(_)) | (Animated(c), _) if !rect =>
+              push(c, c.values.map(v => (v.vec().0, v.vec().1, fixed_r)))
+            (Fixed(s), Animated(c)) if rect => {
+              let (w, h) = s.vec()
+              push(c, c.values.map(v => (w, h, v.num())))
+            }
+            (Animated(sc), Animated(rc)) if rect =>
+              if same_timing(sc, rc) {
+                push(
+                  sc,
+                  sc.values.mapi((i, v) => {
+                    (v.vec().0, v.vec().1, rc.values[i].num())
+                  }),
+                )
+              } else {
+                plan.sampled.push(
+                  "\{node.name}.size: size and radius animate on different keyframes",
+                )
+              }
+            _ => ()
+          }
         }
-        add(Fill, at(Fill), color_sample)
-        add(Stroke, at(StrokeColor), color_sample)
-        add(LineWidth, at(StrokeWidth), v => Scalar(v.num()))
       }
-      Text(_, _, _) => {
-        add(Fill, at(Fill), color_sample)
-        add(Words, at(Content), v => Text(v.text()))
+      _ => {
+        note(Size, size)
+        add(Bounds, size, point)
       }
-      Image(src) => {
-        add(Bounds, at(Size), v => {
-          let (w, h) = v.vec()
-          Point(w, h)
-        })
-        plan.notes.push("\{id}: image \{src} is not drawn (unsupported)")
+    }
+    match node.kind {
+      Rect | Ellipse | Path => {
+        each(Fill, Fill, v => color_sample(v.color()))
+        each(Stroke, Stroke, v => color_sample(v.color()))
+        each(StrokeWidth, LineWidth, scalar)
+        each(TrimStart, StrokeStart, scalar)
+        each(TrimEnd, StrokeEnd, scalar)
+        each(DashPhase, DashPhase, scalar)
+        note(Dashes, at(Dashes))
+        if node.kind is Path {
+          each(Shape, Outline, v => Shape(Curve(v.path())))
+        }
       }
-      Hole => ()
+      Text(_) => {
+        each(Fill, Fill, v => color_sample(v.color()))
+        each(Content, Words, v => Text(v.text()))
+      }
+      _ => ()
     }
   }
-  let texts = scene.nodes.values().filter(n => n is Text(_, _, _)).count()
-  if texts > 0 {
-    plan.notes.push(
-      "\{texts} text nodes use CATextLayer in a fixed wide box: glyph metrics differ from canvas and text size is not rendered",
-    )
-  }
-  let tracks = plan.tracks.map(subdivide)
-  { ..plan, tracks, }
+  { tracks: plan.tracks.map(subdivide), sampled: plan.sampled, }
 }
 
 ///|
-/// What every channel of node `id` should read at frame time `t`, straight
-/// from the core evaluator. Used by the sampler and by verification.
-pub fn expected(
-  scene : @core.Scene,
-  frame : @core.Frame,
-  id : String,
-) -> Array[(Channel, Sample)] {
-  let state = frame.nodes[id]
-  let node = scene.nodes[id]
-  let rotate = @core.value(scene, id, Rotate, frame.time).num()
-  let (sx, sy) = @core.value(scene, id, Scale, frame.time).vec()
-  let visible = @core.value(scene, id, Visible, frame.time).flag()
+/// Every channel of a frame node as Core Animation should show it. Used by
+/// the sampler and by verification. Colours include the replicator tint.
+pub fn expected(n : @core.NodeFrame) -> Array[(Channel, Sample)] {
+  let tint = (c : @core.Color) => {
+    Sample::Rgba(c.r * n.tint.r, c.g * n.tint.g, c.b * n.tint.b, c.a * n.tint.a)
+  }
   let out : Array[(Channel, Sample)] = [
-    (Position, Point(state.matrix.e, state.matrix.f)),
-    (Rotation, Scalar(rotate * @math.PI / 180.0)),
-    (ScaleX, Scalar(sx)),
-    (ScaleY, Scalar(sy)),
-    (Opacity, Scalar(state.local_opacity)),
-    (Hidden, Flag(!visible)),
+    (Position, Point(n.position.0, n.position.1)),
+    (Anchor, Point(n.anchor.0, n.anchor.1)),
+    (Rotation, Scalar(n.rotation * @math.PI / 180.0)),
+    (ScaleX, Scalar(n.scale.0)),
+    (ScaleY, Scalar(n.scale.1)),
+    (Opacity, Scalar(n.opacity)),
+    (Hidden, Flag(!n.shown)),
+    (Bounds, Point(n.size.0, n.size.1)),
+    (ShadowColor, tint(n.shadow.color)),
+    (ShadowOpacity, Scalar(n.shadow.opacity)),
+    (ShadowRadius, Scalar(n.shadow.radius)),
+    (ShadowOffset, Point(n.shadow.offset.0, n.shadow.offset.1)),
   ]
-  let (w, h) = state.size
-  let (r, g, b, a) = state.fill
-  let (sr, sg, sb, sa) = state.stroke_color
-  match node {
-    Rect | Ellipse | Path(_, _) => {
-      if !(node is Path(_, _)) {
-        out.push((Bounds, Point(w, h)))
-        out.push(
-          (
-            Outline,
-            Shape(
-              if node is Rect {
-                RoundRect(w, h, clamp_radius(w, h, state.radius))
-              } else {
-                Oval(w, h)
-              },
-            ),
-          ),
-        )
+  let (w, h) = n.size
+  let fill = match n.fill {
+    Solid(c) => tint(c)
+    _ => tint(@core.clear)
+  }
+  match n.kind {
+    Rect | Ellipse | Path => {
+      let geometry : Geometry = match n.kind {
+        Rect => RoundRect(w, h, @core.clamp_radius(w, h, n.radius))
+        Ellipse => Oval(w, h)
+        _ => Curve(n.path)
       }
-      out.push((Fill, Rgba(r, g, b, a)))
-      out.push((LineWidth, Scalar(state.stroke_width)))
-      out.push((Stroke, Rgba(sr, sg, sb, sa)))
+      out.push((Outline, Shape(geometry)))
+      out.push((Fill, fill))
+      out.push((Gradient, Paint(n.fill)))
+      out.push((LineWidth, Scalar(n.stroke_width)))
+      out.push((Stroke, tint(n.stroke)))
+      out.push((StrokeStart, Scalar(n.trim.0)))
+      out.push((StrokeEnd, Scalar(n.trim.1)))
+      out.push((Dashes, List(n.dashes)))
+      out.push((DashPhase, Scalar(n.dash_phase)))
     }
-    Text(_, _, _) => {
-      out.push((Fill, Rgba(r, g, b, a)))
-      out.push((Words, Text(state.content.unwrap_or(""))))
+    Text(_) => {
+      out.push((Fill, fill))
+      out.push((Words, Text(n.content)))
     }
-    Image(_) | Hole => out.push((Bounds, Point(w, h)))
-    Group(_) => ()
+    _ => ()
   }
   out
 }

@@ -1,0 +1,55 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "saiashirwad/motion/examples"
+
+import {
+  "saiashirwad/motion/core",
+  "saiashirwad/motion/motion",
+}
+
+// Values
+pub fn all() -> Array[Example]
+
+pub let check_period : Double
+
+pub fn checkmark() -> (@core.Scene, Checkmark)
+
+pub fn find(String) -> Example?
+
+pub fn switch_(@motion.Builder, at~ : (Double, Double), name? : String) -> Switch
+
+pub fn toggle() -> (@core.Scene, Switch)
+
+pub let toggle_script : Array[@core.Event]
+
+// Errors
+
+// Types and methods
+pub struct Checkmark {
+  badge : @motion.Node
+  disc : @motion.Node
+  ring : @motion.Node
+  check : @motion.Node
+  burst : @motion.Node
+  dot : @motion.Node
+  pop : @motion.TriggerInput
+}
+
+pub struct Example {
+  name : String
+  about : String
+  scene : @core.Scene
+  script : Array[@core.Event]
+  cycle : Double
+}
+
+pub struct Switch {
+  track : @motion.Node
+  knob : @motion.Node
+  label : @motion.Node
+  on : @motion.BoolInput
+  pressed : @motion.BoolInput
+}
+
+// Type aliases
+
+// Traits
