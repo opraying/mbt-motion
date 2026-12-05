@@ -73,6 +73,13 @@ pub(all) enum Align {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Base {
+  Still(Value)
+  Timed(Timeline, Double, Value)
+  Driven(Int32, Double)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Blend {
   duration : Double
   ease : Ease
@@ -130,6 +137,18 @@ pub(all) struct Contour {
   mut closed : Bool
 }
 pub fn Contour::end(Self) -> (Double, Double)
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Decay {
+  at : Double
+  template : Value
+  delta : Array[Double]
+  velocity : Array[Double]
+  blend : Blend
+  hold : Value?
+  until : Double
+}
+pub fn Decay::offset(Self, Double) -> Array[Double]
 
 pub(all) struct Drive {
   input : Int32
@@ -369,10 +388,13 @@ pub struct Player {
   scene : Scene
   // private fields
 }
+pub fn Player::advance_to(Self, Double) -> Unit
 pub fn Player::frame(Self, Double) -> Frame
 pub fn Player::input(Self, Int32, Double) -> Double
 pub fn Player::input_text(Self, Int32, Double) -> String
 pub fn Player::new(Scene) -> Self
+pub fn Player::next_pass(Self, Double) -> Double?
+pub fn Player::parts(Self, Int32, Prop, Double) -> (Base, Array[Decay])
 pub fn Player::send(Self, Event) -> Unit
 pub fn Player::smoothed(Self, Int32, Double) -> Double
 pub fn Player::states(Self, Double) -> Array[(String, String)]
