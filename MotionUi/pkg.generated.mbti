@@ -45,6 +45,27 @@ pub(all) enum Mode {
   Residual
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct SampledUpdate {
+  node : Int32
+  channel : @MotionLower.Channel
+  value : @MotionLower.Sample
+}
+
+pub struct SamplerBackend {
+  // private fields
+}
+pub fn SamplerBackend::active_count(Self) -> Int32
+pub fn SamplerBackend::active_residual_count(Self, Int32, @MotionLower.Channel) -> Int32
+pub fn SamplerBackend::apply(Self, Int32, ArrayView[Change]) -> Unit
+pub fn SamplerBackend::cancel(Self, Int32) -> Unit
+pub fn SamplerBackend::has_active(Self) -> Bool
+pub fn SamplerBackend::new() -> Self
+pub fn SamplerBackend::presentation_rect(Self, Int32) -> (Double, Double, Double, Double)?
+pub fn SamplerBackend::retire(Self, Int32, ArrayView[Change], () -> Unit) -> Bool
+pub fn SamplerBackend::step(Self, Double) -> Array[SampledUpdate]
+pub impl Backend for SamplerBackend
+
 // Type aliases
 
 // Traits

@@ -1,6 +1,6 @@
 name = "opraying/motion-ui-native"
 
-version = "0.2.0"
+version = "0.2.1"
 
 repository = "https://github.com/opraying/mbt-motion"
 
@@ -25,8 +25,8 @@ supported_targets = "native"
 description = "Core Animation UI Motion & Scene widget bridge for opraying/ui-native (AppKit MotionOps compositor delegation, matched_geometry, retire lifecycle, and ProMotion display-link MotionHost)"
 
 import {
-  "opraying/motion@0.2.0",
-  "opraying/motion-apple@0.2.0",
+  "opraying/motion@0.2.1",
+  "opraying/motion-apple@0.2.1",
   "opraying/objc2@0.2.13",
   "opraying/ui-native@0.8.9",
   "opraying/ui@0.5.2",

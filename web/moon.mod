@@ -1,6 +1,6 @@
 name = "opraying/motion-web"
 
-version = "0.2.0"
+version = "0.2.1"
 
 repository = "https://github.com/opraying/mbt-motion"
 
@@ -25,6 +25,6 @@ supported_targets = "js"
 description = "Web Animations API (WAAPI) compositor backend for opraying/motion: pure MoonBit JS keyframe lowering and WaapiBackend implementing @MotionUi.Backend"
 
 import {
-  "opraying/motion@0.2.0",
+  "opraying/motion@0.2.1",
   "opraying/js@0.2.2",
 }
