@@ -24,8 +24,10 @@ pub struct WaapiBackend {
 pub fn WaapiBackend::apply(Self, Int32, ArrayView[@MotionUi.Change]) -> Unit
 pub fn WaapiBackend::cancel(Self, Int32) -> Unit
 pub fn WaapiBackend::new((Int32, @MotionLower.Channel) -> @Dom.Element?, resolve_rect? : (Int32) -> (Double, Double, Double, Double)?) -> Self
+pub fn WaapiBackend::playback_rate(Self) -> Double
 pub fn WaapiBackend::presentation_rect(Self, Int32) -> (Double, Double, Double, Double)?
 pub fn WaapiBackend::retire(Self, Int32, ArrayView[@MotionUi.Change], () -> Unit) -> Bool
+pub fn WaapiBackend::set_playback_rate(Self, Double) -> Unit
 pub impl @MotionUi.Backend for WaapiBackend
 
 #derive(Eq, @debug.Debug)

@@ -37,6 +37,7 @@ WEB_PKGS=(
   web/MotionWaapi
   hosts/ui-native/MotionUiSampler
   hosts/ui-native/MotionUiDom
+  hosts/ui-native/examples/MotionWebDemo
 )
 
 NATIVE_PKGS=("${ROOT_PKGS[@]}" "${APPLE_PKGS[@]}" "${HOST_PKGS[@]}")

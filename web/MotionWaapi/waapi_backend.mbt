@@ -283,6 +283,7 @@ pub struct WaapiBackend {
   priv active_anims : Map[(Int32, String), Array[@Animation.Animation]]
   priv retires : Map[Int32, PendingWaapiRetire]
   priv serial : Ref[Int32]
+  priv mut playback_rate : Double
 }
 
 ///|
@@ -298,6 +299,31 @@ pub fn WaapiBackend::new(
     active_anims: Map([]),
     retires: Map([]),
     serial: { val: 1 },
+    playback_rate: 1.0,
+  }
+}
+
+///|
+/// Read the current WAAPI playback rate multiplier (default `1.0`).
+pub fn WaapiBackend::playback_rate(self : WaapiBackend) -> Double {
+  self.playback_rate
+}
+
+///|
+/// Set the WAAPI playback rate multiplier (e.g. `0.35` for Slow-Mo inspection)
+/// for all in-flight and newly launched animations on `self`.
+pub fn WaapiBackend::set_playback_rate(
+  self : WaapiBackend,
+  rate : Double,
+) -> Unit {
+  let effective = if rate > 0.0 { rate } else { 1.0 }
+  self.playback_rate = effective
+  for _, list in self.active_anims {
+    for anim in list {
+      try anim.update_playback_rate(effective) catch {
+        _ => anim.set_playback_rate(effective)
+      }
+    }
   }
 }
 
@@ -332,6 +358,9 @@ fn WaapiBackend::launch_plan(
   let anim : @Animation.Animation? = try {
     let effect = @Animation.KeyframeEffect::new(el, keyframes, options~)
     let a = @Animation.Animation::new(effect=effect.as_animation_effect())
+    if self.playback_rate != 1.0 {
+      a.set_playback_rate(self.playback_rate)
+    }
     a.play()
     Some(a)
   } catch {

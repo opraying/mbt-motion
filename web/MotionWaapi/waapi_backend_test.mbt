@@ -169,7 +169,12 @@ test "WaapiBackend headless retire idempotence, presentation_rect, and cancel" {
   assert_false(accepted)
   assert_eq(calls.val, 1)
 
-  // apply & cancel in headless Node/Bun are safe no-ops
+  // apply, set_playback_rate & cancel in headless Node/Bun are safe no-ops
+  assert_eq(backend.playback_rate(), 1.0)
+  backend.set_playback_rate(0.35)
+  assert_eq(backend.playback_rate(), 0.35)
+  backend.set_playback_rate(-1.0)
+  assert_eq(backend.playback_rate(), 1.0)
   backend.apply(7, [ch])
   backend.cancel(7)
   assert_eq(calls.val, 1)

@@ -70,6 +70,7 @@ pkg_dirs = [
     "hosts/ui-native/MotionUiSampler",
     "hosts/ui-native/MotionUiDom",
     "hosts/ui-native/examples/MotionUiDemo",
+    "hosts/ui-native/examples/MotionWebDemo",
 ]
 
 # Builtin / standard prelude packages that may be referenced without explicit import

@@ -166,6 +166,13 @@ test "DomMotion headless JS delegation: MotionOps counters, idempotent retire fa
   assert_true(dm.stats().retire_anims > 0)
   assert_true(host.destroyed_count() > destroyed_before)
 
+  // Playback rate delegation (Slow-Mo 0.35x -> 1.0x)
+  assert_eq(dm.playback_rate(), 1.0)
+  dm.set_playback_rate(0.35)
+  assert_eq(dm.playback_rate(), 0.35)
+  dm.set_playback_rate(1.0)
+  assert_eq(dm.playback_rate(), 1.0)
+
   // Direct retire_node idempotence check
   let direct_calls : Ref[Int] = { val: 0 }
   let mops = dm.motion_ops()

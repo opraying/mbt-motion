@@ -28,6 +28,7 @@ pub impl Show for DomMotionStats with output(self, logger) {
 /// Live Web Animations API `MotionOps[Int32]` bridge bound to a `DomNativeSurface`.
 pub struct DomMotion {
   backend : @MotionWaapi.WaapiBackend
+  priv resolve_element : (Int32, @MotionLower.Channel) -> @Dom.Element?
   priv resolve_frame : ((Int32) -> @Taffy.Rect?)?
   priv mut frame_anims : Int32
   priv mut visual_anims : Int32
@@ -58,12 +59,54 @@ pub fn DomMotion::new(
   }
   {
     backend,
+    resolve_element,
     resolve_frame,
     frame_anims: 0,
     visual_anims: 0,
     enter_anims: 0,
     retire_anims: 0,
   }
+}
+
+///|
+/// Set the WAAPI playback rate multiplier (e.g. `0.35` for Slow-Mo inspection)
+/// for all active and future animations driven by `self`.
+pub fn DomMotion::set_playback_rate(self : DomMotion, rate : Double) -> Unit {
+  self.backend.set_playback_rate(rate)
+}
+
+///|
+/// Read the current WAAPI playback rate multiplier on `self`.
+pub fn DomMotion::playback_rate(self : DomMotion) -> Double {
+  self.backend.playback_rate()
+}
+
+///|
+/// Detach a retiring DOM element from normal Flexbox flow by locking it at its
+/// current viewport rect (`position: fixed`), so siblings can immediately reflow
+/// and FLIP into the vacated space while the exit animation plays out.
+/// Safe no-op in headless Node/Bun environments where DOM geometry is absent.
+fn DomMotion::lock_retiring_element(self : DomMotion, node_id : Int32) -> Unit {
+  guard (self.resolve_element)(node_id, Position) is Some(el) else { return }
+  let rect_opt : (Double, Double, Double, Double)? = try {
+    let r = el.get_bounding_client_rect()
+    Some((r.x(), r.y(), r.width(), r.height()))
+  } catch {
+    _ => None
+  }
+  guard rect_opt is Some((x, y, w, h)) else { return }
+  if w <= 0.0 && h <= 0.0 {
+    return
+  }
+  el.set_style_property("position", "fixed")
+  el.set_style_property("left", "\{x}px")
+  el.set_style_property("top", "\{y}px")
+  el.set_style_property("width", "\{w}px")
+  el.set_style_property("height", "\{h}px")
+  el.set_style_property("margin", "0px")
+  el.set_style_property("box-sizing", "border-box")
+  el.set_style_property("pointer-events", "none")
+  el.set_style_property("z-index", "9999")
 }
 
 ///|
@@ -327,7 +370,10 @@ pub fn DomMotion::motion_ops(
         return
       }
       let changes : Array[@MotionUi.Change] = []
-      if from_rect.x != to_rect.x || from_rect.y != to_rect.y {
+      if (from_rect.x - to_rect.x).abs() > 0.5 ||
+        (from_rect.y - to_rect.y).abs() > 0.5 {
+        // Pure compositor FLIP translation: translate(dx, dy) -> translate(0, 0)
+        // with composite="add", avoiding main-thread Layout/Paint overhead.
         changes.push(
           @MotionUi.Change::new(
             Position,
@@ -338,14 +384,15 @@ pub fn DomMotion::motion_ops(
           ),
         )
       }
-      if from_rect.w != to_rect.w || from_rect.h != to_rect.h {
+      if (from_rect.w - to_rect.w).abs() > 0.5 ||
+        (from_rect.h - to_rect.h).abs() > 0.5 {
         changes.push(
           @MotionUi.Change::new(
             Bounds,
             from=Point(from_rect.w, from_rect.h),
             to=Point(to_rect.w, to_rect.h),
             curve~,
-            mode=Residual,
+            mode=FromPresentation,
           ),
         )
       }
@@ -464,6 +511,7 @@ pub fn DomMotion::motion_ops(
         return false
       }
       self.retire_anims += 1
+      self.lock_retiring_element(node_id)
       let invoked : Ref[Bool] = { val: false }
       let accepted = self.backend.retire(node_id, changes, fn() {
         if !invoked.val {
