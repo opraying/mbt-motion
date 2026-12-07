@@ -1,0 +1,40 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/motion-ui-native/MotionUiSampler"
+
+import {
+  "moonbitlang/core/debug",
+  "opraying/motion/MotionCurve",
+  "opraying/motion/MotionUi",
+  "opraying/taffy/Taffy",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+}
+
+// Values
+pub fn curve_of_transition(@UiNative.AnimTransition) -> @MotionCurve.Curve
+
+// Errors
+
+// Types and methods
+pub struct SamplerMotion {
+  backend : @MotionUi.SamplerBackend
+  // private fields
+}
+pub fn SamplerMotion::has_active(Self) -> Bool
+pub fn SamplerMotion::motion_ops(Self) -> @UiNativeReconciler.MotionOps[Int32]
+pub fn SamplerMotion::new(resolve_size? : (Int32) -> (Double, Double), resolve_frame? : (Int32) -> @Taffy.Rect?) -> Self
+pub fn SamplerMotion::stats(Self) -> SamplerMotionStats
+pub fn SamplerMotion::step(Self, Double) -> Array[@MotionUi.SampledUpdate]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SamplerMotionStats {
+  frame_anims : Int32
+  visual_anims : Int32
+  enter_anims : Int32
+  retire_anims : Int32
+}
+pub impl Show for SamplerMotionStats
+
+// Type aliases
+
+// Traits

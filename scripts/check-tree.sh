@@ -67,6 +67,7 @@ pkg_dirs = [
     "apple/spike/MotionSpike",
     "web/MotionWaapi",
     "hosts/ui-native/MotionUiNative",
+    "hosts/ui-native/MotionUiSampler",
     "hosts/ui-native/examples/MotionUiDemo",
 ]
 

@@ -20,7 +20,7 @@ keywords = [
 
 preferred_target = "native"
 
-supported_targets = "native"
+supported_targets = "native+js"
 
 description = "Core Animation UI Motion & Scene widget bridge for opraying/ui-native (AppKit MotionOps compositor delegation, matched_geometry, retire lifecycle, and ProMotion display-link MotionHost)"
 
