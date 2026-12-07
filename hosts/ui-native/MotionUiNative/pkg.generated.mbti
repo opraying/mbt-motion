@@ -29,6 +29,7 @@ pub struct AppKitMotion {
 }
 pub fn AppKitMotion::attach(@UiAppKit.AppKitSurface, clock_origin? : Double) -> Self
 pub fn AppKitMotion::motion_ops(Self) -> @UiNativeReconciler.MotionOps[Int32]
+pub fn AppKitMotion::set_speed(Self, Double) -> Unit
 pub fn AppKitMotion::stats(Self) -> MotionStats
 
 pub struct MotionHost {

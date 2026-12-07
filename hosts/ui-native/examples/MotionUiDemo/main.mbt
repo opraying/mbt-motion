@@ -251,16 +251,100 @@ fn snapshot(args : Array[String], out : String) -> Int32 {
 }
 
 ///|
+fn run_live_showcase() -> Int32 {
+  let app = @AppKit.ns_app()
+  ignore(
+    app.set_activation_policy(@AppKit.NSApplicationActivationPolicy::regular()),
+  )
+  @UiAppKit.set_app_appearance(app, Some(false))
+  let window = @UiAppKit.make_vibrant_window(
+    title="Motion Showcase Studio — Core Animation 0-Tick",
+    width=920.0,
+    height=640.0,
+  )
+  let ui_motion_ref : Ref[@MotionUiNative.AppKitMotion?] = { val: None }
+  let host_ref : Ref[@MotionUiNative.MotionHost?] = { val: None }
+  let stats_fn = fn() -> @MotionUiNative.MotionStats {
+    match ui_motion_ref.val {
+      Some(m) => m.stats()
+      None => { frame_anims: 0, visual_anims: 0, enter_anims: 0, retire_anims: 0 }
+    }
+  }
+  let on_slow_mo = fn(slow : Bool) {
+    if ui_motion_ref.val is Some(m) {
+      m.set_speed(if slow { 0.35 } else { 1.0 })
+    }
+  }
+  let (_surface, root) = @UiAppKit.mount_window(
+    window,
+    showcase_app(stats_fn, on_slow_mo),
+    (),
+    setup=fn(s) {
+      ui_motion_ref.val = Some(@MotionUiNative.AppKitMotion::attach(s))
+      let h = @MotionUiNative.MotionHost::attach(s)
+      host_ref.val = Some(h)
+    },
+  )
+  root.flush()
+  root.relayout()
+  if host_ref.val is Some(h) {
+    h.start()
+  }
+  window.make_key_and_order_front()
+  app.activate_ignoring_other_apps(true)
+  app.run()
+  0
+}
+
+///|
+fn run_live_notebook() -> Int32 {
+  let app = @AppKit.ns_app()
+  ignore(
+    app.set_activation_policy(@AppKit.NSApplicationActivationPolicy::regular()),
+  )
+  @UiAppKit.set_app_appearance(app, Some(false))
+  let window = @UiAppKit.make_vibrant_window(
+    title="Kestrel Travel Notebook — Core Animation 0-Tick",
+    width=1180.0,
+    height=760.0,
+  )
+  let (_surface, root) = @UiAppKit.mount_window(
+    window,
+    @app.notebook_app(),
+    (),
+    setup=fn(s) { ignore(@MotionUiNative.AppKitMotion::attach(s)) },
+  )
+  root.flush()
+  root.relayout()
+  window.make_key_and_order_front()
+  app.activate_ignoring_other_apps(true)
+  app.run()
+  0
+}
+
+///|
 fn main {
   let args = @env.args()
+  if args.contains("--live") || args.contains("--live-showcase") {
+    @env.exit(run_live_showcase())
+  }
+  if args.contains("--live-notebook") {
+    @env.exit(run_live_notebook())
+  }
   if args.contains("--verify-motion") {
     @env.exit(verify_motion())
+  }
+  if args.contains("--verify-showcase") {
+    @env.exit(verify_showcase())
   }
   if args.contains("--verify-notebook") {
     @env.exit(verify_notebook())
   }
   if arg_value(args, "--record-motion") is Some(out_dir) {
     @env.exit(record_motion(out_dir))
+  }
+  if arg_value(args, "--record-showcase") is Some(out_dir) {
+    @env.exit(record_showcase(out_dir))
   }
   if arg_value(args, "--record-notebook") is Some(out_dir) {
     @env.exit(record_notebook(out_dir))
@@ -269,7 +353,7 @@ fn main {
     Some(out) => @env.exit(snapshot(args, out))
     None => {
       println(
-        "usage: MotionUiDemo --verify-motion | --verify-notebook | --record-motion <dir> | --record-notebook <dir> | --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]",
+        "usage: MotionUiDemo --live | --live-notebook | --verify-motion | --verify-showcase | --verify-notebook | --record-motion <dir> | --record-showcase <dir> | --record-notebook <dir> | --snapshot out.png",
       )
       @env.exit(2)
     }

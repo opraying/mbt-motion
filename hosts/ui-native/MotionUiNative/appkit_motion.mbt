@@ -302,6 +302,15 @@ pub fn AppKitMotion::attach(
 }
 
 ///|
+/// Set the Core Animation playback speed on the surface's root layer
+/// (`1.0` = real time, `0.35` = slow-motion inspection).
+pub fn AppKitMotion::set_speed(self : AppKitMotion, speed : Double) -> Unit {
+  if self.surface.root_nsview().ensure_layer() is Some(layer) {
+    layer.as_camediatiming().set_speed(speed.max(0.0))
+  }
+}
+
+///|
 /// Snapshot the cumulative compositor delegation counters on `self`.
 pub fn AppKitMotion::stats(self : AppKitMotion) -> MotionStats {
   {
