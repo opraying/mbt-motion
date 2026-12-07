@@ -15,7 +15,6 @@
 /.envrc
 /.DS_Store
 **/.DS_Store
-/examples/
 /bench/
 /cmd/
 /docs/
@@ -23,6 +22,7 @@
 /tools/
 /vendor/
 /apple/
+/web/
 /hosts/
 /dev.mbtx
 /moon.work

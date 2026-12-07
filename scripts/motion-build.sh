@@ -32,7 +32,12 @@ HOST_PKGS=(
   hosts/ui-native/examples/MotionUiDemo
 )
 
+WEB_PKGS=(
+  web/MotionWaapi
+)
+
 NATIVE_PKGS=("${ROOT_PKGS[@]}" "${APPLE_PKGS[@]}" "${HOST_PKGS[@]}")
+JS_PKGS=("${ROOT_PKGS[@]}" "${WEB_PKGS[@]}")
 
 usage() {
   cat <<'EOF'
@@ -53,10 +58,11 @@ case "${cmd}" in
   check)
     echo "[motion-build] Checking native workspace packages (--deny-warn)..."
     MBT_TARGET=macos moon check --target native --deny-warn "${NATIVE_PKGS[@]}"
-    echo "[motion-build] Checking js root module packages (--deny-warn)..."
-    MBT_TARGET=js moon check --target js --deny-warn "${ROOT_PKGS[@]}"
+    echo "[motion-build] Checking js root & web packages (--deny-warn)..."
+    MBT_TARGET=js moon check --target js --deny-warn "${JS_PKGS[@]}"
     echo "[motion-build] Syncing pkg.generated.mbti via moon info..."
     MBT_TARGET=macos moon info --target native "${NATIVE_PKGS[@]}"
+    MBT_TARGET=js moon info --target js "${WEB_PKGS[@]}"
     echo "[motion-build] check PASS."
     ;;
   test)
@@ -65,9 +71,10 @@ case "${cmd}" in
       MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget examples/MotionExamples \
       apple/MotionCa apple/cmd/MotionPreview \
       hosts/ui-native/MotionUiNative
-    echo "[motion-build] Running js unit tests (root module)..."
+    echo "[motion-build] Running js unit tests (root module + web/MotionWaapi)..."
     MBT_TARGET=js moon test --target js \
-      MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget examples/MotionExamples
+      MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget examples/MotionExamples \
+      web/MotionWaapi
     echo "[motion-build] test PASS."
     ;;
   verify)

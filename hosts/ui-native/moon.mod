@@ -27,7 +27,7 @@ description = "Core Animation UI Motion & Scene widget bridge for opraying/ui-na
 import {
   "opraying/motion@0.2.0",
   "opraying/motion-apple@0.2.0",
-  "opraying/objc2@0.2.12",
+  "opraying/objc2@0.2.13",
   "opraying/ui-native@0.8.9",
   "opraying/ui@0.5.2",
   "opraying/reactive@0.1.2",

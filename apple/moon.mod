@@ -26,5 +26,5 @@ description = "macOS Core Animation & Metal compositor backend for opraying/moti
 
 import {
   "opraying/motion@0.2.0",
-  "opraying/objc2@0.2.12",
+  "opraying/objc2@0.2.13",
 }

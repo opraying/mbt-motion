@@ -1,6 +1,7 @@
 members = [
   ".",
   "./apple",
+  "./web",
   "./hosts/ui-native",
   "./vendor/mbt-objc2",
   "./vendor/mbt-ui-native",

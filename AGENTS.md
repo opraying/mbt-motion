@@ -16,6 +16,7 @@ Declarative vector scene/state-machine engine, closed-form spring & adaptive Her
 | `examples/MotionExamples/`, `cmd/MotionCli/`, `bench/MotionBench/` | Pure examples, CLI, and benchmarks (`native+js`, zero FFI) |
 | `apple/MotionCa/` | Core Animation & Metal `Stage`, `CABackend` (`@MotionUi.Backend`), frozen-clock parity tests (`native`) |
 | `apple/cmd/MotionVerify/`, `apple/cmd/MotionPreview/`, `apple/bench/MotionCaBench/`, `apple/spike/MotionSpike/` | Core Animation `presentation_layer` verifier, preview app, benchmarks, and spikes (`native`) |
+| `web/MotionWaapi/` | Web Animations API (WAAPI) `WaapiBackend` (`@MotionUi.Backend`) over `opraying/js/Animation` (`js`) |
 | `hosts/ui-native/MotionUiNative/` | `AppKitMotion` (`@UiNativeReconciler.MotionOps[Int32]`) and `MotionHost` (`NSView::on_display_frame` display link) (`native`) |
 | `hosts/ui-native/examples/MotionUiDemo/` | Dual-surface AppKit demo (FLIP, `matched_geometry`, `with_presence`/`retire`, `motion_view`) with `--verify-motion` and `--snapshot` (`native`) |
 | `scripts/` | `setup-env.sh`, `check-tree.sh`, `motion-build.sh`, `ci.sh` |

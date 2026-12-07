@@ -1,0 +1,18 @@
+# Filter for `moon package` / `moon publish` (`opraying/motion-ui-native`).
+# In this directory `.moonignore` replaces `.gitignore` (they are not merged).
+
+/_build/
+/_cache/
+/_release/
+/dist/
+/target/
+.build/
+**/.moon/
+**/pkg.generated.mbti
+/.direnv/
+/.mooncakes/
+/.zed/
+/.envrc
+/.DS_Store
+**/.DS_Store
+/examples/
