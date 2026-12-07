@@ -259,11 +259,17 @@ fn main {
   if args.contains("--verify-notebook") {
     @env.exit(verify_notebook())
   }
+  if arg_value(args, "--record-motion") is Some(out_dir) {
+    @env.exit(record_motion(out_dir))
+  }
+  if arg_value(args, "--record-notebook") is Some(out_dir) {
+    @env.exit(record_notebook(out_dir))
+  }
   match arg_value(args, "--snapshot") {
     Some(out) => @env.exit(snapshot(args, out))
     None => {
       println(
-        "usage: MotionUiDemo --verify-motion | --verify-notebook | --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]",
+        "usage: MotionUiDemo --verify-motion | --verify-notebook | --record-motion <dir> | --record-notebook <dir> | --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]",
       )
       @env.exit(2)
     }
