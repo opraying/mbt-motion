@@ -29,4 +29,4 @@ source scripts/setup-env.sh
 - **Root module (`opraying/motion`)**: `native+js`, zero FFI (`MotionCore`, `MotionCurve`, `Motion`, `MotionSvg`, `MotionLower`, `MotionUi`, `MotionWidget`, `examples/MotionExamples`, `cmd/MotionCli`, `bench/MotionBench`).
 - **Apple backend (`opraying/motion-apple`)**: `native` macOS (`apple/MotionCa`, `apple/cmd/MotionVerify`, `apple/cmd/MotionPreview`, `apple/bench/MotionCaBench`, `apple/spike/MotionSpike`).
 - **Web backend (`opraying/motion-web`)**: `js` browser/WAAPI (`web/MotionWaapi`).
-- **UI-Native bridge (`opraying/motion-ui-native`)**: `native` macOS (`hosts/ui-native/MotionUiNative`, `hosts/ui-native/examples/MotionUiDemo`).
+- **UI-Native bridge (`opraying/motion-ui-native`)**: `native+js` (`hosts/ui-native/MotionUiNative` on macOS, `hosts/ui-native/MotionUiSampler` on `native+js`, `hosts/ui-native/MotionUiDom` on `js`, `hosts/ui-native/examples/MotionUiDemo` on macOS).

@@ -18,6 +18,8 @@ Declarative vector scene/state-machine engine, closed-form spring & adaptive Her
 | `apple/cmd/MotionVerify/`, `apple/cmd/MotionPreview/`, `apple/bench/MotionCaBench/`, `apple/spike/MotionSpike/` | Core Animation `presentation_layer` verifier, preview app, benchmarks, and spikes (`native`) |
 | `web/MotionWaapi/` | Web Animations API (WAAPI) `WaapiBackend` (`@MotionUi.Backend`) over `opraying/js/Animation` (`js`) |
 | `hosts/ui-native/MotionUiNative/` | `AppKitMotion` (`@UiNativeReconciler.MotionOps[Int32]`) and `MotionHost` (`NSView::on_display_frame` display link) (`native`) |
+| `hosts/ui-native/MotionUiSampler/` | Zero-FFI `SamplerMotion` (`@UiNativeReconciler.MotionOps[Int32]`) over `@MotionUi.SamplerBackend` (`native+js`) |
+| `hosts/ui-native/MotionUiDom/` | Browser WAAPI `DomMotion` (`@UiNativeReconciler.MotionOps[Int32]`) over `@MotionWaapi.WaapiBackend` (`js`) |
 | `hosts/ui-native/examples/MotionUiDemo/` | Dual-surface AppKit demo (FLIP, `matched_geometry`, `with_presence`/`retire`, `motion_view`) with `--verify-motion` and `--snapshot` (`native`) |
 | `scripts/` | `setup-env.sh`, `check-tree.sh`, `motion-build.sh`, `ci.sh` |
 | `DESIGN.md`, `BUILD.md`, `README.md` | Architecture design, build/verification guide, and overview |

@@ -68,6 +68,7 @@ pkg_dirs = [
     "web/MotionWaapi",
     "hosts/ui-native/MotionUiNative",
     "hosts/ui-native/MotionUiSampler",
+    "hosts/ui-native/MotionUiDom",
     "hosts/ui-native/examples/MotionUiDemo",
 ]
 

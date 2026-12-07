@@ -36,6 +36,7 @@ HOST_PKGS=(
 WEB_PKGS=(
   web/MotionWaapi
   hosts/ui-native/MotionUiSampler
+  hosts/ui-native/MotionUiDom
 )
 
 NATIVE_PKGS=("${ROOT_PKGS[@]}" "${APPLE_PKGS[@]}" "${HOST_PKGS[@]}")
@@ -73,10 +74,10 @@ case "${cmd}" in
       MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget examples/MotionExamples \
       apple/MotionCa apple/cmd/MotionPreview \
       hosts/ui-native/MotionUiNative hosts/ui-native/MotionUiSampler
-    echo "[motion-build] Running js unit tests (root module + web/MotionWaapi + MotionUiSampler)..."
+    echo "[motion-build] Running js unit tests (root module + web/MotionWaapi + MotionUiSampler + MotionUiDom)..."
     MBT_TARGET=js moon test --target js \
       MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget examples/MotionExamples \
-      web/MotionWaapi hosts/ui-native/MotionUiSampler
+      web/MotionWaapi hosts/ui-native/MotionUiSampler hosts/ui-native/MotionUiDom
     echo "[motion-build] test PASS."
     ;;
   verify)
