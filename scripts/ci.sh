@@ -16,7 +16,8 @@ echo "=== [CI 3/5] motion-build test ==="
 echo "=== [CI 4/5] motion-build verify ==="
 ./scripts/motion-build.sh verify
 
-echo "=== [CI 5/5] MotionUiDemo --verify-motion ==="
+echo "=== [CI 5/5] MotionUiDemo --verify-motion & --verify-notebook ==="
 ./scripts/motion-build.sh uidemo -- --verify-motion
+./scripts/motion-build.sh uidemo -- --verify-notebook
 
 echo "=== [CI] ALL 5 GATES PASSED ==="

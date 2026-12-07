@@ -256,11 +256,14 @@ fn main {
   if args.contains("--verify-motion") {
     @env.exit(verify_motion())
   }
+  if args.contains("--verify-notebook") {
+    @env.exit(verify_notebook())
+  }
   match arg_value(args, "--snapshot") {
     Some(out) => @env.exit(snapshot(args, out))
     None => {
       println(
-        "usage: MotionUiDemo --verify-motion | --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]",
+        "usage: MotionUiDemo --verify-motion | --verify-notebook | --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]",
       )
       @env.exit(2)
     }
