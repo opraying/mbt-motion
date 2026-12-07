@@ -43,29 +43,29 @@ let vendor_repos : Array[(String, String, String)] = [
 
 ///|
 let native_pkgs : Array[String] = [
-  "core", "motion", "svg", "examples", "lower", "widget", "macos/ca", "macos/demo",
-  "macos/film", "macos/preview", "macos/motionview", "macos/uidemo", "macos/bench",
+  "core", "curve", "motion", "svg", "examples", "lower", "widget", "apple/ca", "apple/demo",
+  "apple/preview", "hosts/ui-native/motionview", "hosts/ui-native/uidemo", "apple/bench",
 ]
 
 ///|
 let pure_pkgs : Array[String] = [
-  "core", "motion", "svg", "examples", "lower", "widget",
+  "core", "curve", "motion", "svg", "examples", "lower", "widget",
 ]
 
 ///|
-let ui_demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/uidemo/uidemo.exe"
+let ui_demo_exe : String = "_build/native/release/build/opraying/motion-ui-native/uidemo/uidemo.exe"
 
 ///|
-let film_exe : String = "_build/native/release/build/saiashirwad/motion/macos/film/film.exe"
+let film_exe : String = "_build/native/release/build/opraying/motion-film/film/film.exe"
 
 ///|
-let demo_exe : String = "_build/native/release/build/saiashirwad/motion/macos/demo/demo.exe"
+let demo_exe : String = "_build/native/release/build/opraying/motion-apple/demo/demo.exe"
 
 ///|
-let preview_exe : String = "_build/native/release/build/saiashirwad/motion/macos/preview/preview.exe"
+let preview_exe : String = "_build/native/release/build/opraying/motion-apple/preview/preview.exe"
 
 ///|
-let bench_exe : String = "_build/native/release/build/saiashirwad/motion/macos/bench/bench.exe"
+let bench_exe : String = "_build/native/release/build/opraying/motion-apple/bench/bench.exe"
 
 ///|
 let preview_state : String = "_build/preview-state.txt"
@@ -669,7 +669,7 @@ async fn cmd_check() -> Unit {
     (
       "moon",
       with_pkgs(
-        ["test", "--target", "native", "macos/ca", "macos/preview"],
+        ["test", "--target", "native", "apple/ca", "apple/preview"],
         pure_pkgs,
       ),
       env,
@@ -696,7 +696,7 @@ async fn build_demo() -> Unit {
   ensure_vendor()
   run_cmd(
     "moon",
-    ["build", "--target", "native", "--release", "macos/demo"],
+    ["build", "--target", "native", "--release", "apple/demo"],
     extra_env=mac_env(),
   )
 }
@@ -704,13 +704,19 @@ async fn build_demo() -> Unit {
 ///|
 /// Records examples to docs/film/<name>.webp and .mp4 (all when none named).
 async fn cmd_film(args : Array[String]) -> Unit {
+  // film lives in its own module (tools/film, opraying/motion-film) so the
+  // default workspace builds without saiashirwad/mbt-film. To record, fetch
+  // it and add "./tools/film" and "./vendor/mbt-film" to moon.work.
   if !@fs.exists("vendor/mbt-film/FilmAppKit") {
     cmd_fetch_vendor()
   }
   ensure_vendor()
+  if !@fs.read_text("moon.work").contains("tools/film") {
+    fail("add \"./tools/film\" and \"./vendor/mbt-film\" to moon.work to record")
+  }
   let built = run_status(
     "moon",
-    ["build", "--target", "native", "--release", "macos/film"],
+    ["build", "--target", "native", "--release", "tools/film/film"],
     extra_env=mac_env(),
   )
   if built != 0 {
@@ -736,7 +742,7 @@ async fn cmd_ui_snapshot(args : Array[String]) -> Unit {
   ensure_vendor()
   run_cmd(
     "moon",
-    ["build", "--target", "native", "--release", "macos/uidemo"],
+    ["build", "--target", "native", "--release", "hosts/ui-native/uidemo"],
     extra_env=mac_env(),
   )
   let code = run_status(ui_demo_exe, args)
@@ -765,7 +771,7 @@ async fn cmd_bench(args : Array[String]) -> Unit {
   ensure_vendor()
   run_cmd(
     "moon",
-    ["build", "--target", "native", "--release", "macos/bench"],
+    ["build", "--target", "native", "--release", "apple/bench"],
     extra_env=mac_env(),
   )
   @fs.mkdir("_build/bench", recursive=true, allow_existing=true)
@@ -870,7 +876,7 @@ async fn build_preview() -> Bool {
   ensure_vendor()
   run_status(
     "moon",
-    ["build", "--target", "native", "--release", "macos/preview"],
+    ["build", "--target", "native", "--release", "apple/preview"],
     extra_env=mac_env(),
   ) ==
   0

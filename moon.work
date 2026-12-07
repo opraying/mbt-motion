@@ -1,7 +1,8 @@
 members = [
   ".",
+  "./apple",
+  "./hosts/ui-native",
   "./vendor/mbt-objc2",
-  "./vendor/mbt-film",
   "./vendor/mbt-ui-native",
   "./vendor/mbt-ui",
   "./vendor/mbt-reactive",
@@ -10,4 +11,7 @@ members = [
   "./vendor/mbt-tailwind",
   "./vendor/mbt-fabric",
   "./vendor/mbt-js",
+  "./vendor/mbt-jni",
+  "./vendor/mbt-linux",
+  "./vendor/mbt-win32",
 ]

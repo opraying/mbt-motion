@@ -1,0 +1,29 @@
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+  "opraying/motion/core",
+  "opraying/motion/lower",
+  "opraying/motion/examples",
+  "opraying/motion-apple/ca",
+  "opraying/objc2/Objc2Runtime",
+  "opraying/objc2/CoreFoundation",
+  "opraying/objc2/CoreGraphics",
+  "opraying/objc2/Foundation",
+  "opraying/objc2/QuartzCore",
+  "opraying/objc2/AppKit",
+  "opraying/objc2/Dispatch",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+options(
+  link: {
+    "native": {
+      "stub-cc-flags": "-fobjc-arc -O2",
+      "cc-link-flags": "-framework ScreenCaptureKit -framework CoreMedia -framework CoreVideo -framework ImageIO -framework Metal -framework QuartzCore",
+    },
+  },
+  "native-stub": [ "capture.m" ],
+)

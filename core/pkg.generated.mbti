@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "saiashirwad/motion/core"
+package "opraying/motion/core"
 
 import {
   "moonbitlang/core/debug",

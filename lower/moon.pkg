@@ -1,13 +1,13 @@
 import {
-  "saiashirwad/motion/core",
+  "opraying/motion/core",
   "moonbitlang/core/math",
   "moonbitlang/core/set",
   "moonbitlang/core/cmp",
 }
 
 import {
-  "saiashirwad/motion/examples",
-  "saiashirwad/motion/motion",
+  "opraying/motion/examples",
+  "opraying/motion/motion",
   "moonbitlang/core/double",
 } for "test"
 

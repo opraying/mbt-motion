@@ -450,13 +450,13 @@ pub fn Scene::dynamic_slots(self : Scene) -> @set.Set[Int32] {
   let out = @set.Set([])
   let timeline = (t : Timeline) => {
     for track in t.tracks {
-      out.insert(slot(track.node, track.prop))
+      out.add(slot(track.node, track.prop))
     }
   }
   for layer in self.layers {
     for state in layer.states {
       for target in state.set {
-        out.insert(slot(target.node, target.prop))
+        out.add(slot(target.node, target.prop))
       }
       if state.play is Some(t) {
         timeline(t)
@@ -465,9 +465,9 @@ pub fn Scene::dynamic_slots(self : Scene) -> @set.Set[Int32] {
   }
   for drive in self.drives {
     match drive.target {
-      SetProp(node, prop, _, _, _) => out.insert(slot(node, prop))
+      SetProp(node, prop, _, _, _) => out.add(slot(node, prop))
       Scrub(t) => timeline(t)
-      Label(node, _) => out.insert(slot(node, Content))
+      Label(node, _) => out.add(slot(node, Content))
     }
   }
   for shot in self.oneshots {

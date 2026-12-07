@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/motion-ui-native/motionview"
+
+import {
+  "opraying/motion/widget",
+  "opraying/ui-native/UiAppKit",
+  "opraying/ui/Ui",
+}
+
+// Values
+pub fn[Msg, R] motion_view(@widget.Controller, props? : @widget.Props, bools? : ArrayView[(String, Bool)], numbers? : ArrayView[(String, Double)], choices? : ArrayView[(String, String)], fires? : ArrayView[(String, Int32)], restart? : Int32, radius? : Double, width? : Double, height? : Double, grow? : Bool, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
+
+pub let view_name : String
+
+// Errors
+
+// Types and methods
+pub struct MotionHost {
+  surface : @UiAppKit.AppKitSurface
+  // private fields
+}
+pub fn MotionHost::attach(@UiAppKit.AppKitSurface) -> Self
+pub fn MotionHost::override_reduce_motion(Self, Bool?) -> Unit
+pub fn MotionHost::override_visibility(Self, Bool?) -> Unit
+pub fn MotionHost::start(Self) -> Unit
+pub fn MotionHost::step(Self, Double) -> Unit
+pub fn MotionHost::stop(Self) -> Unit
+
+// Type aliases
+
+// Traits

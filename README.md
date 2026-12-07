@@ -100,9 +100,9 @@ Headless commands (`verify`, `bench`, `film`, `--snapshot`) never show a window 
 | `lower/` | Scene and events → Core Animation keyframes |
 | `examples/` | All 15 examples, with scripted interactions and tests |
 | `widget/` | `MotionView` controller, fit and Reduce Motion policy |
-| `macos/ca/` | Core Animation stage, Metal shader nodes, CoreText |
-| `macos/{demo,preview,film,bench}/` | Tools |
-| `macos/{motionview,uidemo}/` | ui-native integration and demo |
+| `apple/ca/` | Core Animation stage, Metal shader nodes, CoreText |
+| `apple/{demo,preview,bench}/, tools/film/` | Tools |
+| `hosts/ui-native/{motionview,uidemo}/` | ui-native integration and demo |
 
 [DESIGN.md](DESIGN.md) documents the model, the lowering contract and every design decision.
 

@@ -1,9 +1,9 @@
 import {
-  "saiashirwad/motion/core",
+  "opraying/motion/core",
 }
 
 import {
-  "saiashirwad/motion/examples",
+  "opraying/motion/examples",
 } for "wbtest"
 
 supported_targets = "native+js"

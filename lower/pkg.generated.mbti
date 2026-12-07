@@ -1,9 +1,9 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "saiashirwad/motion/lower"
+package "opraying/motion/lower"
 
 import {
   "moonbitlang/core/debug",
-  "saiashirwad/motion/core",
+  "opraying/motion/core",
 }
 
 // Values

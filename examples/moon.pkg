@@ -1,11 +1,11 @@
 import {
-  "saiashirwad/motion/motion",
-  "saiashirwad/motion/svg",
+  "opraying/motion/motion",
+  "opraying/motion/svg",
   "moonbitlang/core/math",
 }
 
 import {
-  "saiashirwad/motion/core",
+  "opraying/motion/core",
   "moonbitlang/core/cmp",
 } for "test"
 

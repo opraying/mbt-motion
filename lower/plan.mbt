@@ -139,7 +139,7 @@ pub fn gradient_nodes(scene : @core.Scene) -> Array[Int32] {
   let out = @set.Set([])
   let check = (node : Int32, v : @core.Value) => {
     if v is Paint(Linear(..) | Radial(..)) {
-      out.insert(node)
+      out.add(node)
     }
   }
   let timeline = (t : @core.Timeline) => {
@@ -225,7 +225,7 @@ fn timed(
           Start => start
           Set(v) => v
         }
-        lengths.insert(v.dashes().length())
+        lengths.add(v.dashes().length())
       }
     }
     if lengths.length() > 1 {
@@ -743,7 +743,7 @@ fn lower_nodes(
     let note = (p : @core.Prop, s : Source) => {
       if s is Sampled(why) {
         out.sampled.push("\{node.name}.\{p.name()}: \{why}")
-        out.sampled_nodes.insert(id)
+        out.sampled_nodes.add(id)
       }
     }
     let add = (p : @core.Prop, channel : Channel, s : Source) => {
@@ -851,7 +851,7 @@ fn lower_nodes(
                 out.sampled.push(
                   "\{node.name}.size: size and radius animate on different keyframes",
                 )
-                out.sampled_nodes.insert(id)
+                out.sampled_nodes.add(id)
               }
             _ => ()
           }
@@ -885,7 +885,7 @@ fn lower_nodes(
             out.sampled.push(
               "\{node.name}.\{u.name}: shader uniform (GPU, set per tick)",
             )
-            out.sampled_nodes.insert(id)
+            out.sampled_nodes.add(id)
           }
         }
       _ => ()
@@ -903,7 +903,7 @@ fn replicator_candidates(scene : @core.Scene) -> Array[Int32] {
   for id, node in scene.nodes {
     if node.kind is Replicator(_) {
       for c in subtree(scene, id) {
-        inside.insert(c)
+        inside.add(c)
       }
     }
   }
@@ -929,7 +929,7 @@ fn lower_static(scene : @core.Scene, live : Bool) -> (Lowered, Array[Int32]) {
     for id, node in scene.nodes {
       if node.kind is Replicator(_) && !natives.contains(id) {
         for c in subtree(scene, id) {
-          copies.insert(c)
+          copies.add(c)
         }
       }
     }

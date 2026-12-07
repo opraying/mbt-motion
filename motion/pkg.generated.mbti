@@ -1,8 +1,8 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "saiashirwad/motion/motion"
+package "opraying/motion/motion"
 
 import {
-  "saiashirwad/motion/core",
+  "opraying/motion/core",
 }
 
 // Values

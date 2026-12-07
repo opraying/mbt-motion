@@ -141,11 +141,11 @@ fn input_init(input : Input) -> Double {
 fn state_slots(state : State) -> @set.Set[Int32] {
   let out = @set.Set([])
   for target in state.set {
-    out.insert(slot(target.node, target.prop))
+    out.add(slot(target.node, target.prop))
   }
   if state.play is Some(t) {
     for track in t.tracks {
-      out.insert(slot(track.node, track.prop))
+      out.add(slot(track.node, track.prop))
     }
   }
   out
@@ -481,13 +481,13 @@ fn Player::switch(
   }
   let slots = @set.Set([])
   for s in self.touched[layer][old.state] {
-    slots.insert(s)
+    slots.add(s)
   }
   for s in self.touched[layer][tr.to] {
-    slots.insert(s)
+    slots.add(s)
   }
   for s, _ in old.offsets {
-    slots.insert(s)
+    slots.add(s)
   }
   let offsets = Map([])
   if !tr.blend.is_cut() {
@@ -644,7 +644,7 @@ fn Player::act(self : Player, action : Action, t : Double) -> Unit {
       }
       self.record(i, x, t)
     }
-    Fire(i) => self.fired.insert(i)
+    Fire(i) => self.fired.add(i)
     SetChoice(i, c) => self.record(i, c.to_double(), t)
   }
 }

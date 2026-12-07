@@ -1,10 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "saiashirwad/motion/examples"
+package "opraying/motion/examples"
 
 import {
-  "saiashirwad/motion/core",
-  "saiashirwad/motion/motion",
-  "saiashirwad/motion/svg",
+  "opraying/motion/core",
+  "opraying/motion/motion",
+  "opraying/motion/svg",
 }
 
 // Values

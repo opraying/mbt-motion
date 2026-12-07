@@ -13,17 +13,17 @@ Animation. This file is the contract between the packages; keep it current.
 | `svg` (`@svg`) | Pure (native + js). SVG import into a `Builder`: parser, path data with arcs, gradients, id handles. |
 | `examples` | Example scenes (the showcase: pin-drop, weather, hold-to-delete, record-button, like-button, toggle; plus checkmark, loader-to-result, tab-bar, progress-ring, voice-orb, glass-card, onboarding and the gallery and lab test scenes) with scripted event traces and tests. |
 | `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, live ops for the state machine, triggers and drives at each event (`Native`), plus the per-property native/sampler decision. |
-| `macos/ca` | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), Metal shader nodes, CoreText text measuring, presentation-layer measuring. |
-| `macos/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
-| `macos/bench` | Main-thread stall benchmark: native vs sampler, frames captured off the main thread (CARenderer headless, ScreenCaptureKit with `--visible`). |
-| `macos/preview` | Authoring preview: transport, scrubber, generated input controls, state readout, hot reload. |
+| `apple/ca` | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), Metal shader nodes, CoreText text measuring, presentation-layer measuring. |
+| `apple/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
+| `apple/bench` | Main-thread stall benchmark: native vs sampler, frames captured off the main thread (CARenderer headless, ScreenCaptureKit with `--visible`). |
+| `apple/preview` | Authoring preview: transport, scrubber, generated input controls, state readout, hot reload. |
 | `widget` (`@widget`) | Pure (native + js). `Controller` (playback, inputs, callbacks), fit math, loop override and Reduce Motion policy. |
-| `macos/motionview` | `MotionView` for opraying/ui-native: `motion_view` and `MotionHost` (AppKit). |
-| `macos/uidemo` | Settings screen as a ui-native app (switch and badge are MotionViews), headless `--snapshot`. |
+| `hosts/ui-native/motionview` | `MotionView` for opraying/ui-native: `motion_view` and `MotionHost` (AppKit). |
+| `hosts/ui-native/uidemo` | Settings screen as a ui-native app (switch and badge are MotionViews), headless `--snapshot`. |
 
-The core depends on nothing. `macos/ca` needs mbt-objc2 (Metal for shader
+The core depends on nothing. `apple/ca` needs mbt-objc2 (Metal for shader
 nodes, whose MSL is generated at build time by `dev.mbtx shaders`);
-`macos/motionview` adds opraying/ui-native (pinned by `fetch-vendor`, the same
+`hosts/ui-native/motionview` adds opraying/ui-native (pinned by `fetch-vendor`, the same
 SHAs as sendpoint-mbt). opraying/taffy and opraying/reactive remain intended
 integration points.
 
@@ -245,7 +245,7 @@ base content (a later `content` tween does not resize the box).
 its box: x by alignment (left 0, centre `(w - width) / 2`, right `w - width`),
 y centred on the measured line height.
 
-`macos/ca` implements it as `CoreTextMeasure` (`CTLine` typographic bounds of
+`apple/ca` implements it as `CoreTextMeasure` (`CTLine` typographic bounds of
 the font the stage draws with, cached per style and content). The demo calls
 `scene.measure_text(CoreTextMeasure)` before building the player and the
 stage; `Stage` places each text line with `text_origin`: it left-aligns the
@@ -412,7 +412,7 @@ exact instant may round either way). Its `text:` line counts them.
 window, as verify; `renderInContext` ignores replicator instance colour and
 delay).
 
-### Film recordings (`macos/film`)
+### Film recordings (`tools/film/film`)
 
 `dev.mbtx film [example...]` records each example (all of `@examples.all()`
 by default) to `docs/film/<name>.webp` and `.mp4` with
@@ -430,7 +430,7 @@ they changed (diffed in a second player), for 1 s. Recording length is
 The stage is built with `offscreen=true`, so shader nodes render into their
 layer contents (as in `--snapshot`) and appear in the frames; text is placed
 with CoreText measuring. WebP quality is 85, lowered per example
-(`webp_quality` in `macos/film/main.mbt`) where frames compress poorly so
+(`webp_quality` in `tools/film/film/main.mbt`) where frames compress poorly so
 each file stays under about 1.5 MB; `FILM_WEBP_QUALITY` overrides it.
 
 mbt-film is vendored at a pinned SHA (`vendor_repos` in `dev.mbtx`, with the
@@ -439,7 +439,7 @@ The pinned commit is on the mbt-film branch `from-renderer-camera` (adds
 `Camera::from_renderer` and `Camera::tick(click~)`) and has to be pushed
 before CI can fetch it.
 
-### Stall benchmark (`macos/bench`)
+### Stall benchmark (`apple/bench`)
 
 The library's claim: natively lowered animations keep playing while the
 app's main thread is blocked; per-frame sampling (how Rive- and
@@ -538,7 +538,7 @@ the same click through its state machine input, and capture with
 run loop, so the expectation is the sampler's row; the benchmark exists
 to measure that rather than assume it.
 
-### Preview (`macos/preview`)
+### Preview (`apple/preview`)
 
 `moon run dev.mbtx preview [example]` builds and opens one window for authoring a
 scene; it then polls the mtimes of every `.mbt` (plus `moon.pkg`/`moon.mod`)
@@ -600,7 +600,7 @@ uniform block bytes at `@group(0) @binding(0)`.
 
 Authoring a shader: put `<name>.wgsl` in a `shaders/` directory directly
 inside a MoonBit package (a directory with `moon.pkg` that imports
-`saiashirwad/motion/core`), and run `moon run dev.mbtx shaders`. The file
+`opraying/motion/core`), and run `moon run dev.mbtx shaders`. The file
 declares the uniform struct and `shade`:
 
 ```wgsl
@@ -633,8 +633,8 @@ different alignment and is not supported) fails the command. naga-cli takes
 no MSL binding map and writes the uniform argument as `[[user(fake0)]]`;
 the generator rewrites it to `[[buffer(0)]]`. naga keeps WGSL's layout in
 MSL by emitting explicit padding (`float time; char _pad1[4]; float2
-size; ...`), and the `macos/ca` test "the GPU reads every uniform where
-uniform_block puts it" renders `macos/ca/shaders/uniform_probe.wgsl` (f32,
+size; ...`), and the `apple/ca` test "the GPU reads every uniform where
+uniform_block puts it" renders `apple/ca/shaders/uniform_probe.wgsl` (f32,
 vec2f and vec4f fields crossing every padding case) and reads every slot
 back from the pixels. `moon run dev.mbtx check` runs `shaders --check`: with
 the pinned naga it regenerates in memory and fails on any difference;
@@ -654,7 +654,7 @@ what is behind it, so the blur is suggested by frost texture, not sampled),
 `ripple`, `gradient_mesh`, `film_grain`; their programs are also public as
 `@motion.<name>_shader`. Replicator tints are not applied to shader output.
 
-macOS backend (`macos/ca/shader.mbt`): Metal through opraying/objc2. One
+macOS backend (`apple/ca/shader.mbt`): Metal through opraying/objc2. One
 device and queue serve every node; pipelines are compiled from the program's
 MSL (`newLibraryWithSource`, entry points `vertex`/`fragment`) once per
 program and pixel format, and a compile failure is reported, not fatal. A
@@ -675,7 +675,7 @@ the core (GPU output has no core reference). Moving from wgpu to direct
 Metal left the voice-orb and glass-card recordings byte-identical: wgpu's
 Metal backend ran naga's MSL for the same WGSL.
 
-## MotionView (`widget`, `macos/motionview`)
+## MotionView (`widget`, `hosts/ui-native/motionview`)
 
 A ui-native view that plays a scene. The scene is rendered by the sampler
 (`Stage::show` each tick), not by native animations: rate, pause, seek and

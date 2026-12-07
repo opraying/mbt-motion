@@ -119,7 +119,7 @@ pub fn Native::new(scene : @core.Scene) -> Native {
   for id, node in scene.nodes {
     if node.kind is Replicator(_) && !replicators.contains(id) {
       for c in subtree(scene, id) {
-        copies.insert(c)
+        copies.add(c)
       }
     }
   }
