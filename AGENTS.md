@@ -1,0 +1,47 @@
+# motion (`mbt-motion`)
+
+Declarative vector scene/state-machine engine, closed-form spring & adaptive Hermite curve fitter, and compositor-first UI transition lowering for MoonBit (`opraying/motion`, `opraying/motion-apple`, `opraying/motion-ui-native`). Pure MoonBit core runs on `native+js` with zero FFI; platform hosts lower UI transitions onto Core Animation (`CALayer` / `CASpringAnimation` / `CAKeyframeAnimation`) with zero main-thread per-frame stepping.
+
+## Layout
+
+| Path | Role |
+| --- | --- |
+| `MotionCore/` | Scenes, timelines, spring/cubic easing, paths, text, shaders (`native+js`, zero FFI) |
+| `MotionCurve/` | Closed-form spring/timing `Curve` presets (`smooth`, `bouncy`, `soft`, `pop`, `settle`) (`native+js`, zero FFI) |
+| `Motion/` | Declarative scene builder, state machine, effects, WGSL shader library (`native+js`, zero FFI) |
+| `MotionSvg/` | SVG XML parser and scene importer (`native+js`, zero FFI) |
+| `MotionLower/` | Adaptive Hermite curve fitting, subdivision, and native CA lowering plan (`native+js`, zero FFI) |
+| `MotionUi/` | Compositor-first UI transition lowering (`Change`, `Mode::{FromPresentation, Residual}`, `lower_change`, `Backend` trait, `centered_affine`) (`native+js`, zero FFI) |
+| `MotionWidget/` | Stateful playback controller, fit/alignment, Reduce Motion policy (`native+js`, zero FFI) |
+| `examples/MotionExamples/`, `cmd/MotionCli/`, `bench/MotionBench/` | Pure examples, CLI, and benchmarks (`native+js`, zero FFI) |
+| `apple/MotionCa/` | Core Animation & Metal `Stage`, `CABackend` (`@MotionUi.Backend`), frozen-clock parity tests (`native`) |
+| `apple/cmd/MotionVerify/`, `apple/cmd/MotionPreview/`, `apple/bench/MotionCaBench/`, `apple/spike/MotionSpike/` | Core Animation `presentation_layer` verifier, preview app, benchmarks, and spikes (`native`) |
+| `hosts/ui-native/MotionUiNative/` | `AppKitMotion` (`@UiNativeReconciler.MotionOps[Int32]`) and `MotionHost` (`NSView::on_display_frame` display link) (`native`) |
+| `hosts/ui-native/examples/MotionUiDemo/` | Dual-surface AppKit demo (FLIP, `matched_geometry`, `with_presence`/`retire`, `motion_view`) with `--verify-motion` and `--snapshot` (`native`) |
+| `scripts/` | `setup-env.sh`, `check-tree.sh`, `motion-build.sh`, `ci.sh` |
+| `DESIGN.md`, `BUILD.md`, `README.md` | Architecture design, build/verification guide, and overview |
+
+## Invariants
+
+- **Zero-FFI root module**: Every package under `opraying/motion` (`MotionCore`, `MotionCurve`, `Motion`, `MotionSvg`, `MotionLower`, `MotionUi`, `MotionWidget`, `examples/MotionExamples`, `cmd/MotionCli`, `bench/MotionBench`) contains zero `.c`/`.m` files and zero `extern "C"`/`extern "js"` declarations, and must pass `--deny-warn` on both `--target native` and `--target js`.
+- **Core Animation spring distortion guard (Spike 1)**: `CASpringAnimation` clamps overdamped (`zeta > 1.0`) springs to critical damping (up to 55% error) and ignores `play_in` time compression. Emit `CASpringAnimation` ONLY when `zeta <= 1.0`, `play_in is None`, and `velocity == 0.0`; all other springs lower through `MotionLower::fit` + `subdivide` into `CAKeyframeAnimation`.
+- **Additive residual folding & centered `CATransform3D` (Spike 2)**: `UiAppKit` writes final frames first (`anchorPoint == (0, 0)`) and attaches additive `position`/`bounds.size` residuals (`from - to` -> `0`). More than 2 concurrent additive animations on the same `(node, keyPath)` fold automatically into one `FromPresentation` animation reading `presentation_layer()`. Never mutate `anchorPoint`; compose centered scale/rotation as a `CATransform3D` struct literal on `"transform"`.
+- **Live clock vs frozen test clock & display-link pacing (Spike 3)**: Live window animations use `beginTime = 0` (or `layer.convert_time_from_layer(ca_current_media_time()) + delay`). Headless parity tests inject `clock_origin = Some(1000.0)` with `speed = 0` and assert `< 0.01` error against `MotionCurve`. `MotionHost` uses `NSView::on_display_frame` with zero `NSTimer` polling.
+- **Scoped checking under `moon.work`**: Never run unscoped bare `moon check` (which scans `vendor/*` upstream examples) and never modify files under `vendor/*`. Always use `./scripts/motion-build.sh`.
+
+## Forced Recipes
+
+| # | Situation | Command (from repo root) | Forbidden substitutes |
+| --- | --- | --- | --- |
+| R1 | Validate tree, imports, FFI isolation & Git index | `./scripts/check-tree.sh` | manual grep or skipping index check |
+| R2 | Dual-target `--deny-warn` check & `.mbti` sync | `./scripts/motion-build.sh check` | bare `moon check` or per-package loops |
+| R3 | Run all unit & frozen-clock CA parity tests | `./scripts/motion-build.sh test` | — |
+| R4 | Run Core Animation `presentation_layer` scene verifier | `./scripts/motion-build.sh verify` | — |
+| R5 | Run headless AppKit `MotionUiDemo` self-check | `./scripts/motion-build.sh uidemo -- --verify-motion` | — |
+| R6 | Full CI gate (**once** at end) | `./scripts/ci.sh` | running partial checks only |
+
+## Guardrails
+
+- **No upstream mutation**: `vendor/*` repositories are read-only workspace mounts; never edit them from this repo.
+- **Case-sensitive Git hygiene**: All MoonBit package directories use `PascalCase` both on disk and in `git ls-files`; never leave lowercase legacy paths in the Git index.
+- **Script syntax gate**: After editing any script in `scripts/`, verify `bash -n scripts/*.sh` and run `./scripts/check-tree.sh`.

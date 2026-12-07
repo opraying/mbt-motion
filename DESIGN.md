@@ -8,16 +8,16 @@ Animation. This file is the contract between the packages; keep it current.
 
 | Package | Role |
 | --- | --- |
-| `core` (`@core`) | Pure (native + js). Model types, timeline compiler, springs, state machine, `Player`, `frame`, hit testing. No dependencies. |
-| `motion` (`@motion`) | Authoring API: `Builder`, typed node/property/input/state handles. Re-exports the value types. |
-| `svg` (`@svg`) | Pure (native + js). SVG import into a `Builder`: parser, path data with arcs, gradients, id handles. |
+| `core` (`@MotionCore`) | Pure (native + js). Model types, timeline compiler, springs, state machine, `Player`, `frame`, hit testing. No dependencies. |
+| `motion` (`@Motion`) | Authoring API: `Builder`, typed node/property/input/state handles. Re-exports the value types. |
+| `svg` (`@MotionSvg`) | Pure (native + js). SVG import into a `Builder`: parser, path data with arcs, gradients, id handles. |
 | `examples` | Example scenes (the showcase: pin-drop, weather, hold-to-delete, record-button, like-button, toggle; plus checkmark, loader-to-result, tab-bar, progress-ring, voice-orb, glass-card, onboarding and the gallery and lab test scenes) with scripted event traces and tests. |
 | `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, live ops for the state machine, triggers and drives at each event (`Native`), plus the per-property native/sampler decision. |
 | `apple/ca` | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), Metal shader nodes, CoreText text measuring, presentation-layer measuring. |
 | `apple/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
 | `apple/bench` | Main-thread stall benchmark: native vs sampler, frames captured off the main thread (CARenderer headless, ScreenCaptureKit with `--visible`). |
 | `apple/preview` | Authoring preview: transport, scrubber, generated input controls, state readout, hot reload. |
-| `widget` (`@widget`) | Pure (native + js). `Controller` (playback, inputs, callbacks), fit math, loop override and Reduce Motion policy. |
+| `widget` (`@MotionWidget`) | Pure (native + js). `Controller` (playback, inputs, callbacks), fit math, loop override and Reduce Motion policy. |
 | `hosts/ui-native/motionview` | `MotionView` for opraying/ui-native: `motion_view` and `MotionHost` (AppKit). |
 | `hosts/ui-native/uidemo` | Settings screen as a ui-native app (switch and badge are MotionViews), headless `--snapshot`. |
 
@@ -27,7 +27,7 @@ nodes, whose MSL is generated at build time by `dev.mbtx shaders`);
 SHAs as sendpoint-mbt). opraying/taffy and opraying/reactive remain intended
 integration points.
 
-## Scene model (`@core.Scene`)
+## Scene model (`@MotionCore.Scene`)
 
 A scene is a tree of nodes (`nodes[0]` is the root group), each with *base
 values* for its properties, plus one autoplay timeline, inputs, state machine
@@ -82,7 +82,7 @@ colours and alpha. Frame keys of instances are `name#i`.
 | Shape | Path | empty | path `path` (morph: same structure only) |
 | Uniform(k) | Num/Vec/Color | its declared `init` | shader uniform `k` (sampled, GPU) |
 
-Values (`@core.Value`): `Num`, `Vec`, `Color` (straight sRGB RGBA 0..1),
+Values (`@MotionCore.Value`): `Num`, `Vec`, `Color` (straight sRGB RGBA 0..1),
 `Paint` (`Solid` | `Linear(start, end, stops)` | `Radial(center, radius,
 stops)`, points in unit box space as `CAGradientLayer`), `Path`, `Flag`,
 `Text`, `Dashes`. Every continuous value flattens to components and
@@ -198,18 +198,18 @@ local and world matrix, local and world opacity, effective visibility, all
 resolved property values, tint, and mask/clip info; plus the active state of
 every layer and every input value.
 
-## Authoring API (`@motion`)
+## Authoring API (`@Motion`)
 
 ```moonbit
-let s = @motion.scene(width=120, height=72)
+let s = @Motion.scene(width=120, height=72)
 let track = s.rect(size=(96, 56), radius=28, at=(60, 36), fill=Solid(grey))
 let knob = s.circle(radius=24, at=(32, 36), fill=Solid(white),
-  shadow=@motion.shadow(opacity=0.25, radius=4, y=2))
+  shadow=@Motion.shadow(opacity=0.25, radius=4, y=2))
 let on = s.bool("on")
 let flip = s.layer("switch")
 let off_ = flip.state("off", set=[knob.position.set((32, 36))])
 let on_ = flip.state("on", set=[knob.position.set((88, 36)), track.fill.set(Solid(green))])
-flip.transition(off_, on_, when=[on.is_true()], ease=@motion.spring(bounce=0.3))
+flip.transition(off_, on_, when=[on.is_true()], ease=@Motion.spring(bounce=0.3))
 s.listen(track, Click, [on.toggle()])
 s.play(knob.opacity.to(1, from=0, dur=0.3))
 let scene = s.build()
@@ -234,11 +234,11 @@ let scene = s.build()
 
 ## Text measuring
 
-`@core.Measure` is a pure trait: `text(content, TextStyle) -> TextMetrics`
-(`width`, `ascent`, `descent` of one line). `@core.Estimate` is the fallback
+`@MotionCore.Measure` is a pure trait: `text(content, TextStyle) -> TextMetrics`
+(`width`, `ascent`, `descent` of one line). `@MotionCore.Estimate` is the fallback
 (0.6 em per character, 1.3 em line) used by tests and the JS target.
 `Builder::text` without a `box` sizes the node with the builder's measure
-(`@motion.scene(measure=...)`) and marks it `auto_size`;
+(`@Motion.scene(measure=...)`) and marks it `auto_size`;
 `Scene::measure_text(measure)` re-fits every auto-sized text node to its
 base content (a later `content` tween does not resize the box).
 `text_origin(measure, content, style, box)` is the left/top of the line in
@@ -256,7 +256,7 @@ only the vertical offset applies.
 
 ## SVG import (`svg`)
 
-`@svg.import_svg(builder, source, name?, parent?, at?, size?, prefix?, clip?)`
+`@MotionSvg.import_svg(builder, source, name?, parent?, at?, size?, prefix?, clip?)`
 turns an SVG string into nodes and returns an `Svg`:
 `node(id)` / `find(id)` (typed node handles by SVG `id`, named `prefix + id`),
 `home(id)` (authored position, to animate relative to), `ids()`, `root`,
@@ -381,7 +381,7 @@ copies). A text node whose string is native (live or plan) is a glyph
 layer: a plain layer showing its fill as `backgroundColor` through a mask
 whose `contents` is the line rendered once per string (a `CATextLayer`
 with the same font, size and weight drawn with `renderInContext` at the
-stage scale, placed in the box by `@core.text_origin` per string, white
+stage scale, placed in the box by `@MotionCore.text_origin` per string, white
 glyphs so alpha is coverage; cached per node, box and string). The
 `string` channel animates the mask's `contents` with the same discrete
 keyframes, so a change is an image swap in the render server. `Stage::new(scene, native=n)` builds native replicators and
@@ -414,7 +414,7 @@ delay).
 
 ### Film recordings (`tools/film/film`)
 
-`dev.mbtx film [example...]` records each example (all of `@examples.all()`
+`dev.mbtx film [example...]` records each example (all of `@MotionExamples.all()`
 by default) to `docs/film/<name>.webp` and `.mp4` with
 [mbt-film](https://github.com/saiashirwad/mbt-film). Frame i is scene time
 i / fps (60 by default, `FILM_FPS` and the other `FILM_*` variables
@@ -626,7 +626,7 @@ clamped colour), translates it with naga-cli (pinned `31.0.1`; installed
 into `_tools/bin` with `cargo install --locked` when missing), which
 validates it first, and writes the package's `shaders_generated.mbt`: per
 shader the composed WGSL, the MSL and `pub let <name>_shader :
-@core.ShaderProgram` (`name`, `fields`, `wgsl`, `msl`, `vertex`,
+@MotionCore.ShaderProgram` (`name`, `fields`, `wgsl`, `msl`, `vertex`,
 `fragment`). Commit it. A WGSL error, a missing `shade`, a header other
 than `time: f32, size: vec2f` or a field of another type (`vec3f` has a
 different alignment and is not supported) fails the command. naga-cli takes
@@ -644,7 +644,7 @@ each generated file with hashes of the composed WGSL.
 `s.shader(size=, at=, program=, uniforms=[...])` returns a `ShaderNode`
 (`node` plus `num(name)`, `vec(name)`, `color(name)` typed `Prop`s; a
 wrong name or type aborts). `program` is typed, so an inline WGSL or MSL
-string is a compile error. Uniforms are given by name with `@motion.float`
+string is a compile error. Uniforms are given by name with `@Motion.float`
 (`f32`), `float2` (`vec2f`), `rgba` (`vec4f`), in any order; they are
 put in the program's field order, a field not given starts at zero, and a
 name the program does not declare, a wrong type or a duplicate aborts.
@@ -652,7 +652,7 @@ Built-in effects (WGSL in `motion/shaders/`) return an `Effect { program,
 uniforms }`: `noise_glow`, `frost` (frosted glass; a shader cannot see
 what is behind it, so the blur is suggested by frost texture, not sampled),
 `ripple`, `gradient_mesh`, `film_grain`; their programs are also public as
-`@motion.<name>_shader`. Replicator tints are not applied to shader output.
+`@Motion.<name>_shader`. Replicator tints are not applied to shader output.
 
 macOS backend (`apple/ca/shader.mbt`): Metal through opraying/objc2. One
 device and queue serve every node; pipelines are compiled from the program's
@@ -682,7 +682,7 @@ A ui-native view that plays a scene. The scene is rendered by the sampler
 the loop override must stay exact, and native tracks cannot follow them.
 
 ```moonbit
-let ctl = @widget.Controller::new(scene)
+let ctl = @MotionWidget.Controller::new(scene)
 ctl.on_state_change((layer, from, to) => ...)  // a machine layer changed state
 ctl.on_complete(() => ...)                     // the timeline reached its end
 ctl.send(sw.on.set(true))                      // typed action, or set_bool(name, v),
@@ -690,12 +690,12 @@ ctl.fire("pop")                                // set_number, set_choice, toggle
 ctl.seek(1.5); ctl.pause(); ctl.play(); ctl.restart()
 
 // in a view
-@motionview.motion_view(ctl, bools=[("switch.on", m.enabled)], fires=[("pop", m.saves)],
-  props=@widget.Props::new(fit=Cover, alignment=TopLeft, loop_=Once, rate=1.5),
+@MotionUiNative.motion_view(ctl, bools=[("switch.on", m.enabled)], fires=[("pop", m.saves)],
+  props=@MotionWidget.Props::new(fit=Cover, alignment=TopLeft, loop_=Once, rate=1.5),
   radius=10.0, width=56.0, height=34.0)
 ```
 
-- **Props** (`@widget.Props`): `fit` (`Contain`, `Cover`, `Fill`, `Natural` = none),
+- **Props** (`@MotionWidget.Props`): `fit` (`Contain`, `Cover`, `Fill`, `Natural` = none),
   `alignment` (nine positions), `autoplay`, `loop_`, `paused`, `rate`,
   `essential`, `rest_at`. Props and bindings are ui-native custom props, which
   carry only strings, numbers and flags, so the view names its controller by id

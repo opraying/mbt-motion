@@ -1,0 +1,10 @@
+import {
+  "opraying/motion/MotionCurve",
+  "opraying/motion/MotionLower",
+  "opraying/motion/MotionUi",
+  "opraying/motion/examples/MotionExamples",
+}
+
+supported_targets = "native+js"
+
+pkgtype(kind: "executable")

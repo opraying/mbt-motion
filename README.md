@@ -5,7 +5,7 @@ Rive- and Lottie-style animations, such as like buttons, toggles, loaders and on
 <img src="docs/film/weather.webp" width="320" alt="weather glyph: the sun morphs into a cloud, then rain">
 
 ```moonbit
-let s = @motion.scene(width=200, height=150)
+let s = @Motion.scene(width=200, height=150)
 let track = s.rect(size=(104, 60), radius=30, at=(100, 62), fill=Solid(grey))
 let knob = s.rect(size=(52, 52), radius=26, at=(72, 62), fill=Solid(white))
 
@@ -13,8 +13,8 @@ let on = s.bool("on")
 let flip = s.layer("flip")
 let off_ = flip.state("off", set=[knob.position.set((72, 62))])
 let on_ = flip.state("on", set=[knob.position.set((128, 62)), track.color.set(green)])
-flip.transition(off_, on_, when=[on.is_true()], ease=@motion.spring(bounce=0.3))
-flip.transition(on_, off_, when=[on.is_false()], ease=@motion.spring(bounce=0.3))
+flip.transition(off_, on_, when=[on.is_true()], ease=@Motion.spring(bounce=0.3))
+flip.transition(on_, off_, when=[on.is_false()], ease=@Motion.spring(bounce=0.3))
 s.listen(track, Click, [on.toggle()])
 
 let scene = s.build()
@@ -24,16 +24,16 @@ let scene = s.build()
 
 ```mermaid
 flowchart LR
-    A["your scene code<br/>@motion · @svg"] --> C["@core<br/>pure evaluator"]
+    A["your scene code<br/>@Motion · @MotionSvg"] --> C["@MotionCore<br/>pure evaluator"]
     E["click / input change"] --> C
-    C -- "once per event" --> L["@lower<br/>Core Animation keyframes"]
+    C -- "once per event" --> L["@MotionLower<br/>Core Animation keyframes"]
     L --> CA["Core Animation<br/>render server (Metal)"]
     C -. "verify: compare within 0.01 pt" .- CA
 ```
 
 1. **Describe a scene in code:** shapes, bezier paths, text, gradients, masks, replicators, imported SVG and shader nodes. Animate them with tweens, springs, loops and staggers, and add a state machine with typed inputs and pointer listeners.
-2. **Evaluate it with a pure core.** `@core` computes every property at any time for any sequence of events, including interrupted springs that keep their velocity. It runs on the native and js targets.
-3. **Play it natively.** When a click or input change arrives, `@lower` turns the result into Core Animation keyframes and hands them to the system. Apple's render server then plays them with Metal, off your main thread.
+2. **Evaluate it with a pure core.** `@MotionCore` computes every property at any time for any sequence of events, including interrupted springs that keep their velocity. It runs on the native and js targets.
+3. **Play it natively.** When a click or input change arrives, `@MotionLower` turns the result into Core Animation keyframes and hands them to the system. Apple's render server then plays them with Metal, off your main thread.
 4. **Check it.** `verify` reads what Core Animation actually renders and compares it to the core.
 
 Rive and Lottie compute every frame in your app's process. mbt-motion computes once per event, and the OS does the rest.
@@ -95,7 +95,7 @@ Headless commands (`verify`, `bench`, `film`, `--snapshot`) never show a window 
 | Path | What |
 |---|---|
 | `core/` | Pure model and evaluator: values, paths, springs, timelines, state machine, `Player`, hit testing |
-| `motion/` | Authoring API (`@motion`) and built-in shader effects |
+| `motion/` | Authoring API (`@Motion`) and built-in shader effects |
 | `svg/` | SVG import |
 | `lower/` | Scene and events → Core Animation keyframes |
 | `examples/` | All 15 examples, with scripted interactions and tests |

@@ -43,29 +43,33 @@ let vendor_repos : Array[(String, String, String)] = [
 
 ///|
 let native_pkgs : Array[String] = [
-  "core", "curve", "motion", "svg", "examples", "lower", "widget", "apple/ca", "apple/demo",
-  "apple/preview", "hosts/ui-native/motionview", "hosts/ui-native/uidemo", "apple/bench",
+  "MotionCore", "MotionCurve", "Motion", "MotionSvg", "examples/MotionExamples",
+  "MotionLower", "MotionUi", "MotionWidget", "cmd/MotionCli", "bench/MotionBench",
+  "apple/MotionCa", "apple/cmd/MotionVerify", "apple/cmd/MotionPreview",
+  "apple/bench/MotionCaBench", "apple/spike/MotionSpike",
+  "hosts/ui-native/MotionUiNative", "hosts/ui-native/examples/MotionUiDemo",
 ]
 
 ///|
 let pure_pkgs : Array[String] = [
-  "core", "curve", "motion", "svg", "examples", "lower", "widget",
+  "MotionCore", "MotionCurve", "Motion", "MotionSvg", "examples/MotionExamples",
+  "MotionLower", "MotionUi", "MotionWidget", "cmd/MotionCli", "bench/MotionBench",
 ]
 
 ///|
-let ui_demo_exe : String = "_build/native/release/build/opraying/motion-ui-native/uidemo/uidemo.exe"
+let ui_demo_exe : String = "_build/native/release/build/opraying/motion-ui-native/examples/MotionUiDemo/MotionUiDemo.exe"
 
 ///|
-let film_exe : String = "_build/native/release/build/opraying/motion-film/film/film.exe"
+let film_exe : String = "_build/native/release/build/opraying/motion-film/MotionFilm/MotionFilm.exe"
 
 ///|
-let demo_exe : String = "_build/native/release/build/opraying/motion-apple/demo/demo.exe"
+let demo_exe : String = "_build/native/release/build/opraying/motion-apple/cmd/MotionVerify/MotionVerify.exe"
 
 ///|
-let preview_exe : String = "_build/native/release/build/opraying/motion-apple/preview/preview.exe"
+let preview_exe : String = "_build/native/release/build/opraying/motion-apple/cmd/MotionPreview/MotionPreview.exe"
 
 ///|
-let bench_exe : String = "_build/native/release/build/opraying/motion-apple/bench/bench.exe"
+let bench_exe : String = "_build/native/release/build/opraying/motion-apple/bench/MotionCaBench/MotionCaBench.exe"
 
 ///|
 let preview_state : String = "_build/preview-state.txt"
@@ -253,7 +257,7 @@ let shader_epilogue : String =
 ///|
 /// One shader file ready to embed: its composed WGSL (includes expanded,
 /// epilogue appended), uniform fields after `time` and `size` (name and
-/// `@core.UniformType` constructor), and, once translated, its MSL and
+/// `@MotionCore.UniformType` constructor), and, once translated, its MSL and
 /// entry points.
 priv struct ShaderSource {
   stem : String
@@ -534,7 +538,7 @@ fn raw_string(out : StringBuilder, text : String) -> Unit {
 ///|
 /// The MoonBit file embedding the package's shaders: per shader `<stem>_wgsl`
 /// and `<stem>_msl` sources and the `pub let <stem>_shader :
-/// @core.ShaderProgram` handle `Builder::shader` takes.
+/// @MotionCore.ShaderProgram` handle `Builder::shader` takes.
 fn shaders_mbt(sources : Array[ShaderSource]) -> String {
   let out = StringBuilder()
   out.write_string(
@@ -554,7 +558,7 @@ fn shaders_mbt(sources : Array[ShaderSource]) -> String {
     let fields = s.fields.map(f => "(\"\{f.0}\", \{f.1})").join(", ")
     out.write_string("\n///|\n/// `shaders/\{s.stem}.wgsl` and its MSL translation.\n")
     out.write_string(
-      "pub let \{s.stem}_shader : @core.ShaderProgram = @core.ShaderProgram::generated(\n",
+      "pub let \{s.stem}_shader : @MotionCore.ShaderProgram = @MotionCore.ShaderProgram::generated(\n",
     )
     out.write_string("  name=\"\{s.stem}\",\n")
     // As moon fmt lays it out: one line when it fits in 80 columns.
@@ -669,7 +673,7 @@ async fn cmd_check() -> Unit {
     (
       "moon",
       with_pkgs(
-        ["test", "--target", "native", "apple/ca", "apple/preview"],
+        ["test", "--target", "native", "apple/MotionCa", "apple/cmd/MotionPreview"],
         pure_pkgs,
       ),
       env,
@@ -696,7 +700,7 @@ async fn build_demo() -> Unit {
   ensure_vendor()
   run_cmd(
     "moon",
-    ["build", "--target", "native", "--release", "apple/demo"],
+    ["build", "--target", "native", "--release", "apple/cmd/MotionVerify"],
     extra_env=mac_env(),
   )
 }
@@ -716,7 +720,7 @@ async fn cmd_film(args : Array[String]) -> Unit {
   }
   let built = run_status(
     "moon",
-    ["build", "--target", "native", "--release", "tools/film/film"],
+    ["build", "--target", "native", "--release", "tools/film/MotionFilm"],
     extra_env=mac_env(),
   )
   if built != 0 {
@@ -742,7 +746,7 @@ async fn cmd_ui_snapshot(args : Array[String]) -> Unit {
   ensure_vendor()
   run_cmd(
     "moon",
-    ["build", "--target", "native", "--release", "hosts/ui-native/uidemo"],
+    ["build", "--target", "native", "--release", "hosts/ui-native/examples/MotionUiDemo"],
     extra_env=mac_env(),
   )
   let code = run_status(ui_demo_exe, args)
@@ -771,7 +775,7 @@ async fn cmd_bench(args : Array[String]) -> Unit {
   ensure_vendor()
   run_cmd(
     "moon",
-    ["build", "--target", "native", "--release", "apple/bench"],
+    ["build", "--target", "native", "--release", "apple/bench/MotionCaBench"],
     extra_env=mac_env(),
   )
   @fs.mkdir("_build/bench", recursive=true, allow_existing=true)
@@ -876,7 +880,7 @@ async fn build_preview() -> Bool {
   ensure_vendor()
   run_status(
     "moon",
-    ["build", "--target", "native", "--release", "apple/preview"],
+    ["build", "--target", "native", "--release", "apple/cmd/MotionPreview"],
     extra_env=mac_env(),
   ) ==
   0

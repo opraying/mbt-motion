@@ -1,0 +1,57 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/motion-ui-native/MotionUiNative"
+
+import {
+  "moonbitlang/core/debug",
+  "opraying/motion-apple/MotionCa",
+  "opraying/motion/MotionCurve",
+  "opraying/motion/MotionWidget",
+  "opraying/ui-native/UiAppKit",
+  "opraying/ui-native/UiNative",
+  "opraying/ui-native/UiNativeReconciler",
+  "opraying/ui/Ui",
+}
+
+// Values
+pub fn curve_of_transition(@UiNative.AnimTransition) -> @MotionCurve.Curve
+
+pub fn[Msg, R] motion_view(@MotionWidget.Controller, props? : @MotionWidget.Props, bools? : ArrayView[(String, Bool)], numbers? : ArrayView[(String, Double)], choices? : ArrayView[(String, String)], fires? : ArrayView[(String, Int32)], restart? : Int32, radius? : Double, width? : Double, height? : Double, grow? : Bool, key? : String, testid? : String) -> @Ui.ViewNode[Msg, R]
+
+pub let view_name : String
+
+// Errors
+
+// Types and methods
+pub struct AppKitMotion {
+  surface : @UiAppKit.AppKitSurface
+  backend : @MotionCa.CABackend
+  // private fields
+}
+pub fn AppKitMotion::attach(@UiAppKit.AppKitSurface, clock_origin? : Double) -> Self
+pub fn AppKitMotion::motion_ops(Self) -> @UiNativeReconciler.MotionOps[Int32]
+pub fn AppKitMotion::stats(Self) -> MotionStats
+
+pub struct MotionHost {
+  surface : @UiAppKit.AppKitSurface
+  // private fields
+}
+pub fn MotionHost::attach(@UiAppKit.AppKitSurface) -> Self
+pub fn MotionHost::has_active_views(Self) -> Bool
+pub fn MotionHost::override_reduce_motion(Self, Bool?) -> Unit
+pub fn MotionHost::override_visibility(Self, Bool?) -> Unit
+pub fn MotionHost::start(Self) -> Unit
+pub fn MotionHost::step(Self, Double) -> Unit
+pub fn MotionHost::stop(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MotionStats {
+  frame_anims : Int32
+  visual_anims : Int32
+  enter_anims : Int32
+  retire_anims : Int32
+}
+pub impl Show for MotionStats
+
+// Type aliases
+
+// Traits

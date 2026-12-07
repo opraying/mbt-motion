@@ -1,0 +1,268 @@
+///|
+/// MotionUiDemo — dual-surface AppKit motion demo & headless verification CLI:
+///   - `AppKitMotion::attach(s)`: out-of-process Core Animation UI transitions
+///     (FLIP layout residuals, Tailwind visual transitions, `matched_geometry`
+///     cross-container tab pill, and `with_presence` delayed `retire` lifecycle).
+///   - `MotionHost::attach(s)`: vector scene `motion_view` widgets on `on_display_frame`.
+///
+/// Usage:
+///   MotionUiDemo --verify-motion
+///   MotionUiDemo --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]
+
+///|
+fn arg_value(args : Array[String], flag : String) -> String? {
+  for i, a in args {
+    if a == flag && i + 1 < args.length() {
+      return Some(args[i + 1])
+    }
+  }
+  None
+}
+
+///|
+fn layer_anim_count(view : @AppKit.NSView) -> Int {
+  match view.layer() {
+    Some(layer) =>
+      match layer.animation_keys() {
+        Some(keys) => keys.to_array().length()
+        None => 0
+      }
+    None => 0
+  }
+}
+
+///|
+fn node_ca_anim_count(surface : @UiAppKit.AppKitSurface, node_id : Int32) -> Int {
+  let mut count = 0
+  if surface.view_of(node_id) is Some(v) {
+    count += layer_anim_count(v)
+  }
+  if surface.surface_view_of(node_id) is Some(sv) {
+    count += layer_anim_count(sv)
+  }
+  count
+}
+
+///|
+fn verify_motion() -> Int32 {
+  let app = @AppKit.ns_app()
+  ignore(
+    app.set_activation_policy(
+      @AppKit.NSApplicationActivationPolicy::prohibited(),
+    ),
+  )
+  @UiAppKit.set_app_appearance(app, Some(false))
+  let window = @AppKit.NSWindow::buffered_rect(
+    @CoreFoundation.CGRect::new(-4000.0, -4000.0, 440.0, 520.0),
+    @AppKit.NSWindowStyleMask::borderless(),
+  )
+  window.set_alpha_value(0.0)
+  window.order_back()
+  defer window.close()
+  let appkit_motion_ref : Ref[@MotionUiNative.AppKitMotion?] = { val: None }
+  let host_ref : Ref[@MotionUiNative.MotionHost?] = { val: None }
+  let (surface, root) = @UiAppKit.mount_window(window, settings_app(), (), setup=fn(
+    s,
+  ) {
+    appkit_motion_ref.val = Some(@MotionUiNative.AppKitMotion::attach(s))
+    let h = @MotionUiNative.MotionHost::attach(s)
+    h.override_visibility(Some(true))
+    host_ref.val = Some(h)
+  })
+  let ui_motion = appkit_motion_ref.val.unwrap()
+  let advance_frame_calls = 0
+  root.flush()
+  root.relayout()
+  if root.has_active_animations() {
+    println("verify-motion FAIL: expected 0 active main-thread animations after initial mount")
+    return 1
+  }
+
+  // 1. Layout residual FLIP + visual channels on flip-card
+  root.send(ToggleExpand)
+  root.flush()
+  root.relayout()
+  @QuartzCore.CATransaction::flush()
+  let stats_after_expand = ui_motion.stats()
+  if root.has_active_animations() {
+    println("verify-motion FAIL: main-thread reconciler has active animations during expand")
+    return 1
+  }
+  if stats_after_expand.frame_anims <= 0 || stats_after_expand.visual_anims <= 0 {
+    println(
+      "verify-motion FAIL: expected frame_anims > 0 and visual_anims > 0 after expand, got \{stats_after_expand}",
+    )
+    return 1
+  }
+  let card_anims = match surface.node_by_testid("flip-card") {
+    Some(id) => node_ca_anim_count(surface, id)
+    None => 0
+  }
+  if card_anims <= 0 {
+    println("verify-motion FAIL: flip-card backing CALayer has 0 Core Animation keys")
+    return 1
+  }
+
+  // 2. Cross-container matched_geometry tab pill slide
+  let frames_before_tab = ui_motion.stats().frame_anims
+  root.send(SelectTab(1))
+  root.flush()
+  root.relayout()
+  @QuartzCore.CATransaction::flush()
+  let stats_after_tab = ui_motion.stats()
+  if root.has_active_animations() {
+    println("verify-motion FAIL: main-thread reconciler has active animations during tab switch")
+    return 1
+  }
+  if stats_after_tab.frame_anims <= frames_before_tab {
+    println(
+      "verify-motion FAIL: expected matched_geometry tab switch to emit frame_anims (before=\{frames_before_tab}, after=\{stats_after_tab.frame_anims})",
+    )
+    return 1
+  }
+  let pill_anims = match surface.node_by_testid("tab-pill") {
+    Some(id) => node_ca_anim_count(surface, id)
+    None => 0
+  }
+  if pill_anims <= 0 {
+    println("verify-motion FAIL: tab-pill backing CALayer has 0 Core Animation keys")
+    return 1
+  }
+
+  // 3. Presence enter + delayed CA retire physical unmount
+  root.send(ToggleBanner)
+  root.flush()
+  root.relayout()
+  @QuartzCore.CATransaction::flush()
+  let stats_after_enter = ui_motion.stats()
+  if root.has_active_animations() {
+    println("verify-motion FAIL: main-thread reconciler has active animations during presence enter")
+    return 1
+  }
+  if stats_after_enter.enter_anims <= 0 {
+    println("verify-motion FAIL: expected enter_anims > 0, got \{stats_after_enter}")
+    return 1
+  }
+  guard surface.node_by_testid("presence-banner") is Some(banner_id) else {
+    println("verify-motion FAIL: presence-banner node not found after mount")
+    return 1
+  }
+  guard surface.view_of(banner_id) is Some(banner_view) else {
+    println("verify-motion FAIL: presence-banner NSView not found after mount")
+    return 1
+  }
+
+  // Trigger unmount -> logical removal + delayed physical retire on CA
+  root.send(ToggleBanner)
+  root.flush()
+  root.relayout()
+  @QuartzCore.CATransaction::flush()
+  let stats_after_retire = ui_motion.stats()
+  if root.has_active_animations() {
+    println("verify-motion FAIL: main-thread reconciler has active animations during retire")
+    return 1
+  }
+  if stats_after_retire.retire_anims <= 0 {
+    println("verify-motion FAIL: expected retire_anims > 0, got \{stats_after_retire}")
+    return 1
+  }
+  let retire_ca_anims = layer_anim_count(banner_view)
+  if retire_ca_anims <= 0 {
+    println("verify-motion FAIL: retiring presence-banner CALayer has 0 Core Animation keys")
+    return 1
+  }
+  // Pump NSRunLoop until Core Animation completion block physically destroys the retired NSView
+  let rl = @Foundation.NSRunLoop::current_run_loop()
+  let mut physically_destroyed = false
+  for _ in 0..<40 {
+    if surface.view_of(banner_id) is None && banner_view.superview() is None {
+      physically_destroyed = true
+      break
+    }
+    rl.run_until_date(@Foundation.NSDate::date_with_time_interval_since_now(0.05))
+  }
+  if !physically_destroyed {
+    println("verify-motion FAIL: retired presence-banner NSView was not physically destroyed after CA completion")
+    return 1
+  }
+  let final_stats = ui_motion.stats()
+  println(
+    "verify-motion PASS: advance_frame_calls=\{advance_frame_calls} has_active_animations=\{root.has_active_animations()} frame_anims=\{final_stats.frame_anims} visual_anims=\{final_stats.visual_anims} enter_anims=\{final_stats.enter_anims} retire_anims=\{final_stats.retire_anims} card_ca_keys=\{card_anims} pill_ca_keys=\{pill_anims} retire_ca_keys=\{retire_ca_anims} retired_physically_destroyed=true",
+  )
+  0
+}
+
+///|
+fn snapshot(args : Array[String], out : String) -> Int32 {
+  let app = @AppKit.ns_app()
+  ignore(
+    app.set_activation_policy(
+      @AppKit.NSApplicationActivationPolicy::prohibited(),
+    ),
+  )
+  @UiAppKit.set_app_appearance(app, Some(false))
+  let at = match arg_value(args, "--at") {
+    Some(s) => @string.parse_double(s) catch { _ => 1.0 }
+    None => 1.0
+  }
+  let style = @AppKit.NSWindowStyleMask::titled()
+  let window = @AppKit.NSWindow::buffered_rect(
+    @CoreFoundation.CGRect::new(0.0, 0.0, 420.0, 480.0),
+    style,
+  )
+  let motion_ref : Ref[@MotionUiNative.MotionHost?] = { val: None, }
+  let (surface, root) = @UiAppKit.mount_window(window, settings_app(), (), setup=fn(
+    s,
+  ) {
+    ignore(@MotionUiNative.AppKitMotion::attach(s))
+    let m = @MotionUiNative.MotionHost::attach(s)
+    m.override_visibility(Some(true))
+    m.override_reduce_motion(Some(args.contains("--reduce-motion")))
+    motion_ref.val = Some(m)
+  })
+  let motion = motion_ref.val.unwrap()
+  root.flush()
+  root.relayout()
+  motion.step(0.0)
+  if args.contains("--toggle") {
+    root.send(ToggleNotifications)
+  }
+  if args.contains("--save") {
+    root.send(Save)
+  }
+  root.flush()
+  root.relayout()
+  motion.step(0.0)
+  let dt = 1.0 / 60.0
+  let frames = (at / dt).round().to_int()
+  for _ in 0..<frames {
+    motion.step(dt)
+  }
+  root.relayout()
+  if surface.capture_window_png(out) {
+    println(
+      "snapshot: \{out} (toggle=\{args.contains("--toggle")}, save=\{args.contains("--save")}, at=\{at}s, reduce-motion=\{args.contains("--reduce-motion")})",
+    )
+    0
+  } else {
+    println("snapshot: could not write \{out}")
+    1
+  }
+}
+
+///|
+fn main {
+  let args = @env.args()
+  if args.contains("--verify-motion") {
+    @env.exit(verify_motion())
+  }
+  match arg_value(args, "--snapshot") {
+    Some(out) => @env.exit(snapshot(args, out))
+    None => {
+      println(
+        "usage: MotionUiDemo --verify-motion | --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]",
+      )
+      @env.exit(2)
+    }
+  }
+}
