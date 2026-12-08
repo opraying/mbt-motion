@@ -140,7 +140,10 @@ pub fn Plan::reduced(self : Plan) -> Bool {
 /// `started` and then held, wrapped or left looping according to the loop
 /// override or the Reduce Motion rest pose. Nodes, inputs and the machine are
 /// untouched, so frames of the result have the same layout as the original.
-pub fn effective_scene(scene : @MotionCore.Scene, plan : Plan) -> @MotionCore.Scene {
+pub fn effective_scene(
+  scene : @MotionCore.Scene,
+  plan : Plan,
+) -> @MotionCore.Scene {
   let pass = pass_end(scene.autoplay)
   let begin = plan.started.unwrap_or(not_started)
   let level : @MotionCore.Repeat? = if plan.reduced() {

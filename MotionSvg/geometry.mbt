@@ -298,7 +298,10 @@ fn parse_path(d : String, warn : (String) -> Unit) -> @MotionCore.Path {
 
 ///|
 /// Maps every point of `p` through `m`.
-fn transform_path(p : @MotionCore.Path, m : @MotionCore.Matrix) -> @MotionCore.Path {
+fn transform_path(
+  p : @MotionCore.Path,
+  m : @MotionCore.Matrix,
+) -> @MotionCore.Path {
   let out = @MotionCore.Path::new()
   for c in p.contours {
     out.contours.push({

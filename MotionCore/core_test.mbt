@@ -84,7 +84,9 @@ test "eases" {
   }
   assert_true(@MotionCore.Ease::OutBack.at(0.6) > 1.0)
   assert_eq(@MotionCore.Ease::Hold.at(0.99), 0.0)
-  let spring = @MotionCore.Ease::Spring(@MotionCore.Spring::with_bounce(duration=0.3))
+  let spring = @MotionCore.Ease::Spring(
+    @MotionCore.Spring::with_bounce(duration=0.3),
+  )
   assert_eq(spring.at(1.0, duration=0.1), 1.0)
   assert_true(spring.at(0.5, duration=0.4) > 0.5)
 }

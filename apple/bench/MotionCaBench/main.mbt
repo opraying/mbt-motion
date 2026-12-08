@@ -102,7 +102,9 @@ fn stop_app() -> Unit {
 /// The example's first interaction: its script up to the first pointer
 /// release (or its first event), and where to stall by default (50 ms
 /// after that, mid-animation).
-fn interaction(example : @MotionExamples.Example) -> (Array[@MotionCore.Event], Double) {
+fn interaction(
+  example : @MotionExamples.Example,
+) -> (Array[@MotionCore.Event], Double) {
   let out = []
   for e in example.script {
     out.push(e)

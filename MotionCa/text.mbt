@@ -75,7 +75,11 @@ pub fn CoreTextMeasure::measure(
 }
 
 ///|
-pub impl @MotionCore.Measure for CoreTextMeasure with fn text(self, content, style) {
+pub impl @MotionCore.Measure for CoreTextMeasure with fn text(
+  self,
+  content,
+  style,
+) {
   self.measure(content, style)
 }
 

@@ -82,7 +82,10 @@ pub struct Stage {
 }
 
 ///|
-fn set_font(text : @QuartzCore.CATextLayer, style : @MotionCore.TextStyle) -> Unit {
+fn set_font(
+  text : @QuartzCore.CATextLayer,
+  style : @MotionCore.TextStyle,
+) -> Unit {
   let font = make_font(style)
   @Objc2Runtime.msg_send_void_id(
     text.as_object(),
@@ -93,7 +96,10 @@ fn set_font(text : @QuartzCore.CATextLayer, style : @MotionCore.TextStyle) -> Un
 }
 
 ///|
-fn set_alignment(text : @QuartzCore.CATextLayer, align : @MotionCore.Align) -> Unit {
+fn set_alignment(
+  text : @QuartzCore.CATextLayer,
+  align : @MotionCore.Align,
+) -> Unit {
   let mode = match align {
     Left => @QuartzCore.k_ca_alignment_left()
     Center => @QuartzCore.k_ca_alignment_center()
@@ -119,7 +125,10 @@ fn image_layer(name : String) -> @QuartzCore.CALayer {
 }
 
 ///|
-fn shape_layer(cap : @MotionCore.Cap, join : @MotionCore.Join) -> @QuartzCore.CAShapeLayer {
+fn shape_layer(
+  cap : @MotionCore.Cap,
+  join : @MotionCore.Join,
+) -> @QuartzCore.CAShapeLayer {
   let shape = @QuartzCore.CAShapeLayer::new()
   let cap = match cap {
     Butt => @QuartzCore.k_ca_line_cap_butt()
@@ -370,7 +379,10 @@ fn Stage::key_of(self : Stage, id : Int32) -> String {
 ///|
 /// A frame node as its layer shows it: copy 0 of a native replicator is a
 /// plain child (the replicator places and tints the copies).
-fn Stage::layer_frame(self : Stage, n : @MotionCore.NodeFrame) -> @MotionCore.NodeFrame {
+fn Stage::layer_frame(
+  self : Stage,
+  n : @MotionCore.NodeFrame,
+) -> @MotionCore.NodeFrame {
   if self.inside.contains(n.node) {
     { ..n, tint: @MotionCore.white, replicated: false, }
   } else {
@@ -391,7 +403,11 @@ fn Stage::is_animated(
 }
 
 ///|
-fn Stage::own(self : Stage, key : String, channel : @MotionLower.Channel) -> Unit {
+fn Stage::own(
+  self : Stage,
+  key : String,
+  channel : @MotionLower.Channel,
+) -> Unit {
   match self.animated.get(key) {
     Some(list) => if !list.contains(channel) { list.push(channel) }
     None => self.animated[key] = [channel]
@@ -584,7 +600,12 @@ pub fn Stage::show(self : Stage, frame : @MotionCore.Frame) -> Unit {
       // The line is placed from its measured size: left-aligned and shifted
       // by the bounds origin, unless native content animation changes the
       // string behind our back (then CoreText aligns horizontally).
-      let (x, y) = @MotionCore.text_origin(self.measure, n.content, style, n.size)
+      let (x, y) = @MotionCore.text_origin(
+        self.measure,
+        n.content,
+        style,
+        n.size,
+      )
       let own = !skip(Words)
       set_alignment(text, if own { Left } else { style.align })
       layer.set_bounds(
@@ -601,7 +622,9 @@ pub fn Stage::show(self : Stage, frame : @MotionCore.Frame) -> Unit {
       )
     }
     if n.clip && n.kind is Rect {
-      layer.set_corner_radius(@MotionCore.clamp_radius(n.size.0, n.size.1, n.radius))
+      layer.set_corner_radius(
+        @MotionCore.clamp_radius(n.size.0, n.size.1, n.radius),
+      )
     }
     if n.replicated {
       // A copy's placement includes the replicator's instance transform:

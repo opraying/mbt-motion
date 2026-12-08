@@ -53,7 +53,7 @@ pub struct SamplerBackend {
 ///|
 /// Construct an empty `SamplerBackend`.
 pub fn SamplerBackend::new() -> SamplerBackend {
-  { channels: Map([]), models: Map([]), retires: Map([]) }
+  { channels: Map([]), models: Map([]), retires: Map([]), }
 }
 
 ///|
@@ -137,7 +137,7 @@ fn SamplerBackend::apply_one(
   }
   let st = match self.channels.get(key) {
     Some(existing) => existing
-    None => { target: change.to, absolute: None, residuals: [] }
+    None => { target: change.to, absolute: None, residuals: [], }
   }
   let was_active = st.is_active()
   let cur_sample = if was_active { st.sample() } else { change.from }
@@ -157,7 +157,12 @@ fn SamplerBackend::apply_one(
               elapsed: 0.0,
             })
           } else {
-            st.residuals.push({ delta, zero, curve: change.curve, elapsed: 0.0 })
+            st.residuals.push({
+              delta,
+              zero,
+              curve: change.curve,
+              elapsed: 0.0,
+            })
           }
         None => {
           st.residuals.clear()
@@ -229,7 +234,7 @@ pub fn SamplerBackend::step(
       res.elapsed = res.elapsed + step_dt
     }
     let val = st.sample()
-    updates.push({ node, channel, value: val })
+    updates.push({ node, channel, value: val, })
     if st.absolute is Some(abs) && abs.elapsed >= abs.curve.total() {
       st.absolute = None
     }
@@ -307,7 +312,7 @@ pub fn SamplerBackend::apply(
 }
 
 ///|
-pub impl Backend for SamplerBackend with apply(self, node, changes) {
+pub impl Backend for SamplerBackend with fn apply(self, node, changes) {
   self.apply(node, changes)
 }
 
@@ -331,12 +336,17 @@ pub fn SamplerBackend::retire(
     finalize()
     return false
   }
-  self.retires[node] = { fired: { val: false }, finalize }
+  self.retires[node] = { fired: { val: false, }, finalize, }
   true
 }
 
 ///|
-pub impl Backend for SamplerBackend with retire(self, node, changes, finalize) {
+pub impl Backend for SamplerBackend with fn retire(
+  self,
+  node,
+  changes,
+  finalize,
+) {
   self.retire(node, changes, finalize)
 }
 
@@ -376,7 +386,7 @@ pub fn SamplerBackend::presentation_rect(
 }
 
 ///|
-pub impl Backend for SamplerBackend with presentation_rect(self, node) {
+pub impl Backend for SamplerBackend with fn presentation_rect(self, node) {
   self.presentation_rect(node)
 }
 
@@ -399,6 +409,6 @@ pub fn SamplerBackend::cancel(self : SamplerBackend, node : Int32) -> Unit {
 }
 
 ///|
-pub impl Backend for SamplerBackend with cancel(self, node) {
+pub impl Backend for SamplerBackend with fn cancel(self, node) {
   self.cancel(node)
 }

@@ -15,8 +15,8 @@ test "WAAPI Basic lowering: linear and cubic-bezier timing, delay, and fill mode
   assert_eq(p.composite, "replace")
   assert_eq(p.fill, "none")
   assert_eq(p.keyframes.length(), 2)
-  assert_eq(p.keyframes[0], { offset: 0.0, value: "0", easing: Some("linear") })
-  assert_eq(p.keyframes[1], { offset: 1.0, value: "1", easing: None })
+  assert_eq(p.keyframes[0], { offset: 0.0, value: "0", easing: Some("linear"), })
+  assert_eq(p.keyframes[1], { offset: 1.0, value: "1", easing: None, })
 
   let ch_cubic = @MotionUi.Change::new(
     CornerRadius,
@@ -95,10 +95,9 @@ test "WAAPI Residual mode emits composite=add and residual translate endpoints" 
 
 ///|
 test "WAAPI channel formatters cover all 8 UI CSS channels" {
-  assert_eq(
-    @MotionWaapi.format_channel_value(Opacity, Scalar(0.5)),
-    [("opacity", "0.5")],
-  )
+  assert_eq(@MotionWaapi.format_channel_value(Opacity, Scalar(0.5)), [
+    ("opacity", "0.5"),
+  ])
   assert_eq(
     @MotionWaapi.format_channel_value(
       BackgroundColor,
@@ -110,27 +109,23 @@ test "WAAPI channel formatters cover all 8 UI CSS channels" {
     @MotionWaapi.format_channel_value(BorderColor, Rgba(0.0, 1.0, 0.0, 1.0)),
     [("borderColor", "rgba(0, 255, 0, 1)")],
   )
-  assert_eq(
-    @MotionWaapi.format_channel_value(CornerRadius, Scalar(12.0)),
-    [("borderRadius", "12px")],
-  )
-  assert_eq(
-    @MotionWaapi.format_channel_value(BorderWidth, Scalar(2.0)),
-    [("borderWidth", "2px")],
-  )
-  assert_eq(
-    @MotionWaapi.format_channel_value(Position, Point(10.0, 20.0)),
-    [("transform", "translate(10px, 20px)")],
-  )
-  assert_eq(
-    @MotionWaapi.format_channel_value(Bounds, Point(200.0, 80.0)),
-    [("width", "200px"), ("height", "80px")],
-  )
+  assert_eq(@MotionWaapi.format_channel_value(CornerRadius, Scalar(12.0)), [
+    ("borderRadius", "12px"),
+  ])
+  assert_eq(@MotionWaapi.format_channel_value(BorderWidth, Scalar(2.0)), [
+    ("borderWidth", "2px"),
+  ])
+  assert_eq(@MotionWaapi.format_channel_value(Position, Point(10.0, 20.0)), [
+    ("transform", "translate(10px, 20px)"),
+  ])
+  assert_eq(@MotionWaapi.format_channel_value(Bounds, Point(200.0, 80.0)), [
+    ("width", "200px"),
+    ("height", "80px"),
+  ])
   let m = @MotionUi.centered_affine(100.0, 50.0, sx=0.5, sy=0.5)
-  assert_eq(
-    @MotionWaapi.format_channel_value(AffineTransform, Affine(m)),
-    [("transform", "matrix(0.5, 0, 0, 0.5, 25, 12.5)")],
-  )
+  assert_eq(@MotionWaapi.format_channel_value(AffineTransform, Affine(m)), [
+    ("transform", "matrix(0.5, 0, 0, 0.5, 25, 12.5)"),
+  ])
 
   // Bounds change lowers into two independent WAAPI plans (width + height)
   let bounds_ch = @MotionUi.Change::new(
@@ -150,15 +145,16 @@ test "WaapiBackend headless retire idempotence, presentation_rect, and cancel" {
   let rect_map : Map[Int32, (Double, Double, Double, Double)] = Map([
     (7, (10.0, 20.0, 160.0, 48.0)),
   ])
-  let backend = @MotionWaapi.WaapiBackend::new(
-    fn(_id, _ch) { None },
-    resolve_rect=fn(id) { rect_map.get(id) },
-  )
+  let backend = @MotionWaapi.WaapiBackend::new(fn(_id, _ch) { None }, resolve_rect=fn(
+    id,
+  ) {
+    rect_map.get(id)
+  })
   assert_eq(backend.presentation_rect(7), Some((10.0, 20.0, 160.0, 48.0)))
   assert_eq(backend.presentation_rect(99), None)
 
   // Instant / headless retire invokes finalize synchronously exactly once and returns false
-  let calls : Ref[Int] = { val: 0 }
+  let calls : Ref[Int32] = { val: 0, }
   let ch = @MotionUi.Change::new(
     Opacity,
     from=Scalar(1.0),

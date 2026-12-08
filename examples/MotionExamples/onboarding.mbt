@@ -87,7 +87,12 @@ pub let parallax : Array[(String, (Double, Double))] = [
 /// the layers.
 pub fn onboarding() -> (@Motion.Scene, Onboarding) {
   let s = @Motion.scene(width=320, height=520, background=@Motion.hex(0xFFF8EE))
-  let svg = @MotionSvg.import_svg(s, illustration, name="illustration", clip=true)
+  let svg = @MotionSvg.import_svg(
+    s,
+    illustration,
+    name="illustration",
+    clip=true,
+  )
   let pop = @Motion.spring(duration=0.5, bounce=0.4)
   let soft = @Motion.spring(duration=0.7, bounce=0.12)
   let grow = (id : String) => svg.node(id).scale.to(1.0, from=0.0, ease=pop)

@@ -37,7 +37,12 @@ fn snapshot(
     window.set_alpha_value(0.0)
     window.order_back()
     let lowering = @MotionLower.Native::new(scene)
-    let stage = @MotionCa.Stage::new(scene, scale~, offscreen=true, native=lowering)
+    let stage = @MotionCa.Stage::new(
+      scene,
+      scale~,
+      offscreen=true,
+      native=lowering,
+    )
     match host_view.layer() {
       Some(host) => host.add_sublayer(stage.container)
       None => abort("layer-backed view")

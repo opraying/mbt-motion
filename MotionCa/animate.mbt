@@ -1,5 +1,7 @@
 ///|
-fn timing_function(timing : @MotionLower.Timing) -> @QuartzCore.CAMediaTimingFunction {
+fn timing_function(
+  timing : @MotionLower.Timing,
+) -> @QuartzCore.CAMediaTimingFunction {
   match timing {
     Linear =>
       match @QuartzCore.k_ca_media_timing_function_linear() {
@@ -173,7 +175,11 @@ fn Stage::targets(
           })
         Bounds =>
           [s.as_calayer(), f.gradient.as_calayer()].map(l => {
-            (l, "bounds.size", (v : @MotionLower.Sample) => sample_object(channel, v))
+            (
+              l,
+              "bounds.size",
+              (v : @MotionLower.Sample) => sample_object(channel, v),
+            )
           })
         Gradient => {
           let g = f.gradient.as_calayer()

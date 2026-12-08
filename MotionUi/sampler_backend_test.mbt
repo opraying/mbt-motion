@@ -13,12 +13,7 @@ test "SamplerBackend parity: underdamped, critical, overdamped (zeta=2.0), and p
     let backend = @MotionUi.SamplerBackend::new()
     let id = (i + 1).to_int()
     backend.apply(id, [
-      @MotionUi.Change::new(
-        Opacity,
-        from=Scalar(0.0),
-        to=Scalar(1.0),
-        curve~,
-      ),
+      @MotionUi.Change::new(Opacity, from=Scalar(0.0), to=Scalar(1.0), curve~),
     ])
     assert_true(backend.has_active())
     let total = curve.total()
@@ -165,7 +160,7 @@ test "SamplerBackend presentation_rect returns live interpolated geometry in fli
 ///|
 test "SamplerBackend retire lifecycle invokes finalize idempotently after all exit tracks settle" {
   let backend = @MotionUi.SamplerBackend::new()
-  let calls : Ref[Int] = { val: 0 }
+  let calls : Ref[Int32] = { val: 0, }
 
   // Instant retire fires synchronously once and returns false
   let accepted_instant = backend.retire(
@@ -184,7 +179,7 @@ test "SamplerBackend retire lifecycle invokes finalize idempotently after all ex
   assert_eq(calls.val, 1)
 
   // Animated retire with two different durations settles only after the longest finishes
-  let retire_calls : Ref[Int] = { val: 0 }
+  let retire_calls : Ref[Int32] = { val: 0, }
   let accepted = backend.retire(
     2,
     [

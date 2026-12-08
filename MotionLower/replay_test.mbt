@@ -112,7 +112,8 @@ test "lowered tracks replay to the core evaluator" {
         if err > worst {
           worst = err
         }
-        if err > 2.0 * @MotionLower.tolerance(track.channel) && failures.length() < 20 {
+        if err > 2.0 * @MotionLower.tolerance(track.channel) &&
+          failures.length() < 20 {
           failures.push(
             "\{name} t=\{t} \{node.key} \{track.channel.key_path(node.kind)}: error \{err}",
           )

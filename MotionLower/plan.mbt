@@ -502,7 +502,8 @@ pub fn Sample::lerp(a : Sample, b : Sample, u : Double) -> Sample {
       Shape(Oval(l(w0, w1), l(h0, h1)))
     (Shape(Curve(p)), Shape(Curve(q))) =>
       Shape(Curve(@MotionCore.mix(Path(p), Path(q), u).path()))
-    (Paint(p), Paint(q)) => Paint(@MotionCore.mix(Paint(p), Paint(q), u).paint())
+    (Paint(p), Paint(q)) =>
+      Paint(@MotionCore.mix(Paint(p), Paint(q), u).paint())
     (List(x), List(y)) if x.length() == y.length() =>
       List(Array::makei(x.length(), i => l(x[i], y[i])))
     (Affine(m0), Affine(m1)) =>
@@ -530,7 +531,8 @@ fn steepest(timing : Timing) -> Double {
         let s0 = k.to_double() / n.to_double()
         let s1 = (k + 1).to_double() / n.to_double()
         let dx = @MotionCore.bezier(x1, x2, s1) - @MotionCore.bezier(x1, x2, s0)
-        let dy = (@MotionCore.bezier(y1, y2, s1) - @MotionCore.bezier(y1, y2, s0)).abs()
+        let dy = (@MotionCore.bezier(y1, y2, s1) -
+        @MotionCore.bezier(y1, y2, s0)).abs()
         let slope = if dx > 1.0e-9 { dy / dx } else { 50.0 }
         if slope > worst {
           worst = slope
@@ -764,7 +766,9 @@ fn lower_nodes(
   let out = { tracks: [], sampled: [], sampled_nodes: @set.Set([]), }
   let dynamic = scene.dynamic_slots()
   for id, node in scene.nodes {
-    let at = (p : @MotionCore.Prop) => source(scene, dynamic, live, copies, id, p)
+    let at = (p : @MotionCore.Prop) => {
+      source(scene, dynamic, live, copies, id, p)
+    }
     let note = (p : @MotionCore.Prop, s : Source) => {
       if s is Sampled(why) {
         out.sampled.push("\{node.name}.\{p.name()}: \{why}")
@@ -946,7 +950,10 @@ fn replicator_candidates(scene : @MotionCore.Scene) -> Array[Int32] {
 
 ///|
 /// Static lowering: tracks, sampled reasons, native replicators.
-fn lower_static(scene : @MotionCore.Scene, live : Bool) -> (Lowered, Array[Int32]) {
+fn lower_static(
+  scene : @MotionCore.Scene,
+  live : Bool,
+) -> (Lowered, Array[Int32]) {
   let gradients = gradient_nodes(scene)
   let mut natives = replicator_candidates(scene)
   let copies_of = (natives : Array[Int32]) => {

@@ -10,7 +10,9 @@ fn style(
 ///|
 test "coretext: widths are sane and scale with the font size" {
   let m = CoreTextMeasure::new()
-  let w = (content : String, s : @MotionCore.TextStyle) => m.measure(content, s).width
+  let w = (content : String, s : @MotionCore.TextStyle) => {
+    m.measure(content, s).width
+  }
   let hello = style("Helvetica", 20.0)
   // Helvetica "Hello" at 20 pt is about 44 pt wide.
   assert_true(w("Hello", hello) > 40.0 && w("Hello", hello) < 48.0)

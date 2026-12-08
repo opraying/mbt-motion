@@ -35,7 +35,10 @@ pub struct Native {
   live : Array[(Int32, Channel)]
   replicators : Array[Int32]
   gradients : Array[Int32]
-  priv last : Map[(Int32, Channel), Array[(@MotionCore.Base, Array[@MotionCore.Decay])]]
+  priv last : Map[
+    (Int32, Channel),
+    Array[(@MotionCore.Base, Array[@MotionCore.Decay])],
+  ]
 }
 
 ///|
@@ -79,7 +82,10 @@ pub fn channels_of(kind : @MotionCore.Kind, gradient : Bool) -> Array[Channel] {
 
 ///|
 /// Core properties a channel shows.
-pub fn channel_props(kind : @MotionCore.Kind, channel : Channel) -> Array[@MotionCore.Prop] {
+pub fn channel_props(
+  kind : @MotionCore.Kind,
+  channel : Channel,
+) -> Array[@MotionCore.Prop] {
   match channel {
     Position => [Position]
     Anchor => [Anchor]
@@ -133,7 +139,9 @@ pub fn Native::new(scene : @MotionCore.Scene) -> Native {
     if copies.contains(id) {
       continue
     }
-    let written_by = (p : @MotionCore.Prop) => dynamic.contains(@MotionCore.slot(id, p))
+    let written_by = (p : @MotionCore.Prop) => {
+      dynamic.contains(@MotionCore.slot(id, p))
+    }
     let pose = written_by(Rotation) || written_by(ScaleX) || written_by(ScaleY)
     for channel in channels_of(node.kind, gradients.contains(id)) {
       let written = channel_props(node.kind, channel).iter().any(written_by) ||
@@ -216,7 +224,11 @@ fn span_track(
 /// segment shaped by the blend's ease; a spring is the sum of its two
 /// closed-form modes (released from the offset, and from the velocity),
 /// each fitted.
-fn decay_anims(node : Int32, channel : Channel, d : @MotionCore.Decay) -> Array[Anim] {
+fn decay_anims(
+  node : Int32,
+  channel : Channel,
+  d : @MotionCore.Decay,
+) -> Array[Anim] {
   let sample = (comps : Array[Double]) => {
     sample_of(channel, d.template.with_components(comps))
   }

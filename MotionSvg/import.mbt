@@ -120,7 +120,12 @@ fn rect_path(
 }
 
 ///|
-fn oval_path(cx : Double, cy : Double, rx : Double, ry : Double) -> @MotionCore.Path {
+fn oval_path(
+  cx : Double,
+  cy : Double,
+  rx : Double,
+  ry : Double,
+) -> @MotionCore.Path {
   let p = @MotionCore.Path::new().move_to(cx + rx, cy)
   arc_to(p, cx + rx, cy, rx, ry, 0.0, false, true, cx, cy + ry)
   arc_to(p, cx, cy + ry, rx, ry, 0.0, false, true, cx - rx, cy)
@@ -288,7 +293,9 @@ fn Ctx::geometry(self : Ctx, el : Element) -> (Geometry, Bool)? {
       }
       Some(
         (
-          Outline(@MotionCore.Path::polygon(points, closed=el.name == "polygon")),
+          Outline(
+            @MotionCore.Path::polygon(points, closed=el.name == "polygon"),
+          ),
           false,
         ),
       )

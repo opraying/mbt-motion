@@ -213,7 +213,7 @@ pub fn Controller::player(self : Controller) -> @MotionCore.Player {
 
 ///|
 /// Return the current length of the input/pointer event log recorded on `self`.
-pub fn Controller::event_count(self : Controller) -> Int {
+pub fn Controller::event_count(self : Controller) -> Int32 {
   self.log.length()
 }
 

@@ -36,7 +36,11 @@ fn close(a : Double, b : Double, tol : Double) -> Bool {
 
 ///|
 /// Whether two outlines are the same shape within `tol` points.
-fn same_outline(a : @MotionCore.Path, b : @MotionCore.Path, tol : Double) -> Bool {
+fn same_outline(
+  a : @MotionCore.Path,
+  b : @MotionCore.Path,
+  tol : Double,
+) -> Bool {
   let pa = a.flatten(steps=8)
   let pb = b.flatten(steps=8)
   if pa.length() != pb.length() {

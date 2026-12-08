@@ -67,7 +67,10 @@ test "play_in compresses the same shape" {
     )
   }
   // Timing curves are left alone.
-  assert_eq(@MotionCurve.Curve::standard().played_in(1.0), @MotionCurve.Curve::standard())
+  assert_eq(
+    @MotionCurve.Curve::standard().played_in(1.0),
+    @MotionCurve.Curve::standard(),
+  )
 }
 
 ///|

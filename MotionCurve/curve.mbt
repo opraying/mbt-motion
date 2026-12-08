@@ -96,7 +96,10 @@ pub fn Curve::played_in(self : Curve, seconds : Double) -> Curve {
 /// Seconds until a spring released from rest stays within `epsilon` of its
 /// target: the amplitude of its decay envelope over its decay rate, clamped
 /// to `[0.05, 4]`. Analytic, so cheap enough to call per animation.
-pub fn settle(spring : @MotionCore.Spring, epsilon~ : Double = 1.0e-3) -> Double {
+pub fn settle(
+  spring : @MotionCore.Spring,
+  epsilon~ : Double = 1.0e-3,
+) -> Double {
   let m = if spring.mass > 0.0 { spring.mass } else { 1.0 }
   let w0 = (spring.stiffness / m).sqrt()
   let zeta = spring.damping / (2.0 * (spring.stiffness * m).sqrt())

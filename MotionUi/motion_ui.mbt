@@ -36,7 +36,7 @@ pub fn Change::new(
   curve~ : @MotionCurve.Curve,
   mode~ : Mode = FromPresentation,
 ) -> Change {
-  { channel, mode, from, to, curve }
+  { channel, mode, from, to, curve, }
 }
 
 ///|
@@ -51,7 +51,7 @@ pub(all) enum LoweredAnim {
     to~ : @MotionLower.Sample,
     duration~ : Double,
     delay~ : Double,
-    timing~ : @MotionLower.Timing
+    timing~ : @MotionLower.Timing,
   )
   /// Native `CASpringAnimation` — strictly emitted ONLY when `zeta <= 1.0`,
   /// `play_in is None`, and `velocity == 0.0` (Spike 1 invariant: Core Animation
@@ -65,7 +65,7 @@ pub(all) enum LoweredAnim {
     damping~ : Double,
     mass~ : Double,
     duration~ : Double,
-    delay~ : Double
+    delay~ : Double,
   )
   /// Adaptive Hermite-fitted & subdivided `CAKeyframeAnimation` (`@MotionLower.Track`)
   /// with normalized `[0.0, 1.0]` key times, used for overdamped springs,
@@ -75,7 +75,7 @@ pub(all) enum LoweredAnim {
     track~ : @MotionLower.Track,
     additive~ : Bool,
     duration~ : Double,
-    delay~ : Double
+    delay~ : Double,
   )
 }
 
@@ -100,16 +100,16 @@ pub fn LoweredAnim::delay(self : LoweredAnim) -> Double {
 /// Object-safe compositor backend contract for UI node transitions.
 pub(open) trait Backend {
   /// Apply one or more property transitions onto `node`.
-  apply(Self, Int32, ArrayView[Change]) -> Unit
+  fn apply(Self, Int32, ArrayView[Change]) -> Unit
   /// Play `changes` as an exit transition on `node`, invoking `finalize` idempotently
   /// once the compositor finishes (or immediately if `node` cannot be retired).
   /// Returns `true` when the backend took ownership of delayed retirement.
-  retire(Self, Int32, ArrayView[Change], () -> Unit) -> Bool
+  fn retire(Self, Int32, ArrayView[Change], () -> Unit) -> Bool
   /// Read `node`'s in-flight presentation frame `(x, y, w, h)` in parent coordinates,
   /// if `node` is known to the backend.
-  presentation_rect(Self, Int32) -> (Double, Double, Double, Double)?
+  fn presentation_rect(Self, Int32) -> (Double, Double, Double, Double)?
   /// Cancel all active animations and pending retire callbacks for `node`.
-  cancel(Self, Int32) -> Unit
+  fn cancel(Self, Int32) -> Unit
 }
 
 ///|
@@ -134,14 +134,7 @@ pub fn centered_affine(
   let b = sx * sin_r
   let c = -sy * sin_r
   let d = sy * cos_r
-  {
-    a,
-    b,
-    c,
-    d,
-    e: cx + tx - cx * a - cy * c,
-    f: cy + ty - cx * b - cy * d,
-  }
+  { a, b, c, d, e: cx + tx - cx * a - cy * c, f: cy + ty - cx * b - cy * d, }
 }
 
 ///|
@@ -192,13 +185,7 @@ fn fit_curve_keyframes(
   let c1 = end_sample.components()
   let n = c0.length()
   let eval = fn(u : Double) -> Array[Double] {
-    let p = if u <= 0.0 {
-      0.0
-    } else if u >= 1.0 {
-      1.0
-    } else {
-      progress_at(u)
-    }
+    let p = if u <= 0.0 { 0.0 } else if u >= 1.0 { 1.0 } else { progress_at(u) }
     Array::makei(n, fn(i) { c0[i] + (c1[i] - c0[i]) * p })
   }
   let tol = @MotionLower.tolerance(channel)

@@ -167,7 +167,7 @@ fn plans_from_track(
         } else {
           None
         }
-        kfs.push({ offset: track.times[i], value: val_str, easing })
+        kfs.push({ offset: track.times[i], value: val_str, easing, })
       }
     }
     if kfs.length() >= 2 {
@@ -212,8 +212,8 @@ pub fn lower_to_waapi_plans(
         out.push({
           property: prop_name,
           keyframes: [
-            { offset: 0.0, value: v0, easing: Some(ease_str) },
-            { offset: 1.0, value: v1, easing: None },
+            { offset: 0.0, value: v0, easing: Some(ease_str), },
+            { offset: 1.0, value: v1, easing: None, },
           ],
           duration_ms,
           delay_ms,
@@ -232,7 +232,7 @@ pub fn lower_to_waapi_plans(
       damping~,
       mass~,
       duration~,
-      delay~
+      delay~,
     ) => {
       let track = fit_spring_track(
         channel, from, to, stiffness, damping, mass, duration, delay,
@@ -298,7 +298,7 @@ pub fn WaapiBackend::new(
     resolve_rect,
     active_anims: Map([]),
     retires: Map([]),
-    serial: { val: 1 },
+    serial: { val: 1, },
     playback_rate: 1.0,
   }
 }
@@ -320,7 +320,7 @@ pub fn WaapiBackend::set_playback_rate(
   self.playback_rate = effective
   for _, list in self.active_anims {
     for anim in list {
-      try anim.update_playback_rate(effective) catch {
+      anim.update_playback_rate(effective) catch {
         _ => anim.set_playback_rate(effective)
       }
     }
@@ -341,13 +341,13 @@ fn WaapiBackend::launch_plan(
     // to prevent unbounded stacking under rapid interruptions.
     while existing.length() >= 2 {
       let oldest = existing.remove(0)
-      try oldest.cancel() catch {
+      oldest.cancel() catch {
         _ => ()
       }
     }
   } else {
     for prev in existing {
-      try prev.cancel() catch {
+      prev.cancel() catch {
         _ => ()
       }
     }
@@ -403,7 +403,7 @@ pub fn WaapiBackend::apply(
 }
 
 ///|
-pub impl @MotionUi.Backend for WaapiBackend with apply(self, node, changes) {
+pub impl @MotionUi.Backend for WaapiBackend with fn apply(self, node, changes) {
   self.apply(node, changes)
 }
 
@@ -419,7 +419,7 @@ pub fn WaapiBackend::retire(
 ) -> Bool {
   let gen = self.serial.val
   self.serial.val = gen + 1
-  let fired : Ref[Bool] = { val: false }
+  let fired : Ref[Bool] = { val: false, }
   let invoke_once = fn() {
     if !fired.val {
       fired.val = true
@@ -448,8 +448,8 @@ pub fn WaapiBackend::retire(
     invoke_once()
     return false
   }
-  self.retires[node] = { gen, fired }
-  let remaining : Ref[Int] = { val: launched.length() }
+  self.retires[node] = { gen, fired, }
+  let remaining : Ref[Int32] = { val: launched.length(), }
   let on_one_done = fn(_ev : @JsRuntime.Any) {
     if fired.val {
       return
@@ -470,7 +470,7 @@ pub fn WaapiBackend::retire(
 }
 
 ///|
-pub impl @MotionUi.Backend for WaapiBackend with retire(
+pub impl @MotionUi.Backend for WaapiBackend with fn retire(
   self,
   node,
   changes,
@@ -498,7 +498,10 @@ pub fn WaapiBackend::presentation_rect(
 }
 
 ///|
-pub impl @MotionUi.Backend for WaapiBackend with presentation_rect(self, node) {
+pub impl @MotionUi.Backend for WaapiBackend with fn presentation_rect(
+  self,
+  node,
+) {
   self.presentation_rect(node)
 }
 
@@ -518,7 +521,7 @@ pub fn WaapiBackend::cancel(self : WaapiBackend, node : Int32) -> Unit {
   for k in keys {
     if self.active_anims.get(k) is Some(list) {
       for anim in list {
-        try anim.cancel() catch {
+        anim.cancel() catch {
           _ => ()
         }
       }
@@ -528,6 +531,6 @@ pub fn WaapiBackend::cancel(self : WaapiBackend, node : Int32) -> Unit {
 }
 
 ///|
-pub impl @MotionUi.Backend for WaapiBackend with cancel(self, node) {
+pub impl @MotionUi.Backend for WaapiBackend with fn cancel(self, node) {
   self.cancel(node)
 }

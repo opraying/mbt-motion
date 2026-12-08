@@ -1,5 +1,8 @@
 ///|
-fn player(scene : @MotionCore.Scene, events : Array[@MotionCore.Event]) -> @MotionCore.Player {
+fn player(
+  scene : @MotionCore.Scene,
+  events : Array[@MotionCore.Event],
+) -> @MotionCore.Player {
   let p = @MotionCore.Player::new(scene)
   for e in events {
     p.send(e)

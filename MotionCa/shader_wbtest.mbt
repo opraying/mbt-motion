@@ -58,7 +58,10 @@ test "the GPU reads every uniform where uniform_block puts it" {
     uniforms=[
       @Motion.float("a", want[3]),
       @Motion.float2("b", (want[4], want[5])),
-      @Motion.rgba("c", @MotionCore.Color::rgba(want[6], want[7], want[8], a=want[9])),
+      @Motion.rgba(
+        "c",
+        @MotionCore.Color::rgba(want[6], want[7], want[8], a=want[9]),
+      ),
       @Motion.float("d", want[10]),
       @Motion.float2("e", (want[11], want[12])),
       @Motion.float("f", want[13]),

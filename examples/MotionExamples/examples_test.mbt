@@ -1,5 +1,9 @@
 ///|
-fn knob_x(p : @MotionCore.Player, sw : @MotionExamples.Switch, t : Double) -> Double {
+fn knob_x(
+  p : @MotionCore.Player,
+  sw : @MotionExamples.Switch,
+  t : Double,
+) -> Double {
   p.value(sw.knob.id, Position, t).vec().0
 }
 

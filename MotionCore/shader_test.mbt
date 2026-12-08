@@ -28,7 +28,10 @@ test "uniform block: header then uniforms at WGSL alignment" {
       uniforms: [
         { name: "a", init: Num(0.5), },
         { name: "b", init: Vec(1.0, 2.0), },
-        { name: "c", init: Color(@MotionCore.Color::rgba(0.1, 0.2, 0.3, a=0.4)), },
+        {
+          name: "c",
+          init: Color(@MotionCore.Color::rgba(0.1, 0.2, 0.3, a=0.4)),
+        },
       ],
     }),
   )
@@ -66,5 +69,8 @@ test "uniform block: header then uniforms at WGSL alignment" {
   ])
   assert_eq(f.contains(39.0, 29.0), true)
   assert_eq(f.contains(41.0, 10.0), false)
-  assert_eq(@MotionCore.Player::new(scene).frame(0.25).node(0).uniform_block(), [])
+  assert_eq(
+    @MotionCore.Player::new(scene).frame(0.25).node(0).uniform_block(),
+    [],
+  )
 }

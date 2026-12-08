@@ -158,7 +158,7 @@ pub fn Sample::with_components(self : Sample, c : Array[Double]) -> Sample {
     Paint(p) => Paint(@MotionCore.Value::Paint(p).with_components(c).paint())
     List(_) => List(c)
     Affine(_) =>
-      Affine({ a: c[0], b: c[1], c: c[2], d: c[3], e: c[4], f: c[5] })
+      Affine({ a: c[0], b: c[1], c: c[2], d: c[3], e: c[4], f: c[5], })
   }
 }
 
@@ -211,7 +211,11 @@ fn polar_handle(
 /// How Core Animation interpolates two paths of one structure (measured on
 /// macOS): on-curve points linearly, control points in polar form about
 /// their on-curve point.
-pub fn ca_mix(p : @MotionCore.Path, q : @MotionCore.Path, u : Double) -> @MotionCore.Path {
+pub fn ca_mix(
+  p : @MotionCore.Path,
+  q : @MotionCore.Path,
+  u : Double,
+) -> @MotionCore.Path {
   guard p.same_structure(q) else { return if u < 1.0 { p } else { q } }
   let l = (a : (Double, Double), b : (Double, Double)) => {
     (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u)
@@ -263,7 +267,11 @@ pub fn ca_mix(p : @MotionCore.Path, q : @MotionCore.Path, u : Double) -> @Motion
 /// Largest distance between the control points of two paths of one
 /// structure.
 fn path_gap(p : @MotionCore.Path, q : @MotionCore.Path) -> Double {
-  match (@MotionCore.Value::Path(p).components(), @MotionCore.Value::Path(q).components()) {
+  match
+    (
+      @MotionCore.Value::Path(p).components(),
+      @MotionCore.Value::Path(q).components(),
+    ) {
     (Some(a), Some(b)) if a.length() == b.length() => {
       let mut worst = 0.0
       for i = 0; i + 1 < a.length(); i = i + 2 {
@@ -285,7 +293,10 @@ fn path_gap(p : @MotionCore.Path, q : @MotionCore.Path) -> Double {
 pub fn polar_error(p : @MotionCore.Path, q : @MotionCore.Path) -> Double {
   let mut worst = 0.0
   for u in [0.25, 0.5, 0.75] {
-    let d = path_gap(ca_mix(p, q, u), @MotionCore.mix(Path(p), Path(q), u).path())
+    let d = path_gap(
+      ca_mix(p, q, u),
+      @MotionCore.mix(Path(p), Path(q), u).path(),
+    )
     if d > worst {
       worst = d
     }
