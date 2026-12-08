@@ -77,12 +77,13 @@ fn read_state(path : String) -> Saved? {
 
 ///|
 fn write_state(path : String, saved : Saved) -> Unit {
-  ignore(
-    @Foundation.NSString::of(saved.encode()).write_to_file(
-      path,
-      atomically=true,
-    ),
-  )
+  @Foundation.NSString::of(saved.encode()).write_to_file_atomically_encoding(
+    path,
+    true,
+    @Foundation.NSUTF8StringEncoding,
+  ) catch {
+    _ => ()
+  }
 }
 
 ///|

@@ -1,6 +1,6 @@
 name = "opraying/motion"
 
-version = "0.3.1"
+version = "0.3.2"
 
 repository = "https://github.com/opraying/mbt-motion"
 
@@ -28,6 +28,6 @@ supported_targets = "native+js"
 description = "Unified MoonBit motion library: zero-FFI declarative vector scene/state-machine engine, closed-form spring & Hermite curve fitter, compositor-first UI transition lowering (MotionCore/Curve/Lower/Ui/Widget), Apple Core Animation & Metal backend (MotionCa), and Web WAAPI backend (MotionWaapi)"
 
 import {
-  "opraying/objc2@0.2.13",
+  "opraying/objc2@0.3.0",
   "opraying/js@0.2.2",
 }
