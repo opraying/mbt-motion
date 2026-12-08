@@ -66,11 +66,6 @@ pkg_dirs = [
     "apple/bench/MotionCaBench",
     "apple/spike/MotionSpike",
     "MotionWaapi",
-    "MotionUiNative",
-    "MotionUiSampler",
-    "MotionUiDom",
-    "examples/MotionUiDemo",
-    "examples/MotionWebDemo",
 ]
 
 # Builtin / standard prelude packages that may be referenced without explicit import

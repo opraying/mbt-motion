@@ -26,6 +26,7 @@ priv struct PendingRetire {
 pub struct CABackend {
   priv resolve_layer : (Int32, @MotionLower.Channel) -> @QuartzCore.CALayer?
   priv mut clock_origin : Double?
+  priv centered_anchor : Bool
   priv serial : Ref[Int32]
   priv additive_keys : Map[(Int32, String), Array[String]]
   priv retires : Map[Int32, PendingRetire]
@@ -35,15 +36,19 @@ pub struct CABackend {
 /// Construct a `CABackend` resolving `(node_id, channel)` to a target `CALayer`.
 /// Pass `clock_origin = Some(1000.0)` in headless parity tests whose container
 /// layer is frozen (`speed = 0`, `timeOffset = origin + t`); leave `None` for
-/// live AppKit windows (`beginTime = 0` or `convert_time_from_layer + delay`).
+/// live windows (`beginTime = 0` or `convert_time_from_layer + delay`).
+/// Set `centered_anchor = true` for UIKit `UIView` layers (`anchorPoint = (0.5, 0.5)`)
+/// so `presentation_rect` converts layer center `position` back to top-left `(x, y, w, h)`.
 pub fn CABackend::new(
   resolve_layer : (Int32, @MotionLower.Channel) -> @QuartzCore.CALayer?,
   clock_origin? : Double,
+  centered_anchor~ : Bool = false,
 ) -> CABackend {
   {
     resolve_layer,
     clock_origin,
-    serial: { val: 1 },
+    centered_anchor,
+    serial: { val: 1, },
     additive_keys: Map([]),
     retires: Map([]),
   }
@@ -67,8 +72,10 @@ fn presented_layer(layer : @QuartzCore.CALayer) -> @QuartzCore.CALayer {
 }
 
 ///|
-fn matrix_from_ca_transform(t : @QuartzCore.CATransform3D) -> @MotionCore.Matrix {
-  { a: t.m11, b: t.m12, c: t.m21, d: t.m22, e: t.m41, f: t.m42 }
+fn matrix_from_ca_transform(
+  t : @QuartzCore.CATransform3D,
+) -> @MotionCore.Matrix {
+  { a: t.m11, b: t.m12, c: t.m21, d: t.m22, e: t.m41, f: t.m42, }
 }
 
 ///|
@@ -216,7 +223,7 @@ fn CABackend::build_ca_animation(
       damping~,
       mass~,
       duration~,
-      delay~
+      delay~,
     ) => {
       let kp = ui_channel_key_path(channel)
       let sp = @QuartzCore.CASpringAnimation::animation_with_key_path(
@@ -226,7 +233,9 @@ fn CABackend::build_ca_animation(
       sp.set_stiffness(stiffness)
       sp.set_damping(damping)
       sp.set_initial_velocity(0.0)
-      sp.as_cabasicanimation().set_from_value(Some(sample_object(channel, from)))
+      sp
+      .as_cabasicanimation()
+      .set_from_value(Some(sample_object(channel, from)))
       sp.as_cabasicanimation().set_to_value(Some(sample_object(channel, to)))
       sp.as_capropertyanimation().set_additive(additive)
       let ca = sp.as_caanimation()
@@ -250,7 +259,9 @@ fn CABackend::build_ca_animation(
       kf.set_key_times(
         Some(
           @Foundation.NSArrayOf::from_array(
-            track.times.map(fn(t) { @Foundation.NSNumber::number_with_double(t) }),
+            track.times.map(fn(t) {
+              @Foundation.NSNumber::number_with_double(t)
+            }),
           ),
         ),
       )
@@ -300,7 +311,7 @@ pub fn CABackend::active_additive_count(
   self : CABackend,
   node : Int32,
   channel : @MotionLower.Channel,
-) -> Int {
+) -> Int32 {
   match (self.resolve_layer)(node, channel) {
     Some(layer) =>
       self
@@ -333,7 +344,7 @@ fn CABackend::emit_change(
     let from_pres = read_presented_sample(layer, raw_change.channel).unwrap_or(
       raw_change.from,
     )
-    { ..raw_change, mode: FromPresentation, from: from_pres }
+    { ..raw_change, mode: FromPresentation, from: from_pres, }
   } else if raw_change.mode is FromPresentation && !hold_forwards {
     // When interrupting an existing animation with FromPresentation, start from
     // the live presentation value if an animation on this keyPath is already running.
@@ -347,7 +358,7 @@ fn CABackend::emit_change(
     }
     if has_running {
       match read_presented_sample(layer, raw_change.channel) {
-        Some(pres) => { ..raw_change, from: pres }
+        Some(pres) => { ..raw_change, from: pres, }
         None => raw_change
       }
     } else {
@@ -360,9 +371,7 @@ fn CABackend::emit_change(
     return
   }
   let (ca_anim, key_path, is_additive) = self.build_ca_animation(
-    layer,
-    lowered,
-    hold_forwards,
+    layer, lowered, hold_forwards,
   )
   if is_additive {
     let seq = self.serial.val
@@ -401,7 +410,7 @@ pub fn CABackend::apply(
 }
 
 ///|
-pub impl @MotionUi.Backend for CABackend with apply(self, node, changes) {
+pub impl @MotionUi.Backend for CABackend with fn apply(self, node, changes) {
   self.apply(node, changes)
 }
 
@@ -433,9 +442,9 @@ pub fn CABackend::retire(
   }
   let gen = self.serial.val
   self.serial.val = gen + 1
-  let fired : Ref[Bool] = { val: false }
+  let fired : Ref[Bool] = { val: false, }
   let deadline = @QuartzCore.ca_current_media_time() + max_total + 0.25
-  self.retires[node] = { gen, deadline, fired, finalize }
+  self.retires[node] = { gen, deadline, fired, finalize, }
   let complete_once = fn() {
     if fired.val {
       return
@@ -462,7 +471,7 @@ pub fn CABackend::retire(
 }
 
 ///|
-pub impl @MotionUi.Backend for CABackend with retire(
+pub impl @MotionUi.Backend for CABackend with fn retire(
   self,
   node,
   changes,
@@ -481,11 +490,15 @@ pub fn CABackend::presentation_rect(
   let p = presented_layer(layer)
   let pos = p.position()
   let sz = p.bounds().size
-  Some((pos.x, pos.y, sz.width, sz.height))
+  if self.centered_anchor {
+    Some((pos.x - sz.width * 0.5, pos.y - sz.height * 0.5, sz.width, sz.height))
+  } else {
+    Some((pos.x, pos.y, sz.width, sz.height))
+  }
 }
 
 ///|
-pub impl @MotionUi.Backend for CABackend with presentation_rect(self, node) {
+pub impl @MotionUi.Backend for CABackend with fn presentation_rect(self, node) {
   self.presentation_rect(node)
 }
 
@@ -507,11 +520,7 @@ pub fn CABackend::cancel(self : CABackend, node : Int32) -> Unit {
     self.additive_keys.remove(k)
   }
   let seen = @set.Set([])
-  for ch in [
-      @MotionLower.Channel::Position,
-      BackgroundColor,
-      AffineTransform,
-    ] {
+  for ch in [@MotionLower.Channel::Position, BackgroundColor, AffineTransform] {
     if (self.resolve_layer)(node, ch) is Some(layer) {
       let ptr_key = layer.as_object().raw_ptr().addr()
       if !seen.contains(ptr_key) {
@@ -523,6 +532,6 @@ pub fn CABackend::cancel(self : CABackend, node : Int32) -> Unit {
 }
 
 ///|
-pub impl @MotionUi.Backend for CABackend with cancel(self, node) {
+pub impl @MotionUi.Backend for CABackend with fn cancel(self, node) {
   self.cancel(node)
 }

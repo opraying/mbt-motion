@@ -23,7 +23,11 @@ fn make_offscreen_frozen_host() -> (@AppKit.NSWindow, @QuartzCore.CALayer) {
 }
 
 ///|
-fn freeze_clock(clock : @QuartzCore.CALayer, origin : Double, t : Double) -> Unit {
+fn freeze_clock(
+  clock : @QuartzCore.CALayer,
+  origin : Double,
+  t : Double,
+) -> Unit {
   let timing = clock.as_camediatiming()
   timing.set_speed(0.0)
   timing.set_begin_time(0.0)
@@ -50,8 +54,14 @@ test "CABackend parity: underdamped, critical, overdamped, and play_in springs m
         @MotionCore.Spring::new(stiffness=100.0, damping=40.0, mass=1.0),
       ),
     ),
-    ("soft (play_in=0.3s Hermite keyframes)", @MotionCurve.Curve::soft(seconds=0.3)),
-    ("pop (play_in=0.3s Hermite keyframes)", @MotionCurve.Curve::pop(seconds=0.3)),
+    (
+      "soft (play_in=0.3s Hermite keyframes)",
+      @MotionCurve.Curve::soft(seconds=0.3),
+    ),
+    (
+      "pop (play_in=0.3s Hermite keyframes)",
+      @MotionCurve.Curve::pop(seconds=0.3),
+    ),
   ]
   for i, entry in curves {
     let (label, curve) = entry
@@ -82,7 +92,9 @@ test "CABackend parity: underdamped, critical, overdamped, and play_in springs m
       let want_x = 200.0 * p
       let want_y = 100.0 * p
       // Normalize error against 200pt travel so unit progress error < 0.01 (2.0pt)
-      let err_norm = ((px - want_x).abs() / 200.0).max((py - want_y).abs() / 100.0)
+      let err_norm = ((px - want_x).abs() / 200.0).max(
+        (py - want_y).abs() / 100.0,
+      )
       assert_true(
         err_norm < 0.01,
         msg="\{label} at t=\{t}: got (\{px}, \{py}) vs (\{want_x}, \{want_y}), norm err=\{err_norm}",
@@ -173,4 +185,40 @@ test "CABackend folding & centered affine: >2 additive impulses fold cleanly and
   assert_true((pt.m11 - 0.75).abs() < 0.01)
   assert_true((pt.m41 - 10.0).abs() < 0.01)
   assert_true((pt.m42 - 5.0).abs() < 0.01)
+}
+
+///|
+test "CABackend centered_anchor=true converts UIKit (0.5, 0.5) presentation position to top-left rect" {
+  let (window, clock) = make_offscreen_frozen_host()
+  defer window.close()
+  let test_origin = 1000.0
+  let layer = @QuartzCore.CALayer::new()
+  layer.set_anchor_point(@CoreFoundation.CGPoint::new(0.5, 0.5))
+  layer.set_bounds(@CoreFoundation.CGRect::new(0.0, 0.0, 100.0, 40.0))
+  // Final top-left = (200, 100) => center position = (250, 120)
+  layer.set_position(@CoreFoundation.CGPoint::new(250.0, 120.0))
+  clock.add_sublayer(layer)
+  let backend = @MotionCa.CABackend::new(
+    fn(_id, _ch) { Some(layer) },
+    clock_origin=test_origin,
+    centered_anchor=true,
+  )
+  let lin = @MotionCurve.Curve::timing(1.0, ease=Linear)
+  freeze_clock(clock, test_origin, 0.0)
+  // Residual from top-left (0, 20) [center (50, 40)] to top-left (200, 100) [center (250, 120)]
+  backend.apply(1, [
+    @MotionUi.Change::new(
+      Position,
+      from=Point(50.0, 40.0),
+      to=Point(250.0, 120.0),
+      curve=lin,
+      mode=Residual,
+    ),
+  ])
+  freeze_clock(clock, test_origin, 0.5)
+  let (px, py, pw, ph) = backend.presentation_rect(1).unwrap()
+  assert_true((px - 100.0).abs() < 0.5, msg="px=\{px}")
+  assert_true((py - 60.0).abs() < 0.5, msg="py=\{py}")
+  assert_true((pw - 100.0).abs() < 0.5, msg="pw=\{pw}")
+  assert_true((ph - 40.0).abs() < 0.5, msg="ph=\{ph}")
 }

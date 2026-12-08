@@ -22,8 +22,6 @@
 /tools/
 /vendor/
 /apple/
-/examples/MotionUiDemo/
-/examples/MotionWebDemo/
 /dev.mbtx
 /moon.work
 /flake.nix

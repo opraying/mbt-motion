@@ -9,13 +9,12 @@ import {
 
 ///|
 /// MoonBit automation for mbt-motion:
-///   moon run dev.mbtx <check|run|verify|bench|film|preview|ui-snapshot|fetch-vendor|shaders> [args...]
+///   moon run dev.mbtx <check|run|verify|bench|film|preview|fetch-vendor|shaders> [args...]
 ///   run [example] [--script] [--seconds N]; verify [example...]
 ///   bench [example] [--visible] [--stall-at T] [--stall-ms MS]
 ///   film [example...] [--out docs/film]: WebP + MP4 recordings (FILM_* env)
 ///   preview [example]: builds and opens the authoring preview, then rebuilds
 ///   and relaunches it (same example, time and inputs) when a .mbt changes
-///   ui-snapshot --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]
 ///   shaders [--check]: translates each package's shaders/*.wgsl to MSL with
 ///   naga and writes its shaders_generated.mbt (see DESIGN.md, Shader nodes)
 
@@ -26,18 +25,11 @@ let objc2_sha : String = "2d38312216f425712660b1dc1e6e857a38754201"
 let objc2_generated_sha : String = "3d87f9cae70a6e270ad80371773f2ca43db6a490"
 
 ///|
-/// Vendored modules besides mbt-objc2, at the SHAs sendpoint-mbt pins:
+/// Vendored modules besides mbt-objc2:
 /// mbt-film (branch from-renderer-camera, Camera::from_renderer) for film,
-/// and opraying/ui-native with its dependencies for film and MotionView.
+/// and opraying/js for MotionWaapi.
 let vendor_repos : Array[(String, String, String)] = [
   ("saiashirwad", "mbt-film", "a3b17e6916e5d299c0a5a39d41f17ffa8ae353e2"),
-  ("opraying", "mbt-ui-native", "83fe4c76c1a698b64ee4238fbccfb6ff6c6aa817"),
-  ("opraying", "mbt-ui", "979493ceef2c901b118319afd85c16faf0befd3b"),
-  ("opraying", "mbt-reactive", "3ad250c1b55d257f25c9a27b3ce9a4872e52bdb5"),
-  ("opraying", "mbt-reconciler", "8c075f0d0e9e479814d6b9055d6f7273730e7b3d"),
-  ("opraying", "mbt-taffy", "d086ef345be9d960618c321b6eda14eb5769e492"),
-  ("opraying", "mbt-tailwind", "3fad103b11d83d0c1c4c8ba9f3ad3555bdcf2e3f"),
-  ("opraying", "mbt-fabric", "e3a4fcb853fc5ec4cb8c94fa12b5a298ca68ad88"),
   ("opraying", "mbt-js", "20bb779d454e574d76085d6204a8a90ba9970d7f"),
 ]
 
@@ -45,9 +37,8 @@ let vendor_repos : Array[(String, String, String)] = [
 let native_pkgs : Array[String] = [
   "MotionCore", "MotionCurve", "Motion", "MotionSvg", "examples/MotionExamples",
   "MotionLower", "MotionUi", "MotionWidget", "cmd/MotionCli", "bench/MotionBench",
-  "MotionCa", "apple/cmd/MotionVerify", "apple/cmd/MotionPreview",
-  "apple/bench/MotionCaBench", "apple/spike/MotionSpike",
-  "MotionUiNative", "MotionUiSampler", "examples/MotionUiDemo",
+  "MotionCa", "apple/cmd/MotionVerify", "apple/cmd/MotionPreview", "apple/bench/MotionCaBench",
+  "apple/spike/MotionSpike",
 ]
 
 ///|
@@ -55,9 +46,6 @@ let pure_pkgs : Array[String] = [
   "MotionCore", "MotionCurve", "Motion", "MotionSvg", "examples/MotionExamples",
   "MotionLower", "MotionUi", "MotionWidget", "cmd/MotionCli", "bench/MotionBench",
 ]
-
-///|
-let ui_demo_exe : String = "_build/native/release/build/opraying/motion/examples/MotionUiDemo/MotionUiDemo.exe"
 
 ///|
 let film_exe : String = "_build/native/release/build/opraying/motion-film/MotionFilm/MotionFilm.exe"
@@ -174,31 +162,7 @@ async fn cmd_fetch_vendor() -> Unit {
     let (owner, repo, sha) = entry
     git_pin("vendor/\{repo}", "https://github.com/\{owner}/\{repo}.git", sha)
   }
-  // Unused OS backends, as in sendpoint-mbt.
-  for
-    p in [
-      "vendor/mbt-ui-native/UiGtk", "vendor/mbt-ui-native/UiAndroid", "vendor/mbt-ui-native/UiWin32",
-      "vendor/mbt-ui-native/examples/notebook/linux", "vendor/mbt-ui-native/examples/notebook/android",
-      "vendor/mbt-ui-native/examples/notebook/windows", "vendor/mbt-ui-native/examples/notebook/win32",
-    ] {
-    @fs.remove(p, recursive=true, allow_missing=true)
-  }
-  let mod_path = "vendor/mbt-ui-native/moon.mod"
-  let orig = @fs.read_text(mod_path)
-  let kept = orig
-    .split("\n")
-    .filter(fn(l) {
-      !l.contains("\"opraying/linux@") &&
-      !l.contains("\"opraying/jni@") &&
-      !l.contains("\"opraying/win32@")
-    })
-    .map(fn(l) { l.to_owned() })
-    .collect()
-    .join("\n")
-  if kept != orig {
-    @fs.write_text(mod_path, kept, create_mode=CreateOrTruncate)
-  }
-  println("vendor/mbt-ui-native and deps pinned")
+  println("vendor/mbt-objc2 and vendor/mbt-js pinned")
 }
 
 ///|
@@ -330,7 +294,7 @@ async fn shader_packages() -> Array[(String, Array[String])] {
 
 ///|
 /// Character-by-character order (`String::compare` puts shorter first).
-fn alphabetical(a : String, b : String) -> Int {
+fn alphabetical(a : String, b : String) -> Int32 {
   let (x, y) = (a.to_array(), b.to_array())
   let n = if x.length() < y.length() { x.length() } else { y.length() }
   for i in 0..<n {
@@ -344,7 +308,7 @@ fn alphabetical(a : String, b : String) -> Int {
 ///|
 /// The shader file with every `// #include _name.wgsl` line replaced by
 /// that file of the same directory (partials start with `_`).
-async fn expand_includes(dir : String, file : String, depth : Int) -> String {
+async fn expand_includes(dir : String, file : String, depth : Int32) -> String {
   if depth > 8 {
     fail("\{dir}/\{file}: includes nest too deep")
   }
@@ -357,7 +321,9 @@ async fn expand_includes(dir : String, file : String, depth : Int) -> String {
       if !name.has_prefix("_") || !name.has_suffix(".wgsl") {
         fail("\{dir}/\{file}: can only include _*.wgsl partials, not '\{name}'")
       }
-      out.write_string(expand_includes(dir, name, depth + 1).trim_end(chars="\n").to_owned())
+      out.write_string(
+        expand_includes(dir, name, depth + 1).trim_end(chars="\n").to_owned(),
+      )
       out.write_string("\n")
     } else {
       out.write_string("\{line}\n")
@@ -372,7 +338,9 @@ fn is_shader_name(s : String) -> Bool {
     return false
   }
   for i, c in s {
-    let ok = (c >= 'a' && c <= 'z') || c == '_' || (i > 0 && c >= '0' && c <= '9')
+    let ok = (c >= 'a' && c <= 'z') ||
+      c == '_' ||
+      (i > 0 && c >= '0' && c <= '9')
     if !ok {
       return false
     }
@@ -387,9 +355,11 @@ fn is_shader_name(s : String) -> Bool {
 fn uniform_fields(path : String, src : String) -> Array[(String, String)] {
   let code = src
     .split("\n")
-    .map(l => match l.find("//") {
-      Some(i) => l[:i].to_owned()
-      None => l.to_owned()
+    .map(l => {
+      match l.find("//") {
+        Some(i) => l[:i].to_owned()
+        None => l.to_owned()
+      }
     })
     .collect()
     .join("\n")
@@ -459,7 +429,7 @@ async fn shader_sources(
     }
     let fields = uniform_fields("\{dir}/\{file}", body)
     let wgsl = "\{body.trim_end(chars="\n")}\n\{shader_epilogue}"
-    out.push({ stem, wgsl, fields, msl: "", vertex: "", fragment: "" })
+    out.push({ stem, wgsl, fields, msl: "", vertex: "", fragment: "", })
   }
   out
 }
@@ -516,7 +486,7 @@ fn fnv1a64(s : String) -> String {
   let out = StringBuilder()
   for k = 15; k >= 0; k = k - 1 {
     let d = ((h >> (k * 4)) & 15UL).to_int()
-    out.write_char(Int::unsafe_to_char(if d < 10 { 48 + d } else { 87 + d }))
+    out.write_char(Int32::unsafe_to_char(if d < 10 { 48 + d } else { 87 + d }))
   }
   out.to_string()
 }
@@ -556,7 +526,9 @@ fn shaders_mbt(sources : Array[ShaderSource]) -> String {
     out.write_string("\n///|\nlet \{s.stem}_msl : String =\n")
     raw_string(out, s.msl)
     let fields = s.fields.map(f => "(\"\{f.0}\", \{f.1})").join(", ")
-    out.write_string("\n///|\n/// `shaders/\{s.stem}.wgsl` and its MSL translation.\n")
+    out.write_string(
+      "\n///|\n/// `shaders/\{s.stem}.wgsl` and its MSL translation.\n",
+    )
     out.write_string(
       "pub let \{s.stem}_shader : @MotionCore.ShaderProgram = @MotionCore.ShaderProgram::generated(\n",
     )
@@ -636,7 +608,7 @@ async fn cmd_shaders(check~ : Bool) -> Unit {
 ///|
 async fn ensure_vendor() -> Unit {
   if !@fs.exists("vendor/mbt-objc2/QuartzCore") ||
-    !@fs.exists("vendor/mbt-ui-native/.git") {
+    !@fs.exists("vendor/mbt-js/Animation") {
     cmd_fetch_vendor()
   }
 }
@@ -716,7 +688,9 @@ async fn cmd_film(args : Array[String]) -> Unit {
   }
   ensure_vendor()
   if !@fs.read_text("moon.work").contains("tools/film") {
-    fail("add \"./tools/film\" and \"./vendor/mbt-film\" to moon.work to record")
+    fail(
+      "add \"./tools/film\" and \"./vendor/mbt-film\" to moon.work to record",
+    )
   }
   let built = run_status(
     "moon",
@@ -738,20 +712,6 @@ async fn cmd_run(args : Array[String]) -> Unit {
   let code = run_status(demo_exe, args)
   if code != 0 {
     fail("demo exited with status \{code}")
-  }
-}
-
-///|
-async fn cmd_ui_snapshot(args : Array[String]) -> Unit {
-  ensure_vendor()
-  run_cmd(
-    "moon",
-    ["build", "--target", "native", "--release", "examples/MotionUiDemo"],
-    extra_env=mac_env(),
-  )
-  let code = run_status(ui_demo_exe, args)
-  if code != 0 {
-    fail("uidemo exited with status \{code}")
   }
 }
 
@@ -848,7 +808,7 @@ async fn cmd_bench(args : Array[String]) -> Unit {
   )
   for row in rows {
     let (mode, control, s) = row
-    let pad = (x : String, n : Int) => {
+    let pad = (x : String, n : Int32) => {
       let b = StringBuilder()
       b.write_string(x)
       for _ in x.length()..<n {
@@ -967,7 +927,7 @@ async fn main {
   let args = @env.args()
   guard args.length() >= 2 else {
     fail(
-      "usage: moon run dev.mbtx <check|run|verify|bench|film|preview|ui-snapshot|fetch-vendor|shaders> [args...]",
+      "usage: moon run dev.mbtx <check|run|verify|bench|film|preview|fetch-vendor|shaders> [args...]",
     )
     return
   }
@@ -979,7 +939,6 @@ async fn main {
     "verify" => cmd_verify(rest)
     "film" => cmd_film(rest)
     "preview" => cmd_preview(rest)
-    "ui-snapshot" => cmd_ui_snapshot(rest)
     "fetch-vendor" => cmd_fetch_vendor()
     "shaders" => cmd_shaders(check=rest.contains("--check"))
     other => fail("unknown command '\{other}'")

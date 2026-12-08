@@ -1,6 +1,6 @@
 # motion (`mbt-motion`)
 
-Declarative vector scene/state-machine engine, closed-form spring & adaptive Hermite curve fitter, and compositor-first UI transition lowering for MoonBit — published as a **single multi-package module** `opraying/motion` (matching `opraying/ui-native`'s layout). Pure MoonBit core packages run on `native+js` with zero FFI; platform packages (`MotionCa`, `MotionWaapi`, `MotionUiNative`, `MotionUiDom`, `MotionUiSampler`) lower UI transitions onto Core Animation, WAAPI, or `SamplerBackend` with zero main-thread per-frame stepping.
+Declarative vector scene/state-machine engine, closed-form spring & adaptive Hermite curve fitter, and compositor-first UI transition lowering for MoonBit — published as a **single multi-package module** `opraying/motion` (matching `opraying/ui-native`'s layout). Pure MoonBit core packages run on `native+js` with zero FFI; platform compositor backends (`MotionCa`, `MotionWaapi`) lower UI transitions onto Core Animation or WAAPI with zero main-thread per-frame stepping. Higher-level `opraying/ui-native` host bridges (`UiMotionAppKit`, `UiMotionUIKit`, `UiMotionDom`, `UiMotionSampler`) live in `opraying/ui-native` so the Layer 2 -> Layer 1 DAG stays acyclic.
 
 ## Layout
 
@@ -17,10 +17,6 @@ Declarative vector scene/state-machine engine, closed-form spring & adaptive Her
 | `MotionCa/` | Core Animation & Metal `Stage`, `CABackend` (`@MotionUi.Backend`), frozen-clock parity tests (`native`) |
 | `apple/cmd/MotionVerify/`, `apple/cmd/MotionPreview/`, `apple/bench/MotionCaBench/`, `apple/spike/MotionSpike/` | Core Animation `presentation_layer` verifier, preview app, benchmarks, and spikes (`native`) |
 | `MotionWaapi/` | Web Animations API (WAAPI) `WaapiBackend` (`@MotionUi.Backend`) over `opraying/js/Animation` (`js`) |
-| `MotionUiNative/` | `AppKitMotion` (`@UiNativeReconciler.MotionOps[Int32]`) and `MotionHost` (`NSView::on_display_frame` display link) (`native`) |
-| `MotionUiSampler/` | Zero-FFI `SamplerMotion` (`@UiNativeReconciler.MotionOps[Int32]`) over `@MotionUi.SamplerBackend` (`native+js`) |
-| `MotionUiDom/` | Browser WAAPI `DomMotion` (`@UiNativeReconciler.MotionOps[Int32]`) over `@MotionWaapi.WaapiBackend` (`js`) |
-| `examples/MotionUiDemo/`, `examples/MotionWebDemo/` | Dual-surface AppKit & Web demos (FLIP, `matched_geometry`, `with_presence`/`retire`, `motion_view`) |
 | `scripts/` | `setup-env.sh`, `check-tree.sh`, `motion-build.sh`, `ci.sh` |
 | `DESIGN.md`, `BUILD.md`, `README.md` | Architecture design, build/verification guide, and overview |
 
@@ -40,8 +36,7 @@ Declarative vector scene/state-machine engine, closed-form spring & adaptive Her
 | R2 | Dual-target `--deny-warn` check & `.mbti` sync | `./scripts/motion-build.sh check` | bare `moon check` or per-package loops |
 | R3 | Run all unit & frozen-clock CA parity tests | `./scripts/motion-build.sh test` | — |
 | R4 | Run Core Animation `presentation_layer` scene verifier | `./scripts/motion-build.sh verify` | — |
-| R5 | Run headless AppKit `MotionUiDemo` self-check | `./scripts/motion-build.sh uidemo -- --verify-motion` | — |
-| R6 | Full CI gate (**once** at end) | `./scripts/ci.sh` | running partial checks only |
+| R5 | Full CI gate (**once** at end) | `./scripts/ci.sh` | running partial checks only |
 
 ## Guardrails
 

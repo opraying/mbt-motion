@@ -27,20 +27,11 @@ APPLE_PKGS=(
   apple/spike/MotionSpike
 )
 
-HOST_PKGS=(
-  MotionUiNative
-  MotionUiSampler
-  examples/MotionUiDemo
-)
-
 WEB_PKGS=(
   MotionWaapi
-  MotionUiSampler
-  MotionUiDom
-  examples/MotionWebDemo
 )
 
-NATIVE_PKGS=("${ROOT_PKGS[@]}" "${APPLE_PKGS[@]}" "${HOST_PKGS[@]}")
+NATIVE_PKGS=("${ROOT_PKGS[@]}" "${APPLE_PKGS[@]}")
 JS_PKGS=("${ROOT_PKGS[@]}" "${WEB_PKGS[@]}")
 
 usage() {
@@ -49,9 +40,8 @@ Usage: scripts/motion-build.sh <command> [args...]
 
 Commands:
   check    Single-process moon check --deny-warn (native + js) and moon info sync
-  test     Run unit tests on opraying/motion (native + js), apple/MotionCa, and hosts/ui-native
+  test     Run unit tests on opraying/motion (native + js), MotionCa, MotionPreview, and MotionWaapi
   verify   Run Core Animation presentation_layer parity verifier (apple/cmd/MotionVerify --verify)
-  uidemo   Run MotionUiDemo (pass args after optional --, e.g. uidemo -- --verify-motion)
 EOF
 }
 
@@ -73,24 +63,16 @@ case "${cmd}" in
     echo "[motion-build] Running native unit & CA parity tests..."
     MBT_TARGET=macos moon test --target native \
       MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget examples/MotionExamples \
-      MotionCa apple/cmd/MotionPreview \
-      MotionUiNative MotionUiSampler
-    echo "[motion-build] Running js unit tests (pure + MotionWaapi + MotionUiSampler + MotionUiDom)..."
+      MotionCa apple/cmd/MotionPreview
+    echo "[motion-build] Running js unit tests (pure + MotionWaapi)..."
     MBT_TARGET=js moon test --target js \
       MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget examples/MotionExamples \
-      MotionWaapi MotionUiSampler MotionUiDom
+      MotionWaapi
     echo "[motion-build] test PASS."
     ;;
   verify)
     echo "[motion-build] Running Core Animation presentation_layer verifier (--release)..."
     MBT_TARGET=macos moon run --release --target native apple/cmd/MotionVerify -- --verify "$@"
-    ;;
-  uidemo)
-    if [[ "${1:-}" == "--" ]]; then
-      shift
-    fi
-    echo "[motion-build] Running MotionUiDemo (--release) $*"
-    MBT_TARGET=macos moon run --release --target native examples/MotionUiDemo -- "$@"
     ;;
   *)
     usage

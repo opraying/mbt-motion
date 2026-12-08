@@ -57,7 +57,7 @@ The default run is headless: Core Animation's own renderer, on a background thre
 - **SVG import:** each SVG `id` becomes a typed handle you can animate, e.g. `art.node("leaf-1").scale.to(1, from=0)`.
 - **Text:** measured with CoreText; animated labels like "42%" switch on native keyframes.
 - **Shader nodes:** WGSL fragment shaders, translated to Metal at build time with naga. Their uniforms are ordinary animatable properties. Built-in effects: `noise_glow`, `frost`, `ripple`, `gradient_mesh`, `film_grain`.
-- **Embedding:** `MotionView` for [opraying/ui-native](https://github.com/opraying/mbt-ui-native) apps, with play, seek, inputs, callbacks, fit modes and Reduce Motion support.
+- **Embedding:** Host bridges (`UiMotionAppKit`, `UiMotionUIKit`, `UiMotionDom`, `UiMotionSampler`) live in [opraying/ui-native](https://github.com/opraying/mbt-ui-native), keeping `opraying/motion` free of UI-layer dependencies.
 - **Tooling:** a preview window with a scrubber, generated input controls and hot reload; deterministic WebP/MP4 recordings via [mbt-film](https://github.com/saiashirwad/mbt-film), posted on every PR.
 
 ## Gallery
@@ -100,9 +100,8 @@ Headless commands (`verify`, `bench`, `film`, `--snapshot`) never show a window 
 | `lower/` | Scene and events → Core Animation keyframes |
 | `examples/` | All 15 examples, with scripted interactions and tests |
 | `widget/` | `MotionView` controller, fit and Reduce Motion policy |
-| `apple/ca/` | Core Animation stage, Metal shader nodes, CoreText |
-| `apple/{demo,preview,bench}/, tools/film/` | Tools |
-| `hosts/ui-native/{motionview,uidemo}/` | ui-native integration and demo |
+| `MotionCa/`, `apple/` | Core Animation & Metal backend (`CABackend`, `Stage`), preview, verifier, benchmarks |
+| `MotionWaapi/` | Web Animations API backend (`WaapiBackend`) over `opraying/js/Animation` |
 
 [DESIGN.md](DESIGN.md) documents the model, the lowering contract and every design decision.
 
@@ -114,4 +113,4 @@ Known limits:
 - Shader nodes are drawn by the app each frame, so their pixels pause during a main-thread stall; their layer motion keeps playing.
 - A few rare cases still use the per-frame sampler (nested replicators, dash-count changes, gradient kind switches); no example hits them.
 
-Built on [opraying](https://github.com/opraying)'s MoonBit packages (`objc2`, `ui-native`).
+Built on [opraying](https://github.com/opraying)'s MoonBit platform bindings (`objc2`, `js`).
