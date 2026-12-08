@@ -1,5 +1,5 @@
 ///|
-/// Web Animations API (WAAPI) compositor backend (`opraying/motion-web/MotionWaapi`).
+/// Web Animations API (WAAPI) compositor backend (`opraying/motion/MotionWaapi`).
 /// Lowers `@MotionUi.Change` transitions into structured `WaapiKeyframePlan`s and
 /// dispatches them onto `@Dom.Element` via `opraying/js/Animation` with zero raw
 /// `extern "js"` glue.

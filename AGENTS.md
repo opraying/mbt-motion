@@ -1,6 +1,6 @@
 # motion (`mbt-motion`)
 
-Declarative vector scene/state-machine engine, closed-form spring & adaptive Hermite curve fitter, and compositor-first UI transition lowering for MoonBit (`opraying/motion`, `opraying/motion-apple`, `opraying/motion-ui-native`). Pure MoonBit core runs on `native+js` with zero FFI; platform hosts lower UI transitions onto Core Animation (`CALayer` / `CASpringAnimation` / `CAKeyframeAnimation`) with zero main-thread per-frame stepping.
+Declarative vector scene/state-machine engine, closed-form spring & adaptive Hermite curve fitter, and compositor-first UI transition lowering for MoonBit — published as a **single multi-package module** `opraying/motion` (matching `opraying/ui-native`'s layout). Pure MoonBit core packages run on `native+js` with zero FFI; platform packages (`MotionCa`, `MotionWaapi`, `MotionUiNative`, `MotionUiDom`, `MotionUiSampler`) lower UI transitions onto Core Animation, WAAPI, or `SamplerBackend` with zero main-thread per-frame stepping.
 
 ## Layout
 
@@ -14,13 +14,13 @@ Declarative vector scene/state-machine engine, closed-form spring & adaptive Her
 | `MotionUi/` | Compositor-first UI transition lowering (`Change`, `Mode::{FromPresentation, Residual}`, `lower_change`, `Backend` trait, `centered_affine`) (`native+js`, zero FFI) |
 | `MotionWidget/` | Stateful playback controller, fit/alignment, Reduce Motion policy (`native+js`, zero FFI) |
 | `examples/MotionExamples/`, `cmd/MotionCli/`, `bench/MotionBench/` | Pure examples, CLI, and benchmarks (`native+js`, zero FFI) |
-| `apple/MotionCa/` | Core Animation & Metal `Stage`, `CABackend` (`@MotionUi.Backend`), frozen-clock parity tests (`native`) |
+| `MotionCa/` | Core Animation & Metal `Stage`, `CABackend` (`@MotionUi.Backend`), frozen-clock parity tests (`native`) |
 | `apple/cmd/MotionVerify/`, `apple/cmd/MotionPreview/`, `apple/bench/MotionCaBench/`, `apple/spike/MotionSpike/` | Core Animation `presentation_layer` verifier, preview app, benchmarks, and spikes (`native`) |
-| `web/MotionWaapi/` | Web Animations API (WAAPI) `WaapiBackend` (`@MotionUi.Backend`) over `opraying/js/Animation` (`js`) |
-| `hosts/ui-native/MotionUiNative/` | `AppKitMotion` (`@UiNativeReconciler.MotionOps[Int32]`) and `MotionHost` (`NSView::on_display_frame` display link) (`native`) |
-| `hosts/ui-native/MotionUiSampler/` | Zero-FFI `SamplerMotion` (`@UiNativeReconciler.MotionOps[Int32]`) over `@MotionUi.SamplerBackend` (`native+js`) |
-| `hosts/ui-native/MotionUiDom/` | Browser WAAPI `DomMotion` (`@UiNativeReconciler.MotionOps[Int32]`) over `@MotionWaapi.WaapiBackend` (`js`) |
-| `hosts/ui-native/examples/MotionUiDemo/` | Dual-surface AppKit demo (FLIP, `matched_geometry`, `with_presence`/`retire`, `motion_view`) with `--verify-motion` and `--snapshot` (`native`) |
+| `MotionWaapi/` | Web Animations API (WAAPI) `WaapiBackend` (`@MotionUi.Backend`) over `opraying/js/Animation` (`js`) |
+| `MotionUiNative/` | `AppKitMotion` (`@UiNativeReconciler.MotionOps[Int32]`) and `MotionHost` (`NSView::on_display_frame` display link) (`native`) |
+| `MotionUiSampler/` | Zero-FFI `SamplerMotion` (`@UiNativeReconciler.MotionOps[Int32]`) over `@MotionUi.SamplerBackend` (`native+js`) |
+| `MotionUiDom/` | Browser WAAPI `DomMotion` (`@UiNativeReconciler.MotionOps[Int32]`) over `@MotionWaapi.WaapiBackend` (`js`) |
+| `examples/MotionUiDemo/`, `examples/MotionWebDemo/` | Dual-surface AppKit & Web demos (FLIP, `matched_geometry`, `with_presence`/`retire`, `motion_view`) |
 | `scripts/` | `setup-env.sh`, `check-tree.sh`, `motion-build.sh`, `ci.sh` |
 | `DESIGN.md`, `BUILD.md`, `README.md` | Architecture design, build/verification guide, and overview |
 

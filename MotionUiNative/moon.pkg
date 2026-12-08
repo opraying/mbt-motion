@@ -4,7 +4,7 @@ import {
   "opraying/motion/MotionLower",
   "opraying/motion/MotionUi",
   "opraying/motion/MotionWidget",
-  "opraying/motion-apple/MotionCa",
+  "opraying/motion/MotionCa",
   "opraying/ui/Ui",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeReconciler",

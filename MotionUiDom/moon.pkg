@@ -3,7 +3,7 @@ import {
   "opraying/motion/MotionCurve",
   "opraying/motion/MotionLower",
   "opraying/motion/MotionUi",
-  "opraying/motion-web/MotionWaapi",
+  "opraying/motion/MotionWaapi",
   "opraying/js/Dom",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiNativeDom",

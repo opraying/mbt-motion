@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "opraying/motion-ui-native/examples/MotionUiDemo"
+package "opraying/motion/examples/MotionUiDemo"
 
 import {
   "opraying/motion/MotionWidget",

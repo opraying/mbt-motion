@@ -22,16 +22,16 @@ rm -rf "${DIST_DIR}" "${SC_DIR}" "${NB_DIR}" "${VIDEO_DIR}"
 mkdir -p "${DIST_DIR}" "${SC_DIR}" "${NB_DIR}" "${VIDEO_DIR}"
 
 echo "=== [Web QA 1/4] Building MotionWebDemo (js --release) ==="
-MBT_TARGET=js moon build --target js --release hosts/ui-native/examples/MotionWebDemo
+MBT_TARGET=js moon build --target js --release examples/MotionWebDemo
 
-BUNDLE_SRC="${REPO_ROOT}/_build/js/release/build/opraying/motion-ui-native/examples/MotionWebDemo/MotionWebDemo.js"
+BUNDLE_SRC="${REPO_ROOT}/_build/js/release/build/opraying/motion/examples/MotionWebDemo/MotionWebDemo.js"
 if [[ ! -f "${BUNDLE_SRC}" ]]; then
   echo "[verify-web-motion] FAIL: JS bundle not found at ${BUNDLE_SRC}" >&2
   exit 1
 fi
 
 cp "${BUNDLE_SRC}" "${DIST_DIR}/motion-web-demo.js"
-cp "${REPO_ROOT}/hosts/ui-native/examples/MotionWebDemo/index.html" "${DIST_DIR}/index.html"
+cp "${REPO_ROOT}/examples/MotionWebDemo/index.html" "${DIST_DIR}/index.html"
 echo "[verify-web-motion] Bundled web-dist ($(du -h "${DIST_DIR}/motion-web-demo.js" | awk '{print $1}'))"
 
 echo "=== [Web QA 2/4] Running real Headless Chromium Playwright WAAPI E2E ==="

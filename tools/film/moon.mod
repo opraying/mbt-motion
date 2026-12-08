@@ -1,14 +1,13 @@
 name = "opraying/motion-film"
 
-version = "0.2.1"
+version = "0.3.0"
 
 preferred_target = "native"
 
 supported_targets = "native"
 
 import {
-  "opraying/motion@0.2.1",
-  "opraying/motion-apple@0.2.1",
-  "opraying/objc2@0.2.12",
+  "opraying/motion@0.3.0",
+  "opraying/objc2@0.2.13",
   "saiashirwad/film@0.1.0",
 }

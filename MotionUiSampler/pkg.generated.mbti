@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "opraying/motion-ui-native/MotionUiSampler"
+package "opraying/motion/MotionUiSampler"
 
 import {
   "moonbitlang/core/debug",

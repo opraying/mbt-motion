@@ -1,13 +1,16 @@
 ///|
-/// Cross-platform zero-FFI `UiNativeReconciler.MotionOps[Int32]` bridge
-/// (`opraying/motion-ui-native/MotionUiSampler`) backed by `@MotionUi.SamplerBackend`.
-/// Works identically on `native` and `js` for Linux GTK4, Windows/Android fallback
-/// hosts, and headless `UiNativeTesting` E2E verification.
+/// Browser DOM UI Motion compositor bridge (`DomMotion`) implementing
+/// `@UiNativeReconciler.MotionOps[Int32]` over `@MotionWaapi.WaapiBackend`
+/// (`opraying/motion/MotionUiDom`, `js` target, zero raw `extern "js"`).
+///
+/// Mount via `@UiNativeDom.mount(doc, container, app, props, setup=fn(s) {
+///   ignore(@MotionUiDom.DomMotion::attach(s))
+/// })`.
 
 ///|
-/// Telemetry counters recorded by `SamplerMotion`.
+/// Telemetry counters recorded by `DomMotion`.
 #derive(Eq, Debug)
-pub(all) struct SamplerMotionStats {
+pub(all) struct DomMotionStats {
   frame_anims : Int32
   visual_anims : Int32
   enter_anims : Int32
@@ -15,17 +18,17 @@ pub(all) struct SamplerMotionStats {
 }
 
 ///|
-pub impl Show for SamplerMotionStats with output(self, logger) {
+pub impl Show for DomMotionStats with output(self, logger) {
   logger.write_string(
-    "SamplerMotionStats(frame=\{self.frame_anims}, visual=\{self.visual_anims}, enter=\{self.enter_anims}, retire=\{self.retire_anims})",
+    "DomMotionStats(frame=\{self.frame_anims}, visual=\{self.visual_anims}, enter=\{self.enter_anims}, retire=\{self.retire_anims})",
   )
 }
 
 ///|
-/// Cross-platform `MotionOps[Int32]` driver backed by `@MotionUi.SamplerBackend`.
-pub struct SamplerMotion {
-  backend : @MotionUi.SamplerBackend
-  priv resolve_size : ((Int32) -> (Double, Double))?
+/// Live Web Animations API `MotionOps[Int32]` bridge bound to a `DomNativeSurface`.
+pub struct DomMotion {
+  backend : @MotionWaapi.WaapiBackend
+  priv resolve_element : (Int32, @MotionLower.Channel) -> @Dom.Element?
   priv resolve_frame : ((Int32) -> @Taffy.Rect?)?
   priv mut frame_anims : Int32
   priv mut visual_anims : Int32
@@ -34,23 +37,85 @@ pub struct SamplerMotion {
 }
 
 ///|
-/// Construct a `SamplerMotion` bridge. Optionally supply `resolve_frame` (used
-/// as fallback for `presentation_frame` on nodes that have not animated yet,
-/// e.g. `matched_geometry` source views) and/or `resolve_size` for centered
-/// scale/rotation transforms.
-pub fn SamplerMotion::new(
-  resolve_size? : (Int32) -> (Double, Double),
+/// Construct a `DomMotion` with a custom element resolver (useful for headless
+/// tests and custom DOM containers).
+pub fn DomMotion::new(
+  resolve_element : (Int32, @MotionLower.Channel) -> @Dom.Element?,
   resolve_frame? : (Int32) -> @Taffy.Rect?,
-) -> SamplerMotion {
+) -> DomMotion {
+  let resolve_rect = match resolve_frame {
+    Some(f) =>
+      Some(fn(id) {
+        match f(id) {
+          Some(r) => Some((r.x, r.y, r.w, r.h))
+          None => None
+        }
+      })
+    None => None
+  }
+  let backend = match resolve_rect {
+    Some(rf) => @MotionWaapi.WaapiBackend::new(resolve_element, resolve_rect=rf)
+    None => @MotionWaapi.WaapiBackend::new(resolve_element)
+  }
   {
-    backend: @MotionUi.SamplerBackend::new(),
-    resolve_size,
+    backend,
+    resolve_element,
     resolve_frame,
     frame_anims: 0,
     visual_anims: 0,
     enter_anims: 0,
     retire_anims: 0,
   }
+}
+
+///|
+/// Set the WAAPI playback rate multiplier (e.g. `0.35` for Slow-Mo inspection)
+/// for all active and future animations driven by `self`.
+pub fn DomMotion::set_playback_rate(self : DomMotion, rate : Double) -> Unit {
+  self.backend.set_playback_rate(rate)
+}
+
+///|
+/// Read the current WAAPI playback rate multiplier on `self`.
+pub fn DomMotion::playback_rate(self : DomMotion) -> Double {
+  self.backend.playback_rate()
+}
+
+///|
+/// Detach a retiring DOM element from normal Flexbox flow by locking it at its
+/// current viewport rect (`position: fixed`), so siblings can immediately reflow
+/// and FLIP into the vacated space while the exit animation plays out.
+/// Safe no-op in headless Node/Bun environments where DOM geometry is absent.
+fn DomMotion::lock_retiring_element(self : DomMotion, node_id : Int32) -> Unit {
+  guard (self.resolve_element)(node_id, Position) is Some(el) else { return }
+  let rect_opt : (Double, Double, Double, Double)? = try {
+    let r = el.get_bounding_client_rect()
+    Some((r.x(), r.y(), r.width(), r.height()))
+  } catch {
+    _ => None
+  }
+  guard rect_opt is Some((x, y, w, h)) else { return }
+  if w <= 0.0 && h <= 0.0 {
+    return
+  }
+  el.set_style_property("position", "fixed")
+  el.set_style_property("left", "\{x}px")
+  el.set_style_property("top", "\{y}px")
+  el.set_style_property("width", "\{w}px")
+  el.set_style_property("height", "\{h}px")
+  el.set_style_property("margin", "0px")
+  el.set_style_property("box-sizing", "border-box")
+  el.set_style_property("pointer-events", "none")
+  el.set_style_property("z-index", "9999")
+}
+
+///|
+/// Attach a WAAPI `DomMotion` compositor driver to `surface`, registering
+/// `MotionOps[Int32]` via `surface.set_motion_ops(...)`.
+pub fn DomMotion::attach(surface : @UiNativeDom.DomNativeSurface) -> DomMotion {
+  let host = DomMotion::new(fn(id, _ch) { surface.element_of(id) })
+  surface.set_motion_ops(Some(host.motion_ops()))
+  host
 }
 
 ///|
@@ -132,13 +197,10 @@ fn uniform_border_of(
 }
 
 ///|
-fn SamplerMotion::node_size(
-  self : SamplerMotion,
+fn DomMotion::node_size(
+  self : DomMotion,
   node_id : Int32,
 ) -> (Double, Double) {
-  if self.resolve_size is Some(f) {
-    return f(node_id)
-  }
   match self.backend.presentation_rect(node_id) {
     Some((_, _, w, h)) => (w, h)
     None =>
@@ -286,24 +348,8 @@ fn presence_changes(
 }
 
 ///|
-/// Advance all active sampler tracks by `dt` seconds and return the merged
-/// zero-layout visual updates for this frame.
-pub fn SamplerMotion::step(
-  self : SamplerMotion,
-  dt : Double,
-) -> Array[@MotionUi.SampledUpdate] {
-  self.backend.step(dt)
-}
-
-///|
-/// Return `true` while any channel animation is still in flight.
-pub fn SamplerMotion::has_active(self : SamplerMotion) -> Bool {
-  self.backend.has_active()
-}
-
-///|
-/// Snapshot cumulative delegation counters on `self`.
-pub fn SamplerMotion::stats(self : SamplerMotion) -> SamplerMotionStats {
+/// Snapshot cumulative compositor delegation counters on `self`.
+pub fn DomMotion::stats(self : DomMotion) -> DomMotionStats {
   {
     frame_anims: self.frame_anims,
     visual_anims: self.visual_anims,
@@ -314,8 +360,8 @@ pub fn SamplerMotion::stats(self : SamplerMotion) -> SamplerMotionStats {
 
 ///|
 /// Build the `@UiNativeReconciler.MotionOps[Int32]` vtable backed by `self`.
-pub fn SamplerMotion::motion_ops(
-  self : SamplerMotion,
+pub fn DomMotion::motion_ops(
+  self : DomMotion,
 ) -> @UiNativeReconciler.MotionOps[Int32] {
   @UiNativeReconciler.MotionOps::make(
     animate_frame=fn(node_id, from_rect, to_rect, tr) {
@@ -324,7 +370,10 @@ pub fn SamplerMotion::motion_ops(
         return
       }
       let changes : Array[@MotionUi.Change] = []
-      if from_rect.x != to_rect.x || from_rect.y != to_rect.y {
+      if (from_rect.x - to_rect.x).abs() > 0.5 ||
+        (from_rect.y - to_rect.y).abs() > 0.5 {
+        // Pure compositor FLIP translation: translate(dx, dy) -> translate(0, 0)
+        // with composite="add", avoiding main-thread Layout/Paint overhead.
         changes.push(
           @MotionUi.Change::new(
             Position,
@@ -335,14 +384,15 @@ pub fn SamplerMotion::motion_ops(
           ),
         )
       }
-      if from_rect.w != to_rect.w || from_rect.h != to_rect.h {
+      if (from_rect.w - to_rect.w).abs() > 0.5 ||
+        (from_rect.h - to_rect.h).abs() > 0.5 {
         changes.push(
           @MotionUi.Change::new(
             Bounds,
             from=Point(from_rect.w, from_rect.h),
             to=Point(to_rect.w, to_rect.h),
             curve~,
-            mode=Residual,
+            mode=FromPresentation,
           ),
         )
       }
@@ -460,11 +510,19 @@ pub fn SamplerMotion::motion_ops(
       if changes.is_empty() {
         return false
       }
-      let accepted = self.backend.retire(node_id, changes, finalize)
-      if accepted {
-        self.retire_anims += 1
-      }
-      accepted
+      self.retire_anims += 1
+      self.lock_retiring_element(node_id)
+      let invoked : Ref[Bool] = { val: false }
+      let accepted = self.backend.retire(node_id, changes, fn() {
+        if !invoked.val {
+          invoked.val = true
+          finalize()
+        }
+      })
+      // In headless Node/Bun where WAAPI is unavailable, WaapiBackend::retire
+      // invokes finalize() synchronously once; return true when already invoked
+      // so UiNativeReconciler never double-calls finalize().
+      accepted || invoked.val
     },
     presentation_frame=fn(node_id) {
       match self.backend.presentation_rect(node_id) {

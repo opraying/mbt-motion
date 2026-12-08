@@ -1,9 +1,9 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "opraying/motion-ui-native/MotionUiNative"
+package "opraying/motion/MotionUiNative"
 
 import {
   "moonbitlang/core/debug",
-  "opraying/motion-apple/MotionCa",
+  "opraying/motion/MotionCa",
   "opraying/motion/MotionCurve",
   "opraying/motion/MotionWidget",
   "opraying/ui-native/UiAppKit",

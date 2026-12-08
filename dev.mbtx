@@ -45,9 +45,9 @@ let vendor_repos : Array[(String, String, String)] = [
 let native_pkgs : Array[String] = [
   "MotionCore", "MotionCurve", "Motion", "MotionSvg", "examples/MotionExamples",
   "MotionLower", "MotionUi", "MotionWidget", "cmd/MotionCli", "bench/MotionBench",
-  "apple/MotionCa", "apple/cmd/MotionVerify", "apple/cmd/MotionPreview",
+  "MotionCa", "apple/cmd/MotionVerify", "apple/cmd/MotionPreview",
   "apple/bench/MotionCaBench", "apple/spike/MotionSpike",
-  "hosts/ui-native/MotionUiNative", "hosts/ui-native/examples/MotionUiDemo",
+  "MotionUiNative", "MotionUiSampler", "examples/MotionUiDemo",
 ]
 
 ///|
@@ -57,19 +57,19 @@ let pure_pkgs : Array[String] = [
 ]
 
 ///|
-let ui_demo_exe : String = "_build/native/release/build/opraying/motion-ui-native/examples/MotionUiDemo/MotionUiDemo.exe"
+let ui_demo_exe : String = "_build/native/release/build/opraying/motion/examples/MotionUiDemo/MotionUiDemo.exe"
 
 ///|
 let film_exe : String = "_build/native/release/build/opraying/motion-film/MotionFilm/MotionFilm.exe"
 
 ///|
-let demo_exe : String = "_build/native/release/build/opraying/motion-apple/cmd/MotionVerify/MotionVerify.exe"
+let demo_exe : String = "_build/native/release/build/opraying/motion/apple/cmd/MotionVerify/MotionVerify.exe"
 
 ///|
-let preview_exe : String = "_build/native/release/build/opraying/motion-apple/cmd/MotionPreview/MotionPreview.exe"
+let preview_exe : String = "_build/native/release/build/opraying/motion/apple/cmd/MotionPreview/MotionPreview.exe"
 
 ///|
-let bench_exe : String = "_build/native/release/build/opraying/motion-apple/bench/MotionCaBench/MotionCaBench.exe"
+let bench_exe : String = "_build/native/release/build/opraying/motion/apple/bench/MotionCaBench/MotionCaBench.exe"
 
 ///|
 let preview_state : String = "_build/preview-state.txt"
@@ -673,7 +673,7 @@ async fn cmd_check() -> Unit {
     (
       "moon",
       with_pkgs(
-        ["test", "--target", "native", "apple/MotionCa", "apple/cmd/MotionPreview"],
+        ["test", "--target", "native", "MotionCa", "apple/cmd/MotionPreview"],
         pure_pkgs,
       ),
       env,
@@ -746,7 +746,7 @@ async fn cmd_ui_snapshot(args : Array[String]) -> Unit {
   ensure_vendor()
   run_cmd(
     "moon",
-    ["build", "--target", "native", "--release", "hosts/ui-native/examples/MotionUiDemo"],
+    ["build", "--target", "native", "--release", "examples/MotionUiDemo"],
     extra_env=mac_env(),
   )
   let code = run_status(ui_demo_exe, args)

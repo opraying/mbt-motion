@@ -3,7 +3,7 @@ import {
   "moonbitlang/core/string",
   "opraying/motion/MotionCore",
   "opraying/motion/examples/MotionExamples",
-  "opraying/motion-apple/MotionCa",
+  "opraying/motion/MotionCa",
   "saiashirwad/film/FilmAppKit",
   "opraying/objc2/CoreFoundation",
   "opraying/objc2/CoreGraphics",

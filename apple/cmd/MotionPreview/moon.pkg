@@ -5,7 +5,7 @@ import {
   "opraying/motion/MotionLower",
   "opraying/motion/examples/MotionExamples",
   "opraying/motion/Motion",
-  "opraying/motion-apple/MotionCa",
+  "opraying/motion/MotionCa",
   "opraying/objc2/Objc2Runtime",
   "opraying/objc2/CoreFoundation",
   "opraying/objc2/CoreGraphics",

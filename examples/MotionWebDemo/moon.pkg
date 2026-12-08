@@ -6,7 +6,7 @@ import {
   "opraying/ui-native/UiNativeDom",
   "opraying/ui-native/UiNativeReconciler",
   "opraying/ui-native/examples/notebook/app",
-  "opraying/motion-ui-native/MotionUiDom",
+  "opraying/motion/MotionUiDom",
 }
 
 supported_targets = "js"

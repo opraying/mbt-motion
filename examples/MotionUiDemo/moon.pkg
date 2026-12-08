@@ -4,7 +4,7 @@ import {
   "opraying/motion/Motion",
   "opraying/motion/examples/MotionExamples",
   "opraying/motion/MotionWidget",
-  "opraying/motion-ui-native/MotionUiNative",
+  "opraying/motion/MotionUiNative",
   "opraying/ui/Ui",
   "opraying/ui-native/UiNative",
   "opraying/ui-native/UiAppKit",
