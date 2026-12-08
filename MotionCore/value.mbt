@@ -21,8 +21,37 @@ pub fn Color::rgba(
 ///|
 /// `0xRRGGBB`, as in design tools.
 pub fn Color::hex(rgb : Int32, alpha~ : Double = 1.0) -> Color {
-  let c = (x : Int32) => (x & 0xff).to_double() / 255.0
-  { r: c(rgb >> 16), g: c(rgb >> 8), b: c(rgb), a: alpha, }
+  Color::from_colors_rgba(@Colors.Rgba::from_hex(rgb, alpha~))
+}
+
+///|
+/// Parse any CSS Color 4 string via `opraying/colors/Colors`.
+pub fn Color::parse(s : StringView) -> Color? {
+  @Colors.Rgba::parse(s).map(Color::from_colors_rgba)
+}
+
+///|
+/// Convert to `@Colors.Rgba`.
+pub fn Color::to_colors_rgba(self : Color) -> @Colors.Rgba {
+  @Colors.Rgba::new(self.r, self.g, self.b, a=self.a)
+}
+
+///|
+/// Construct from `@Colors.Rgba`.
+pub fn Color::from_colors_rgba(c : @Colors.Rgba) -> Color {
+  { r: c.r, g: c.g, b: c.b, a: c.a, }
+}
+
+///|
+/// Convert to packed `0xRRGGBBAA` `@Colors.Color`.
+pub fn Color::to_packed(self : Color) -> @Colors.Color {
+  self.to_colors_rgba().to_color()
+}
+
+///|
+/// Construct from packed `0xRRGGBBAA` `@Colors.Color`.
+pub fn Color::from_packed(c : @Colors.Color) -> Color {
+  Color::from_colors_rgba(c.to_rgba())
 }
 
 ///|

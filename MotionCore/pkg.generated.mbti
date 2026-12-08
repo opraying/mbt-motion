@@ -4,6 +4,7 @@ package "opraying/motion/MotionCore"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/set",
+  "opraying/colors/Colors",
 }
 
 // Values
@@ -120,8 +121,13 @@ pub(all) struct Color {
   a : Double
 }
 pub fn Color::alpha(Self, Double) -> Self
+pub fn Color::from_colors_rgba(@Colors.Rgba) -> Self
+pub fn Color::from_packed(@Colors.Color) -> Self
 pub fn Color::hex(Int32, alpha? : Double) -> Self
+pub fn Color::parse(StringView) -> Self?
 pub fn Color::rgba(Double, Double, Double, a? : Double) -> Self
+pub fn Color::to_colors_rgba(Self) -> @Colors.Rgba
+pub fn Color::to_packed(Self) -> @Colors.Color
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Cond {
