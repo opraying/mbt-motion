@@ -28,7 +28,7 @@ supported_targets = "native+js"
 description = "Unified MoonBit motion library: zero-FFI declarative vector scene/state-machine engine, closed-form spring & Hermite curve fitter, compositor-first UI transition lowering (MotionCore/Curve/Lower/Ui/Widget), Apple Core Animation & Metal backend (MotionCa), and Web WAAPI backend (MotionWaapi)"
 
 import {
-  "opraying/colors@0.3.1",
+  "opraying/colors@0.3.5",
   "opraying/objc2@0.4.0",
   "opraying/js@0.2.2",
 }
