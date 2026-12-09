@@ -27,6 +27,7 @@ pub fn all() -> Array[Example] {
     loader_example(),
     tabs_example(),
     ring_example(),
+    shimmer_example(),
   ]
 }
 

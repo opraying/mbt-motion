@@ -105,6 +105,7 @@ pub fn Builder::replicator(Self, count~ : Int32, children? : Array[Node], offset
 pub fn Builder::root(Self) -> Node
 pub fn Builder::scrub(Self, NumberInput, @MotionCore.Clip) -> Unit
 pub fn Builder::shader(Self, size~ : (Double, Double), program~ : @MotionCore.ShaderProgram, uniforms? : Array[@MotionCore.Uniform], name? : String, parent? : Node, at? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32, clip? : Bool, shadow? : @MotionCore.Shadow) -> ShaderNode
+pub fn Builder::shimmer_bar(Self, size~ : (Double, Double), at~ : (Double, Double), radius? : Double, name? : String, parent? : Node, fill? : @MotionCore.Paint, highlight? : @MotionCore.Color, duration? : Double, band? : Double) -> Node
 pub fn Builder::text(Self, String, font? : String, size? : Double, weight? : Double, align? : @MotionCore.Align, box? : (Double, Double), color? : @MotionCore.Color, name? : String, parent? : Node, at? : (Double, Double), anchor? : (Double, Double), rotation? : Double, scale? : Double, opacity? : Double, visible? : Bool, z? : Int32, shadow? : @MotionCore.Shadow) -> Node
 pub fn Builder::trigger(Self, String) -> TriggerInput
 

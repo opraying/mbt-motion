@@ -66,6 +66,8 @@ pub fn ring() -> (@MotionCore.Scene, ProgressRing)
 
 pub fn ring_script(ProgressRing) -> Array[@MotionCore.Event]
 
+pub fn shimmer() -> @MotionCore.Scene
+
 pub fn switch_(@Motion.Builder, at~ : (Double, Double), name? : String) -> Switch
 
 pub fn tab_bar(@Motion.Builder, at~ : (Double, Double), name? : String) -> TabBar
