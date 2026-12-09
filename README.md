@@ -1,4 +1,4 @@
-# mbt-motion
+# opraying/motion
 
 Rive- and Lottie-style animations, such as like buttons, toggles, loaders and onboarding illustrations, written as MoonBit code next to your app and played natively by Core Animation on macOS.
 
@@ -140,3 +140,5 @@ Known limits:
 - iOS: `CABackend` has a `centered_anchor` option for UIKit's `anchorPoint = (0.5, 0.5)`, and ui-native has `UiMotionUIKit`, but there is no iOS host or iOS test in this repository.
 
 Built on [opraying](https://github.com/opraying)'s MoonBit platform bindings (`objc2`, `js`).
+
+Commands and invariants are in [`AGENTS.md`](AGENTS.md). Release notes are in [`CHANGELOG.md`](CHANGELOG.md). Apache-2.0 (see [LICENSE](LICENSE)).
