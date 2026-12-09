@@ -1,5 +1,5 @@
 {
-  description = "mbt-fabric — cross-platform retained UI scheduler and dual-mode styling engine (native + js)";
+  description = "mbt-motion — code-first motion graphics for MoonBit (native + js)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/ef34387ddd751e1ab8857adf4676492d32eb24ec";
