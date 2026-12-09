@@ -326,3 +326,66 @@ test "bind_fire and bind_restart treat the first value as a baseline" {
   c.advance(0.1)
   assert_true(c.needs_frame())
 }
+
+///|
+test "pointer: click toggles the switch like Preview" {
+  let (scene, _) = @MotionExamples.toggle()
+  let c = Controller::new(scene)
+  assert_false(c.bool_value("switch.on"))
+  // Scene coords: switch at (100, 62) in a 200×150 canvas (see MotionExamples.toggle).
+  c.pointer(Press, 100.0, 62.0)
+  c.pointer(Release, 100.0, 62.0)
+  assert_true(c.bool_value("switch.on"))
+  c.pointer(Press, 100.0, 62.0)
+  c.pointer(Release, 100.0, 62.0)
+  assert_false(c.bool_value("switch.on"))
+  // Leaving the hit target clears hover without a click.
+  c.pointer(Press, 100.0, 62.0)
+  c.pointer(Move, 20.0, 20.0)
+  c.pointer(Release, 20.0, 20.0)
+  assert_false(c.bool_value("switch.on"))
+}
+
+///|
+test "loops_indefinitely: forever cycles, once does not" {
+  let (scene, _) = @MotionExamples.checkmark()
+  let forever = Controller::new(scene)
+  forever.configure(Props::new(loop_=Forever))
+  assert_true(forever.loops_indefinitely())
+  let once = Controller::new(scene)
+  once.configure(Props::new(loop_=Once))
+  assert_false(once.loops_indefinitely())
+}
+
+///|
+test "inactive pause: hiding freezes a forever loop; showing resumes the same phase" {
+  let (scene, _) = @MotionExamples.checkmark()
+  let c = Controller::new(scene)
+  c.configure(Props::new(loop_=Forever))
+  c.advance(0.37)
+  let t = c.time()
+  assert_true(c.loops_indefinitely())
+  c.set_visible(false)
+  c.advance(1.0)
+  assert_eq(c.time(), t)
+  c.set_visible(true)
+  c.advance(0.1)
+  assert_true(near(c.time(), t + 0.1, eps=1.0e-9))
+}
+
+///|
+test "restart sequence: bind_restart bumps re-arm a completed once timeline" {
+  let (scene, _) = @MotionExamples.checkmark()
+  let c = Controller::new(scene)
+  c.configure(Props::new(loop_=Once))
+  let done = Ref(0)
+  c.on_complete(() => done.val += 1)
+  c.advance(5.0)
+  assert_eq(done.val, 1)
+  c.bind_restart(1.0) // baseline
+  c.bind_restart(2.0) // bump → restart
+  c.advance(0.01)
+  assert_eq(done.val, 1) // not complete yet
+  c.advance(5.0)
+  assert_eq(done.val, 2)
+}

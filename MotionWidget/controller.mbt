@@ -190,6 +190,20 @@ pub fn Controller::is_running(self : Controller) -> Bool {
 }
 
 ///|
+/// Whether the autoplay timeline cycles without an end under the current plan
+/// (used by hosts for InactivePause: keep a display link while shown but not
+/// key so a forever loop can resume with phase).
+pub fn Controller::loops_indefinitely(self : Controller) -> Bool {
+  !self.plan.reduced() &&
+  self.pass > 0.0 &&
+  self.plan.started is Some(_) &&
+  (
+    self.plan.loop_ == Forever ||
+    (self.plan.loop_ == Authored && !self.bounded)
+  )
+}
+
+///|
 pub fn Controller::time(self : Controller) -> Double {
   self.clock
 }
@@ -322,6 +336,8 @@ pub fn Controller::pause(self : Controller) -> Unit {
 
 ///|
 /// Plays the autoplay timeline again from its start, now.
+/// Hosts typically drive this by bumping a `restart` counter (`bind_restart`),
+/// Loom's sequence-number pattern: each increase replays without a command API.
 pub fn Controller::restart(self : Controller) -> Unit {
   self.playing = true
   self.explicit_start = true
@@ -361,6 +377,28 @@ pub fn Controller::seek(self : Controller, t : Double) -> Unit {
 /// machine's settle time, so the change shows its result at once.
 pub fn Controller::send(self : Controller, action : @MotionCore.Action) -> Unit {
   let e : @MotionCore.Event = { at: self.clock, kind: Act(action), }
+  self.player.send(e)
+  self.log.push(e)
+  self.last_event = self.clock
+  self.dirty = true
+  if self.plan.reduced() {
+    self.clock = self.clock + self.settle
+  }
+  self.notify()
+}
+
+///|
+/// Forwards a pointer event in **scene** coordinates (same space as
+/// `MotionCore.Event` / Preview / Verify). Logs it like `send`, so hosts can
+/// drive Click/Down/Up/Enter/Leave listeners. Under Reduce Motion the clock
+/// jumps past settle after the event, matching `send`.
+pub fn Controller::pointer(
+  self : Controller,
+  kind : @MotionCore.PointerKind,
+  x : Double,
+  y : Double,
+) -> Unit {
+  let e : @MotionCore.Event = { at: self.clock, kind: Pointer(kind, x, y), }
   self.player.send(e)
   self.log.push(e)
   self.last_event = self.clock

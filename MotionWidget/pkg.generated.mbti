@@ -57,6 +57,7 @@ pub fn Controller::fire(Self, String) -> Unit
 pub fn Controller::frame(Self) -> @MotionCore.Frame
 pub fn Controller::is_running(Self) -> Bool
 pub fn Controller::is_visible(Self) -> Bool
+pub fn Controller::loops_indefinitely(Self) -> Bool
 pub fn Controller::mark_drawn(Self) -> Unit
 pub fn Controller::needs_frame(Self) -> Bool
 pub fn Controller::new(@MotionCore.Scene, id? : String) -> Self
@@ -66,6 +67,7 @@ pub fn Controller::on_state_change(Self, (String, String, String) -> Unit) -> Un
 pub fn Controller::pause(Self) -> Unit
 pub fn Controller::play(Self) -> Unit
 pub fn Controller::player(Self) -> @MotionCore.Player
+pub fn Controller::pointer(Self, @MotionCore.PointerKind, Double, Double) -> Unit
 pub fn Controller::preference(Self) -> MotionPreference
 pub fn Controller::restart(Self) -> Unit
 pub fn Controller::seek(Self, Double) -> Unit
