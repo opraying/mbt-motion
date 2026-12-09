@@ -71,7 +71,7 @@ pub fn ShaderProgram::generated(
 
 ///|
 /// A fragment shader filling the node's box: a build-time `program` and a
-/// value for each of its fields, in the same order; see DESIGN.md.
+/// value for each of its fields, in the same order; see mbt-platforms/mbt-motion/DESIGN.md.
 #derive(Eq, Debug)
 pub(all) struct Shader {
   program : ShaderProgram

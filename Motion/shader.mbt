@@ -114,7 +114,7 @@ fn resolve_uniforms(
 ///|
 /// A box of `size` centred on `at`, filled by a GPU fragment shader.
 /// `program` is a build-time shader (`<name>_shader` generated from
-/// `shaders/<name>.wgsl` by `moon run dev.mbtx shaders`; see DESIGN.md);
+/// `shaders/<name>.wgsl` by `moon run dev.mbtx shaders`; see mbt-platforms/mbt-motion/DESIGN.md);
 /// `uniforms` give its fields' initial values by name (missing ones start
 /// at zero). `u.time`, `u.size` and every uniform are read each frame
 /// from the scene.
