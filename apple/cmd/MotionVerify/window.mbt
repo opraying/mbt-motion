@@ -185,12 +185,17 @@ fn run(
     Some(t) => native.seek(t)
     None => native.play()
   }
-  let tick = fn(_timer : @Foundation.NSTimer) {
+  let tick = fn(_ts_ms : Double) {
     let now = @QuartzCore.ca_current_media_time()
     if seconds > 0.0 && now - launched >= seconds {
       stop_app()
       return
     }
+    // One CATransaction for the whole tick: native.apply and show nest inside.
+    native.drop_retired_contents()
+    sampled.drop_retired_contents()
+    @QuartzCore.CATransaction::begin()
+    @QuartzCore.CATransaction::set_disable_actions(true)
     if scripted && frozen is None && now - started.val >= example.cycle {
       started.val = now
       player.val = @MotionCore.Player::new(scene)
@@ -247,8 +252,6 @@ fn run(
       native.apply(lowering.react(p, x))
     }
     let frame = p.frame(t)
-    @QuartzCore.CATransaction::begin()
-    @QuartzCore.CATransaction::set_disable_actions(true)
     sampled.show(frame)
     native.show(frame)
     @QuartzCore.CATransaction::commit()
@@ -256,17 +259,13 @@ fn run(
     let inputs = frame.inputs.map(s => "\{s.0}=\{s.1}").join("  ")
     status.set_text("t=\{(t * 100.0).round() / 100.0}  \{states}  \{inputs}")
   }
-  @Dispatch.DispatchQueue::async_main(fn() {
-    let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
-      1.0 / 60.0,
-      true,
-      block=tick,
-    )
-    @Foundation.NSRunLoop::main_run_loop().add_timer(
-      timer,
-      for_mode="kCFRunLoopCommonModes",
-    )
-  })
+  // Same display-link path as ui-native MotionHost (ProMotion 60–120 Hz).
+  let range = @QuartzCore.CAFrameRateRange::new(60.0, 120.0, 120.0)
+  let display_sub = content.on_display_frame(
+    tick,
+    preferred_frame_rate_range=range,
+  )
   app.run()
+  display_sub.cancel()
   ignore(delegate)
 }

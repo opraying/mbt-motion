@@ -198,7 +198,9 @@ fn main {
   let app = @AppKit.ns_app()
   let (w, h) = scene.size
   let source = if visible { "screen" } else { "renderer" }
-  if visible {
+  // Visible: pace with the same display link as MotionHost. Headless CARenderer
+  // has no presenting NSView, so keep an NSTimer at 60 Hz aligned with capture.
+  let pace_view = if visible {
     ignore(
       app.set_activation_policy(
         @AppKit.NSApplicationActivationPolicy::regular(),
@@ -232,6 +234,8 @@ fn main {
     ignore(
       window_start(window.window_number(), 120.0, window.backing_scale_factor()),
     )
+    @Objc2Runtime.keep_alive(window)
+    Some(view)
   } else {
     ignore(
       app.set_activation_policy(
@@ -250,6 +254,7 @@ fn main {
     stage.container.set_position(@CoreFoundation.CGPoint::new(0.0, 0.0))
     root.add_sublayer(stage.container)
     @QuartzCore.CATransaction::commit()
+    None
   }
   println(
     "bench: \{name} mode=\{mode} source=\{source} control=\{control} stall_at=\{stall_at} stall_ms=\{stall_ms} events=\{events.length()}",
@@ -260,14 +265,20 @@ fn main {
   let started : Ref[Double?] = Ref(None)
   let stalled : Ref[(Double, Double)?] = Ref(None)
   let code = Ref(0)
-  let tick = fn(_timer : @Foundation.NSTimer) {
+  let tick = fn(_ts_ms : Double) {
     let now = @QuartzCore.ca_current_media_time()
+    stage.drop_retired_contents()
+    @QuartzCore.CATransaction::begin()
+    @QuartzCore.CATransaction::set_disable_actions(true)
+    let committed = Ref(false)
     match started.val {
       None => {
         let s = capture_state()
         if s < 0 {
           println("bench: capture failed: \{failure()}")
           code.val = 2
+          @QuartzCore.CATransaction::commit()
+          committed.val = true
           stop_app()
           return
         }
@@ -306,12 +317,11 @@ fn main {
           player.advance_to(x)
           react(x)
         }
-        @QuartzCore.CATransaction::begin()
-        @QuartzCore.CATransaction::set_disable_actions(true)
         stage.show(player.frame(t))
-        @QuartzCore.CATransaction::commit()
         if stalled.val is None && t >= stall_at {
           // Commit what this tick drew, then block the main thread.
+          @QuartzCore.CATransaction::commit()
+          committed.val = true
           @QuartzCore.CATransaction::flush()
           let s0 = @QuartzCore.ca_current_media_time()
           if control {
@@ -342,18 +352,35 @@ fn main {
         }
       }
     }
+    if !committed.val {
+      @QuartzCore.CATransaction::commit()
+    }
   }
-  @Dispatch.DispatchQueue::async_main(fn() {
-    let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
-      1.0 / 60.0,
-      true,
-      block=tick,
-    )
-    @Foundation.NSRunLoop::main_run_loop().add_timer(
-      timer,
-      for_mode="kCFRunLoopCommonModes",
-    )
-  })
+  // Live window: display link. Headless: NSTimer at capture's 60 Hz.
+  let display_sub = match pace_view {
+    Some(view) => {
+      let range = @QuartzCore.CAFrameRateRange::new(60.0, 120.0, 120.0)
+      Some(
+        view.on_display_frame(tick, preferred_frame_rate_range=range),
+      )
+    }
+    None => {
+      let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
+        1.0 / 60.0,
+        true,
+        block=fn(_t) { tick(0.0) },
+      )
+      @Foundation.NSRunLoop::main_run_loop().add_timer(
+        timer,
+        for_mode="kCFRunLoopCommonModes",
+      )
+      None
+    }
+  }
   app.run()
+  match display_sub {
+    Some(sub) => sub.cancel()
+    None => ()
+  }
   @env.exit(code.val)
 }
