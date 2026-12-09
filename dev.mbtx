@@ -16,7 +16,7 @@ import {
 ///   preview [example]: builds and opens the authoring preview, then rebuilds
 ///   and relaunches it (same example, time and inputs) when a .mbt changes
 ///   shaders [--check]: translates each package's shaders/*.wgsl to MSL with
-///   naga and writes its shaders_generated.mbt (see DESIGN.md, Shader nodes)
+///   naga and writes its shaders_generated.mbt (see mbt-platforms/mbt-motion/DESIGN.md, Shader nodes)
 
 ///|
 let objc2_sha : String = "2d38312216f425712660b1dc1e6e857a38754201"
@@ -36,7 +36,7 @@ let vendor_repos : Array[(String, String, String)] = [
 ///|
 let native_pkgs : Array[String] = [
   "MotionCore", "MotionCurve", "Motion", "MotionSvg", "examples/MotionExamples",
-  "MotionLower", "MotionUi", "MotionWidget", "cmd/MotionCli", "bench/MotionBench",
+  "MotionLower", "MotionUi", "MotionWidget", "MotionQuery", "cmd/MotionCli", "bench/MotionBench",
   "MotionCa", "apple/cmd/MotionVerify", "apple/cmd/MotionPreview", "apple/bench/MotionCaBench",
   "apple/spike/MotionSpike",
 ]
@@ -44,7 +44,7 @@ let native_pkgs : Array[String] = [
 ///|
 let pure_pkgs : Array[String] = [
   "MotionCore", "MotionCurve", "Motion", "MotionSvg", "examples/MotionExamples",
-  "MotionLower", "MotionUi", "MotionWidget", "cmd/MotionCli", "bench/MotionBench",
+  "MotionLower", "MotionUi", "MotionWidget", "MotionQuery", "cmd/MotionCli", "bench/MotionBench",
 ]
 
 ///|
@@ -725,7 +725,7 @@ async fn cmd_verify(args : Array[String]) -> Unit {
 }
 
 ///|
-/// Main-thread stall benchmark (see DESIGN.md, "Stall benchmark"). Runs the
+/// Main-thread stall benchmark (see mbt-platforms/mbt-motion/DESIGN.md, "Stall benchmark"). Runs the
 /// example's first interaction four times: native lowering and the pure
 /// sampler, each with a 500 ms main-thread stall and as a control without
 /// it, and tabulates what was drawn during that window. Headless by default

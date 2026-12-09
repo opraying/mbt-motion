@@ -14,6 +14,7 @@ ROOT_PKGS=(
   MotionLower
   MotionUi
   MotionWidget
+  MotionQuery
   examples/MotionExamples
   cmd/MotionCli
   bench/MotionBench
@@ -62,11 +63,11 @@ case "${cmd}" in
   test)
     echo "[motion-build] Running native unit & CA parity tests..."
     MBT_TARGET=macos moon test --target native \
-      MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget examples/MotionExamples \
+      MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget MotionQuery examples/MotionExamples \
       MotionCa apple/cmd/MotionPreview
     echo "[motion-build] Running js unit tests (pure + MotionWaapi)..."
     MBT_TARGET=js moon test --target js \
-      MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget examples/MotionExamples \
+      MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget MotionQuery examples/MotionExamples \
       MotionWaapi
     echo "[motion-build] test PASS."
     ;;

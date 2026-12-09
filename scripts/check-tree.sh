@@ -22,6 +22,7 @@ ROOT_PKGS=(
   MotionLower
   MotionUi
   MotionWidget
+  MotionQuery
   examples/MotionExamples
   cmd/MotionCli
   bench/MotionBench
@@ -57,6 +58,7 @@ pkg_dirs = [
     "MotionLower",
     "MotionUi",
     "MotionWidget",
+    "MotionQuery",
     "examples/MotionExamples",
     "cmd/MotionCli",
     "bench/MotionBench",

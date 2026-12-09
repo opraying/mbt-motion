@@ -1,0 +1,75 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/motion/MotionQuery"
+
+import {
+  "moonbitlang/core/debug",
+  "opraying/motion/MotionCore",
+}
+
+// Values
+pub fn apart(String, String) -> (@MotionCore.Frame) -> Bool
+
+pub fn bounds(@MotionCore.Frame, String) -> Box?
+
+pub fn bounds_of(@MotionCore.Frame, Int32) -> Box?
+
+pub fn check(Trace, Double, (@MotionCore.Frame) -> Bool, step? : Double, precision? : Double) -> (Bool, Array[Interval])
+
+pub fn drawn(String) -> (@MotionCore.Frame) -> Bool
+
+pub fn gap(@MotionCore.Frame, String, String) -> Double?
+
+pub fn gap_at_least(String, String, Double) -> (@MotionCore.Frame) -> Bool
+
+pub fn intervals(Trace, Double, (@MotionCore.Frame) -> Bool, step? : Double, precision? : Double) -> Array[Interval]
+
+pub fn on_stage(String, Box) -> (@MotionCore.Frame) -> Bool
+
+pub fn overlaps(String, String) -> (@MotionCore.Frame) -> Bool
+
+pub fn shown(String) -> (@MotionCore.Frame) -> Bool
+
+pub fn stage(@MotionCore.Scene) -> Box
+
+pub fn total(Array[Interval]) -> Double
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Box {
+  left : Double
+  top : Double
+  right : Double
+  bottom : Double
+}
+pub fn Box::center(Self) -> (Double, Double)
+pub fn Box::contains(Self, Self) -> Bool
+pub fn Box::gap(Self, Self) -> Double
+pub fn Box::height(Self) -> Double
+pub fn Box::overlaps(Self, Self) -> Bool
+pub fn Box::union(Self, Self) -> Self
+pub fn Box::width(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Interval {
+  from : Double
+  to : Double
+}
+pub fn Interval::duration(Self) -> Double
+
+pub struct Trace {
+  // private fields
+}
+pub fn Trace::bounds(Self, String, Double) -> Box?
+pub fn Trace::changes(Self, Double) -> Array[Double]
+pub fn Trace::events(Self) -> Array[@MotionCore.Event]
+pub fn Trace::frame(Self, Double) -> @MotionCore.Frame
+pub fn Trace::new(@MotionCore.Scene, events? : Array[@MotionCore.Event]) -> Self
+pub fn Trace::scene(Self) -> @MotionCore.Scene
+pub fn Trace::stage(Self) -> Box
+
+// Type aliases
+pub type Pred = (@MotionCore.Frame) -> Bool
+
+// Traits
