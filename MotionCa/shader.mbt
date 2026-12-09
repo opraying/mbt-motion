@@ -114,6 +114,9 @@ priv struct ShaderView {
   /// The uniform block last handed to the GPU, as Metal reads it.
   mut sent : Array[Double]
   mut error : String?
+  /// Replaced offscreen `contents` images, held until the next frame starts
+  /// so the last reference is not dropped inside a `CATransaction` commit.
+  retired_contents : Array[@Foundation.NSObject]
 }
 
 ///|
@@ -151,6 +154,7 @@ fn ShaderView::new(
     texture: None,
     sent: [],
     error: None,
+    retired_contents: [],
   }
 }
 
@@ -286,6 +290,11 @@ fn ShaderView::draw(self : ShaderView, n : @MotionCore.NodeFrame) -> Unit {
     }
     None =>
       if self.render(g, pw, ph, bytes) is Some(pixels) {
+        // Keep the image being replaced until the next frame begins, outside
+        // this frame's CATransaction commit (Loom retired-contents rule).
+        if self.host.contents() is Some(old) {
+          self.retired_contents.push(old)
+        }
         ignore(self.host.set_contents_rgba8(pw, ph, pixels, premultiplied=true))
         self.last_bytes = bytes
       }

@@ -563,7 +563,13 @@ pub fn Stage::show(self : Stage, frame : @MotionCore.Frame) -> Unit {
     let n = self.layer_frame(raw)
     let layer = handle.layer()
     let skip = (c : @MotionLower.Channel) => {
-      self.is_animated(n.key, c) || (n.replicated && c is (Position | Anchor))
+      // Never skip Words: discrete CA string windows use hold:false and
+      // mid-scrub otherwise presents the model (often initial "0%").
+      if c is Words {
+        false
+      } else {
+        self.is_animated(n.key, c) || (n.replicated && c is (Position | Anchor))
+      }
     }
     if handle is Glyph(_, mask) {
       self.boxes[n.key] = n.size
@@ -648,6 +654,9 @@ pub fn Stage::show(self : Stage, frame : @MotionCore.Frame) -> Unit {
 
 ///|
 /// Runs the scene clock from scene time `from` at real speed.
+/// Anchors the container to the current media time so plan/live animations
+/// (whose `beginTime` is `origin + sceneTime`) keep phase across remount —
+/// Host's equivalent of Loom `since` for the scene clock.
 pub fn Stage::play(self : Stage, from~ : Double = 0.0) -> Unit {
   let now = @QuartzCore.ca_current_media_time()
   let parent = match self.container.superlayer() {
@@ -667,4 +676,15 @@ pub fn Stage::seek(self : Stage, t : Double) -> Unit {
   timing.set_speed(0.0)
   timing.set_begin_time(0.0)
   timing.set_time_offset(origin + t)
+}
+
+///|
+/// Releases offscreen shader images replaced on a previous frame. Call
+/// before opening this frame's `CATransaction`, not inside its commit.
+pub fn Stage::drop_retired_contents(self : Stage) -> Unit {
+  for _, handle in self.handles {
+    if handle is Gpu(_, view) {
+      view.retired_contents.clear()
+    }
+  }
 }

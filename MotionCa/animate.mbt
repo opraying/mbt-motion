@@ -431,3 +431,86 @@ fn Stage::apply_lagged(
   }
   self.history[slot] = generations
 }
+
+
+///|
+/// Applies `Native::react` at `t` onto this stage (no-op without a native
+/// lowering).
+pub fn Stage::apply_react(
+  self : Stage,
+  player : @MotionCore.Player,
+  t : Double,
+) -> Unit {
+  guard self.native is Some(native) else { return }
+  self.apply(native.react(player, t))
+}
+
+///|
+/// Rebuilds plan + live animations for scene time `t` from a fresh player
+/// that only receives `events` with `at <= t` (and exit-time passes). Call
+/// after a scrub or seek that moves earlier than the last applied live op
+/// — discrete label windows (`hold: false`) do not cover times before their
+/// `begin`, so seeking back without re-lowering drops to the model value
+/// (often the initial `"0%"`).
+pub fn Stage::replay_live(
+  self : Stage,
+  events : Array[@MotionCore.Event],
+  t : Double,
+) -> @MotionCore.Player {
+  let player = @MotionCore.Player::new(self.scene)
+  self.stop()
+  guard self.native is Some(native) else {
+    for e in events {
+      if e.at <= t {
+        player.send(e)
+      } else {
+        break
+      }
+    }
+    return player
+  }
+  self.start(player)
+  let mut next = 0
+  while true {
+    let at = if next < events.length() { events[next].at } else { 1.0e9 }
+    let limit = if at <= t { at } else { t }
+    if player.next_pass(limit) is Some(x) {
+      player.advance_to(x)
+      self.apply(native.react(player, x))
+      continue
+    }
+    if at <= t {
+      player.send(events[next])
+      next += 1
+      self.apply(native.react(player, at))
+      continue
+    }
+    break
+  }
+  self.seek(t)
+  player
+}
+
+///|
+/// Makes every text node show `frame`'s content, even if Words was lowered
+/// to a discrete `CAKeyframeAnimation`. Scrubbing (and mid-timeline seeks)
+/// otherwise miss `hold: false` windows and the presentation falls back to
+/// the model — often the initial `"0%"`.
+pub fn Stage::sync_words(self : Stage, frame : @MotionCore.Frame) -> Unit {
+  for raw in frame.nodes {
+    guard self.handles.get(raw.key) is Some(handle) else { continue }
+    match handle {
+      Words(text) => {
+        text.as_calayer().remove_all_animations()
+        self.set(raw.key, handle, Words, Text(raw.content), raw.tint)
+      }
+      Glyph(host, mask) => {
+        // Discrete label tracks animate the mask's `contents`.
+        mask.remove_all_animations()
+        host.remove_all_animations()
+        self.set(raw.key, handle, Words, Text(raw.content), raw.tint)
+      }
+      _ => ()
+    }
+  }
+}

@@ -76,6 +76,7 @@ pub struct Stage {
 }
 pub fn Stage::animate(Self, @MotionLower.Plan) -> Unit
 pub fn Stage::apply(Self, Array[@MotionLower.Op]) -> Unit
+pub fn Stage::drop_retired_contents(Self) -> Unit
 pub fn Stage::measure(Self, @MotionCore.Frame, Errors, native_only? : Bool) -> Unit
 pub fn Stage::measure_copies(Self, @MotionCore.Frame, Errors, player? : @MotionCore.Player) -> Int32
 pub fn Stage::measure_replicators(Self, Errors) -> Unit

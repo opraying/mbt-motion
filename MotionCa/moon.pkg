@@ -20,6 +20,7 @@ import {
 
 import {
   "opraying/motion/MotionCurve",
+  "opraying/motion/examples/MotionExamples",
 } for "test"
 
 supported_targets = "native"

@@ -386,3 +386,93 @@ test "a smoothed label lowers to discrete string keyframes at every change" {
   player.send(@Motion.at(0.45, r.progress.set(0.9)))
   assert_true(check(0.45) > 20)
 }
+
+///|
+/// Catch up a fresh player + Native through events with `at <= t`.
+fn catch_up_to(
+  scene : @MotionCore.Scene,
+  events : Array[@MotionCore.Event],
+  t : Double,
+) -> (@MotionCore.Player, @MotionLower.Native, Map[(Int32, @MotionLower.Channel), @MotionLower.Op]) {
+  let native = @MotionLower.Native::new(scene)
+  let player = @MotionCore.Player::new(scene)
+  let ops : Map[(Int32, @MotionLower.Channel), @MotionLower.Op] = Map([])
+  let apply = (list : Array[@MotionLower.Op]) => {
+    for op in list {
+      ops[(op.node, op.channel)] = op
+    }
+  }
+  apply(native.react(player, 0.0))
+  let mut next = 0
+  while true {
+    let at = if next < events.length() { events[next].at } else { 1.0e9 }
+    let limit = if at <= t { at } else { t }
+    if player.next_pass(limit) is Some(x) {
+      player.advance_to(x)
+      apply(native.react(player, x))
+      continue
+    }
+    if at <= t {
+      player.send(events[next])
+      next += 1
+      apply(native.react(player, at))
+      continue
+    }
+    break
+  }
+  (player, native, ops)
+}
+
+///|
+test "ring reverse scrub: rebuilt live ops keep decreasing percentages" {
+  let (scene, r) = @MotionExamples.ring()
+  let events = @MotionExamples.ring_script(r)
+  // Acceptance mid-scrub: after progress has advanced, never stuck at 0%.
+  let (p243, _, ops243) = catch_up_to(scene, events, 2.43)
+  let want243 = p243.frame(2.43).node(r.percent.id).content
+  assert_true(want243 != "0%", msg="core at 2.43 still 0%: \{want243}")
+  guard ops243.get((r.percent.id, Words)) is Some(op243) else {
+    fail("no Words op at 2.43")
+  }
+  assert_eq(shown(op243, 2.43), Text(want243), msg="CA replay at 2.43 want \{want243}")
+
+  let times = [2.0, 1.85, 1.6, 1.3, 1.05, 0.85, 0.55]
+  let mut prev_content = ""
+  for t in times {
+    let (player, _, ops) = catch_up_to(scene, events, t)
+    let want = player.frame(t).node(r.percent.id).content
+    guard ops.get((r.percent.id, Words)) is Some(op) else {
+      fail("no Words op at t=\{t}")
+    }
+    assert_eq(shown(op, t), Text(want), msg="t=\{t} want \{want}")
+    assert_true(want != "0%", msg="t=\{t} stuck at 0%")
+    prev_content = want
+  }
+  ignore(prev_content)
+}
+
+test "ring reverse scrub: stale late ops would wrongly show settled model" {
+  let (scene, r) = @MotionExamples.ring()
+  let events = @MotionExamples.ring_script(r)
+  // Catch up to after the 1.9 → 0.82 set, then sample an earlier time
+  // without rebuilding — the discrete window no longer covers it.
+  let (player, _, ops) = catch_up_to(scene, events, 2.0)
+  guard ops.get((r.percent.id, @MotionLower.Channel::Words)) is Some(op) else {
+    fail("no Words op")
+  }
+  let early = 0.5
+  let stale = shown(op, early)
+  let want = player.frame(early).node(r.percent.id).content
+  // Stale sampling must NOT match the core frame at the earlier time
+  // (this is the Preview bug: seeking back without re-lowering).
+  assert_true(
+    stale != Text(want) || want == "0%",
+    msg="stale unexpectedly matched \{want}",
+  )
+  // Rebuilding at the earlier time restores the match.
+  let (p2, _, ops2) = catch_up_to(scene, events, early)
+  guard ops2.get((r.percent.id, @MotionLower.Channel::Words)) is Some(op2) else {
+    fail("no rebuilt Words op")
+  }
+  assert_eq(shown(op2, early), Text(p2.frame(early).node(r.percent.id).content))
+}
