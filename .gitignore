@@ -1,6 +1,9 @@
 _build/
-.mooncakes/
+_cache/
+_release/
+target/
 vendor/
-.build/
+.mooncakes/
+.direnv/
 .DS_Store
-_tools/
+*.log
