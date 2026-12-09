@@ -6,6 +6,7 @@ priv struct Item {
   about : String
   scene : @MotionCore.Scene
   cycle : Double
+  script : Array[@MotionCore.Event]
 }
 
 ///|
@@ -15,6 +16,7 @@ fn items() -> Array[Item] {
     about: e.about,
     scene: e.scene,
     cycle: e.cycle,
+    script: e.script,
   })
   out.push(inputs_item())
   out
@@ -68,5 +70,6 @@ fn inputs_item() -> Item {
     about: "every input kind: number, choice, bool, trigger",
     scene: s.build(),
     cycle: 3.0,
+    script: [],
   }
 }

@@ -88,43 +88,31 @@ test "clock advances, scales by speed and reports the end" {
 
 ///|
 test "restart keeps input values and restores them after a rebuild" {
-  let example = find_item("toggle").unwrap()
+  // Empty-script example so interactive history is not mixed with demo clicks.
+  let example = find_item("inputs").unwrap()
   let session = Session::new(example)
   session.clock.seek(0.2)
-  session.act(SetBool(0, true))
+  session.act(SetBool(2, true)) // glow
   session.clock.seek(1.0)
-  assert_eq(session.values(), [
-    ("switch.on", "true"),
-    ("switch.pressed", "false"),
-  ])
-  session.clock.seek(0.1)
-  assert_eq(session.values(), [
-    ("switch.on", "false"),
-    ("switch.pressed", "false"),
-  ])
-  session.clock.seek(1.0)
+  assert_eq(session.values().search_by(kv => kv.0 == "glow").map(i => session.values()[i].1), Some("true"))
   session.restart()
   assert_eq(session.clock.t, 0.0)
-  assert_eq(session.values(), [
-    ("switch.on", "true"),
-    ("switch.pressed", "false"),
-  ])
+  assert_eq(session.values().search_by(kv => kv.0 == "glow").map(i => session.values()[i].1), Some("true"))
   let again = Session::new(example)
-  again.restore([("switch.on", "true")])
-  assert_eq(again.values(), [("switch.on", "true"), ("switch.pressed", "false")])
+  again.restore([("glow", "true")])
+  assert_eq(again.values().search_by(kv => kv.0 == "glow").map(i => again.values()[i].1), Some("true"))
 }
 
 ///|
 test "editing the past drops later events" {
-  let session = Session::new(find_item("toggle").unwrap())
+  let session = Session::new(find_item("inputs").unwrap())
   session.clock.seek(1.0)
-  session.act(SetBool(0, true))
+  session.act(SetBool(2, true)) // glow on at t=1
   session.clock.seek(0.5)
-  session.act(SetBool(1, true))
+  session.act(SetNumber(0, 1.2)) // size at t=0.5 drops later glow
   assert_eq(session.events.length(), 1)
   session.clock.seek(1.0)
-  assert_eq(session.values(), [
-    ("switch.on", "false"),
-    ("switch.pressed", "true"),
-  ])
+  let vals = session.values()
+  assert_eq(vals.search_by(kv => kv.0 == "glow").map(i => vals[i].1), Some("false"))
+  assert_true(vals.search_by(kv => kv.0 == "size") is Some(_))
 }

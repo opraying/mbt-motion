@@ -77,18 +77,23 @@ fn run(
   let last_save = Ref(launched)
   let last_pointer : Ref[(Double, Double)?] = Ref(None)
   let was_down = Ref(false)
-  let tick = fn(_timer : @Foundation.NSTimer) {
+  let tick = fn(_ts_ms : Double) {
     let now = @QuartzCore.ca_current_media_time()
     if seconds > 0.0 && now - launched >= seconds {
       save()
       stop_app()
       return
     }
+    ui.stage.drop_retired_contents()
+    @QuartzCore.CATransaction::begin()
+    @QuartzCore.CATransaction::set_disable_actions(true)
     let session = ui.session
     if session.clock.advance(now - last.val) {
       session.restart()
-      ui.sync_native()
+      ui.ca_at = -1.0
     }
+    // Live ops must track the clock (forward play and reverse scrub).
+    ui.sync_native()
     last.val = now
     let at = ui.pointer()
     let down = (@AppKit.NSEvent::pressed_mouse_buttons() & 1UL) != 0UL
@@ -97,6 +102,7 @@ fn run(
     if at != last_pointer.val {
       session.send({ at: t, kind: Pointer(Move, x, y), })
       last_pointer.val = at
+      ui.ca_at = -1.0
     }
     if down != was_down.val {
       if at is Some(_) || !down {
@@ -104,26 +110,26 @@ fn run(
           at: t,
           kind: Pointer(if down { Press } else { Release }, x, y),
         })
+        ui.ca_at = -1.0
       }
       was_down.val = down
     }
+    // sync_native already called above; re-run if pointer dirtied CA.
+    ui.sync_native()
     ui.refresh()
+    @QuartzCore.CATransaction::commit()
     if now - last_save.val >= 0.5 {
       last_save.val = now
       save()
     }
   }
-  @Dispatch.DispatchQueue::async_main(fn() {
-    let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(
-      1.0 / 60.0,
-      true,
-      block=tick,
-    )
-    @Foundation.NSRunLoop::main_run_loop().add_timer(
-      timer,
-      for_mode="kCFRunLoopCommonModes",
-    )
-  })
+  // Same display-link path as ui-native MotionHost (ProMotion 60–120 Hz).
+  let range = @QuartzCore.CAFrameRateRange::new(60.0, 120.0, 120.0)
+  let display_sub = ui.content.on_display_frame(
+    tick,
+    preferred_frame_rate_range=range,
+  )
   app.run()
+  display_sub.cancel()
   ignore(delegate)
 }

@@ -169,13 +169,47 @@ priv struct Session {
 }
 
 ///|
+
+///|
+/// Script + interactive events in time order for the Player (monotonic).
+fn timeline_events(
+  example : Item,
+  events : Array[@MotionCore.Event],
+) -> Array[@MotionCore.Event] {
+  let out : Array[@MotionCore.Event] = []
+  for e in example.script {
+    out.push(e)
+  }
+  for e in events {
+    // Insert by time so Player::send stays monotonic.
+    let mut i = 0
+    while i < out.length() && out[i].at <= e.at {
+      i += 1
+    }
+    out.insert(i, e)
+  }
+  out
+}
+
+///|
+fn Session::rebuild_player(self : Session) -> Unit {
+  self.player = @MotionCore.Player::new(self.example.scene)
+  for e in timeline_events(self.example, self.events) {
+    self.player.send(e)
+  }
+}
+
+///|
 fn Session::new(example : Item) -> Session {
-  {
+  let session = {
     example,
     clock: Clock::new(example.cycle),
     events: [],
     player: @MotionCore.Player::new(example.scene),
   }
+  // Demo script drives sampler/Web; interactive history stays in `events`.
+  session.rebuild_player()
+  session
 }
 
 ///|
@@ -186,13 +220,9 @@ fn Session::send(self : Session, event : @MotionCore.Event) -> Unit {
     let kept = self.events.filter(e => e.at <= event.at)
     self.events.clear()
     self.events.push_iter(kept.iter())
-    self.player = @MotionCore.Player::new(self.example.scene)
-    for e in self.events {
-      self.player.send(e)
-    }
   }
   self.events.push(event)
-  self.player.send(event)
+  self.rebuild_player()
 }
 
 ///|
@@ -232,16 +262,18 @@ fn Session::restart(self : Session) -> Unit {
 }
 
 ///|
-/// Replaces the history with the given input values set at time 0.
+/// Replaces the interactive history with the given input values set at time 0.
+/// Demo script is always re-applied underneath.
 fn Session::restore(self : Session, values : Array[(String, String)]) -> Unit {
   self.events.clear()
-  self.player = @MotionCore.Player::new(self.example.scene)
   for v in values {
     if parse_action(self.example.scene, v.0, v.1) is Some(a) {
-      self.send({ at: 0.0, kind: Act(a), })
+      self.events.push({ at: 0.0, kind: Act(a), })
     }
   }
+  self.rebuild_player()
 }
+
 
 ///|
 /// What survives a rebuild of the preview.
