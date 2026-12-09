@@ -122,7 +122,7 @@ mbt-motion has two faces that share one core (curve maths, the Hermite fitter, t
 
 Host bridges (`UiMotionAppKit`, `UiMotionUIKit`, `UiMotionDom`, `UiMotionSampler`) and the embedded-scene view (`MotionView` / `MotionHost`) live in [opraying/ui-native](https://github.com/opraying/mbt-ui-native).
 
-The model, the lowering contract and every design decision are in `/Users/kee/Workspace/mbt-platforms/mbt-motion/DESIGN.md`.
+The model, the lowering contract and every design decision are in `mbt-platforms/mbt-motion/DESIGN.md`.
 
 ## Status
 
@@ -136,7 +136,7 @@ Known limits:
 - Loop hygiene (uncommitted): Host InactivePause (non-key freezes forever loops with phase), `bind_restart` sequence replay; Host Face-A `since` via `Stage::play(from: t)`; declarative UI `since:` deferred. Foundation items 1–5 are enough to start rendering-effects research.
 - Submission hygiene (uncommitted): live ticks of `MotionHost`, Preview, Verify and Bench use one outer `CATransaction`. Replaced offscreen shader images and removed stages are held until the next frame starts, so their last reference is not dropped inside commit.
 - Embedded `MotionHost` forwards view pointer events into the scene via `Controller::pointer` (uncommitted): flipped-view → `placement`/`to_scene`, Press/Move/Release (Hover exit / cancel → off-stage), aligned with Preview/Verify.
-- The embedded-scene view in ui-native (`MotionHost`) attaches native animations and uses an event-driven hybrid clock (uncommitted): while the controller runs, Core Animation owns the stage clock between ticks (`Stage::play` + container `speed = rate`, re-anchored only on remount / run-state / rate / external seek); when paused, hidden or rate 0 it `seek`s. Display-link `dt` is capped at 1 s so the controller can catch a typical stall without snapping the picture back. Live ops still apply only on ticks (see "MotionView" in `/Users/kee/Workspace/mbt-platforms/mbt-motion/DESIGN.md`).
+- The embedded-scene view in ui-native (`MotionHost`) attaches native animations and uses an event-driven hybrid clock (uncommitted): while the controller runs, Core Animation owns the stage clock between ticks (`Stage::play` + container `speed = rate`, re-anchored only on remount / run-state / rate / external seek); when paused, hidden or rate 0 it `seek`s. Display-link `dt` is capped at 1 s so the controller can catch a typical stall without snapping the picture back. Live ops still apply only on ticks (see "MotionView" in `mbt-platforms/mbt-motion/DESIGN.md`).
 - iOS: `CABackend` has a `centered_anchor` option for UIKit's `anchorPoint = (0.5, 0.5)`, and ui-native has `UiMotionUIKit`, but there is no iOS host or iOS test in this repository.
 
 Built on [opraying](https://github.com/opraying)'s MoonBit platform bindings (`objc2`, `js`).

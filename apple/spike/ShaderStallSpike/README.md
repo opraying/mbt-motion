@@ -14,4 +14,4 @@ hashes pixels at ~60 Hz during a 500 ms main-thread busy loop. CARenderer on
 the `CAMetalLayer` is recorded for curiosity but usually sees no change
 (Metal layer contents are not visible to CARenderer here).
 
-See `/Users/kee/Workspace/mbt-platforms/mbt-motion/DESIGN.md` § Core Animation spikes, item 6.
+See `mbt-platforms/mbt-motion/DESIGN.md` § Core Animation spikes, item 6.
