@@ -245,12 +245,32 @@ fn timed(
   }
   let curves = []
   for k, track in tracks {
-    let mut levels : Array[Level] = track.levels.map(r => {
-      Level::Repeat(r.begin, r.period, r.count, r.reverse)
-    })
+    let pinned = track.pin is Some(_)
+    let keys = match track.pin {
+      Some(at) => [
+        @MotionCore.Key::{
+          at: 0.0,
+          value: Set(
+            @MotionCore.sample_keys(prop, track.keys, at, start),
+          ),
+          ease: Hold,
+        },
+      ]
+      None => track.keys
+    }
+    let mut levels : Array[Level] = if pinned {
+      []
+    } else {
+      track.levels.map(r => { Level::Repeat(r.begin, r.period, r.count, r.reverse) })
+    }
     if levels.is_empty() {
-      let last = track.keys[track.keys.length() - 1].at
-      if last <= 0.0 {
+      let last = keys[keys.length() - 1].at
+      if pinned && tracks.length() == 1 {
+        return Fixed(@MotionCore.sample_keys(prop, keys, 0.0, start))
+      }
+      if pinned {
+        levels.push(Span(0.0, 1.0e9))
+      } else if last <= 0.0 {
         if tracks.length() == 1 {
           return Fixed(@MotionCore.sample_keys(prop, track.keys, 1.0, start))
         }
@@ -264,7 +284,7 @@ fn timed(
     if k > 0 {
       levels = [From(track.begins), ..shift_levels(levels, -track.begins)]
     }
-    match keyframes(prop, track.keys, start, shift_levels(levels, origin)) {
+    match keyframes(prop, keys, start, shift_levels(levels, origin)) {
       Some(curve) => curves.push(curve)
       None => return Sampled("clipped cubic with no timing function")
     }

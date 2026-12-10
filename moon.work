@@ -3,4 +3,6 @@ members = [
   "./vendor/mbt-objc2",
   "./vendor/mbt-js",
   "./vendor/mbt-colors",
+  "./Internal/Film",
+  "./Internal/EmitVector",
 ]

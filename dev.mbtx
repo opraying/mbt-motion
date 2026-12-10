@@ -37,8 +37,8 @@ let vendor_repos : Array[(String, String, String)] = [
 let native_pkgs : Array[String] = [
   "MotionCore", "MotionCurve", "Motion", "MotionSvg", "examples/MotionExamples",
   "MotionLower", "MotionUi", "MotionWidget", "MotionQuery", "cmd/MotionCli", "bench/MotionBench",
-  "MotionCa", "apple/cmd/MotionVerify", "apple/cmd/MotionPreview", "apple/bench/MotionCaBench",
-  "apple/spike/MotionSpike",
+  "MotionCa", "cmd/MotionVerify", "cmd/MotionPreview", "bench/MotionCaBench",
+  "Internal/Spike/MotionSpike",
 ]
 
 ///|
@@ -51,13 +51,13 @@ let pure_pkgs : Array[String] = [
 let film_exe : String = "_build/native/release/build/opraying/motion-film/MotionFilm/MotionFilm.exe"
 
 ///|
-let demo_exe : String = "_build/native/release/build/opraying/motion/apple/cmd/MotionVerify/MotionVerify.exe"
+let demo_exe : String = "_build/native/release/build/opraying/motion/cmd/MotionVerify/MotionVerify.exe"
 
 ///|
-let preview_exe : String = "_build/native/release/build/opraying/motion/apple/cmd/MotionPreview/MotionPreview.exe"
+let preview_exe : String = "_build/native/release/build/opraying/motion/cmd/MotionPreview/MotionPreview.exe"
 
 ///|
-let bench_exe : String = "_build/native/release/build/opraying/motion/apple/bench/MotionCaBench/MotionCaBench.exe"
+let bench_exe : String = "_build/native/release/build/opraying/motion/bench/MotionCaBench/MotionCaBench.exe"
 
 ///|
 let preview_state : String = "_build/preview-state.txt"
@@ -645,7 +645,7 @@ async fn cmd_check() -> Unit {
     (
       "moon",
       with_pkgs(
-        ["test", "--target", "native", "MotionCa", "apple/cmd/MotionPreview"],
+        ["test", "--target", "native", "MotionCa", "cmd/MotionPreview"],
         pure_pkgs,
       ),
       env,
@@ -672,7 +672,7 @@ async fn build_demo() -> Unit {
   ensure_vendor()
   run_cmd(
     "moon",
-    ["build", "--target", "native", "--release", "apple/cmd/MotionVerify"],
+    ["build", "--target", "native", "--release", "cmd/MotionVerify"],
     extra_env=mac_env(),
   )
 }
@@ -680,21 +680,21 @@ async fn build_demo() -> Unit {
 ///|
 /// Records examples to docs/film/<name>.webp and .mp4 (all when none named).
 async fn cmd_film(args : Array[String]) -> Unit {
-  // film lives in its own module (tools/film, opraying/motion-film) so the
+  // film lives in its own module (Internal/Film, opraying/motion-film) so the
   // default workspace builds without saiashirwad/mbt-film. To record, fetch
-  // it and add "./tools/film" and "./vendor/mbt-film" to moon.work.
+  // it and add "./Internal/Film" and "./vendor/mbt-film" to moon.work.
   if !@fs.exists("vendor/mbt-film/FilmAppKit") {
     cmd_fetch_vendor()
   }
   ensure_vendor()
-  if !@fs.read_text("moon.work").contains("tools/film") {
+  if !@fs.read_text("moon.work").contains("Internal/Film") {
     fail(
-      "add \"./tools/film\" and \"./vendor/mbt-film\" to moon.work to record",
+      "add \"./Internal/Film\" and \"./vendor/mbt-film\" to moon.work to record",
     )
   }
   let built = run_status(
     "moon",
-    ["build", "--target", "native", "--release", "tools/film/MotionFilm"],
+    ["build", "--target", "native", "--release", "Internal/Film/MotionFilm"],
     extra_env=mac_env(),
   )
   if built != 0 {
@@ -735,7 +735,7 @@ async fn cmd_bench(args : Array[String]) -> Unit {
   ensure_vendor()
   run_cmd(
     "moon",
-    ["build", "--target", "native", "--release", "apple/bench/MotionCaBench"],
+    ["build", "--target", "native", "--release", "bench/MotionCaBench"],
     extra_env=mac_env(),
   )
   @fs.mkdir("_build/bench", recursive=true, allow_existing=true)
@@ -840,7 +840,7 @@ async fn build_preview() -> Bool {
   ensure_vendor()
   run_status(
     "moon",
-    ["build", "--target", "native", "--release", "apple/cmd/MotionPreview"],
+    ["build", "--target", "native", "--release", "cmd/MotionPreview"],
     extra_env=mac_env(),
   ) ==
   0

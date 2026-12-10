@@ -303,6 +303,129 @@ fn grow(c : Contour, n : Int32) -> Contour {
   { start: c.start, segments, closed: c.closed, }
 }
 
+
+///|
+/// Rotate a closed contour so segment `k` becomes the first. Open contours
+/// are unchanged.
+fn rotate_contour(c : Contour, k : Int32) -> Contour {
+  let n = c.segments.length()
+  if !c.closed || n == 0 {
+    return c
+  }
+  let mut kk = k % n
+  if kk < 0 {
+    kk = kk + n
+  }
+  if kk == 0 {
+    return c
+  }
+  let mut at = c.start
+  for i in 0..<kk {
+    at = c.segments[i].end()
+  }
+  let segments = []
+  for i in 0..<n {
+    segments.push(c.segments[(i + kk) % n])
+  }
+  { start: at, segments, closed: true, }
+}
+
+///|
+/// Correspondence cost between two same-length cubic contours: squared
+/// distance of starts, ends and cubic handles.
+fn contour_pair_cost(a : Contour, b : Contour) -> Double {
+  let mut cost = dist(a.start, b.start)
+  cost = cost * cost
+  let mut at_a = a.start
+  let mut at_b = b.start
+  let n = a.segments.length()
+  for i in 0..<n {
+    match (a.segments[i], b.segments[i]) {
+      (
+        Cubic(x1, y1, x2, y2, x, y),
+        Cubic(u1, v1, u2, v2, ux, uy),
+      ) => {
+        let d1 = dist((x1, y1), (u1, v1))
+        let d2 = dist((x2, y2), (u2, v2))
+        let d3 = dist((x, y), (ux, uy))
+        cost = cost + d1 * d1 + d2 * d2 + d3 * d3
+        at_a = (x, y)
+        at_b = (ux, uy)
+      }
+      (sa, sb) => {
+        let ea = sa.end()
+        let eb = sb.end()
+        let d = dist(ea, eb)
+        cost = cost + d * d
+        at_a = ea
+        at_b = eb
+      }
+    }
+  }
+  ignore(at_a)
+  ignore(at_b)
+  cost
+}
+
+///|
+/// Reverse a closed contour's winding, keeping the same start point.
+fn reverse_contour(c : Contour) -> Contour {
+  if !c.closed || c.segments.is_empty() {
+    return c
+  }
+  let n = c.segments.length()
+  let froms = [c.start]
+  let mut at = c.start
+  for s in c.segments {
+    at = s.end()
+    froms.push(at)
+  }
+  let segments = []
+  for j in 0..<n {
+    let i = n - 1 - j
+    let to = froms[i]
+    match c.segments[i] {
+      Line(_) => segments.push(Line(to.0, to.1))
+      Cubic(x1, y1, x2, y2, _x, _y) =>
+        segments.push(Cubic(x2, y2, x1, y1, to.0, to.1))
+    }
+  }
+  { start: c.start, segments, closed: true, }
+}
+
+///|
+/// For two closed contours of equal length, cyclically rotate (and maybe
+/// reverse) `a` so its vertices best match `b`.
+fn align_closed_starts(a : Contour, b : Contour) -> Contour {
+  if !(a.closed && b.closed) {
+    return a
+  }
+  let n = a.segments.length()
+  if n == 0 || n != b.segments.length() {
+    return a
+  }
+  fn best_rotation(src : Contour) -> (Contour, Double) {
+    let mut best_c = src
+    let mut best = contour_pair_cost(src, b)
+    for k in 1..<n {
+      let rotated = rotate_contour(src, k)
+      let c = contour_pair_cost(rotated, b)
+      if c < best {
+        best = c
+        best_c = rotated
+      }
+    }
+    (best_c, best)
+  }
+  let (fwd, cf) = best_rotation(a)
+  let (rev, cr) = best_rotation(reverse_contour(a))
+  if cr < cf {
+    rev
+  } else {
+    fwd
+  }
+}
+
 ///|
 /// Rewrites `a` and `b` (same shapes) to one structure so they morph:
 /// lines become cubics, the contour with fewer segments is subdivided,
@@ -340,8 +463,13 @@ pub fn Path::compatible(a : Path, b : Path) -> (Path, Path) {
     } else {
       y.segments.length()
     }
-    ca.push(grow(x, m))
-    cb.push(grow(y, m))
+    let x = grow(x, m)
+    let y = grow(y, m)
+    // Closed contours: rotate `x` so starts/handles match `y` (oval at
+    // 3 o'clock vs round_rect at top must not twist through the middle).
+    let x = align_closed_starts(x, y)
+    ca.push(x)
+    cb.push(y)
   }
   ({ contours: ca, }, { contours: cb, })
 }
@@ -463,4 +591,178 @@ pub fn[T] stable_sort(items : Array[T], key : (T) -> Double) -> Unit {
     }
     items[j] = x
   }
+}
+
+
+///|
+fn dist2(a : (Double, Double), b : (Double, Double)) -> Double {
+  let dx = a.0 - b.0
+  let dy = a.1 - b.1
+  dx * dx + dy * dy
+}
+
+///|
+fn dedup_poly(pts : Array[(Double, Double)]) -> Array[(Double, Double)] {
+  let out : Array[(Double, Double)] = []
+  for p in pts {
+    if out.is_empty() || dist2(out[out.length() - 1], p) > 1.0e-12 {
+      out.push(p)
+    }
+  }
+  out
+}
+
+///|
+fn seg_left_normal(a : (Double, Double), b : (Double, Double)) -> (Double, Double) {
+  let dx = b.0 - a.0
+  let dy = b.1 - a.1
+  let len = (dx * dx + dy * dy).sqrt()
+  if len <= 1.0e-12 {
+    (0.0, 0.0)
+  } else {
+    (-dy / len, dx / len)
+  }
+}
+
+///|
+/// Offset a vertex by `dist` along the miter of its adjacent left normals.
+fn offset_vertex(
+  prev : (Double, Double),
+  cur : (Double, Double),
+  next : (Double, Double),
+  dist : Double,
+) -> (Double, Double) {
+  let n1 = seg_left_normal(prev, cur)
+  let n2 = seg_left_normal(cur, next)
+  let ax = n1.0 + n2.0
+  let ay = n1.1 + n2.1
+  let alen = (ax * ax + ay * ay).sqrt()
+  if alen <= 1.0e-9 {
+    return (cur.0 + n2.0 * dist, cur.1 + n2.1 * dist)
+  }
+  let ux = ax / alen
+  let uy = ay / alen
+  let mut dot = ux * n2.0 + uy * n2.1
+  if dot.abs() < 0.2 {
+    dot = if dot < 0.0 { -0.2 } else { 0.2 }
+  }
+  let miter = dist / dot
+  (cur.0 + ux * miter, cur.1 + uy * miter)
+}
+
+///|
+fn polyline_contour(
+  pts : Array[(Double, Double)],
+  closed : Bool,
+) -> Contour {
+  let segments : Array[Segment] = []
+  for i in 1..<pts.length() {
+    segments.push(Line(pts[i].0, pts[i].1))
+  }
+  { start: pts[0], segments, closed, }
+}
+
+///|
+/// Expand a stroke into a filled outline in the path's own coordinates.
+/// The caller applies the node transform afterwards, so the stroke width
+/// scales with that transform. A closed contour becomes an outer ring and
+/// an inner hole (use even-odd fill). Open contours get butt caps.
+pub fn Path::stroke_outline(self : Path, stroke_width : Double) -> Path {
+  if stroke_width <= 0.0 {
+    return Path::new()
+  }
+  let half = stroke_width / 2.0
+  let contours : Array[Contour] = []
+  for poly in self.flatten(steps=12) {
+    let pts = dedup_poly(poly)
+    let closed = pts.length() >= 3 && dist2(pts[0], pts[pts.length() - 1]) <= 1.0e-8
+    if closed {
+      ignore(pts.pop())
+    }
+    if pts.length() < 2 {
+      continue
+    }
+    let n = pts.length()
+    let left : Array[(Double, Double)] = []
+    let right : Array[(Double, Double)] = []
+    for i in 0..<n {
+      let prev = if i == 0 {
+        if closed {
+          pts[n - 1]
+        } else {
+          pts[0]
+        }
+      } else {
+        pts[i - 1]
+      }
+      let next = if i == n - 1 {
+        if closed {
+          pts[0]
+        } else {
+          pts[n - 1]
+        }
+      } else {
+        pts[i + 1]
+      }
+      let prev_use = if !closed && i == 0 { pts[1] } else { prev }
+      let next_use = if !closed && i == n - 1 { pts[n - 2] } else { next }
+      // Open endpoints: offset along the single adjacent segment normal.
+      if !closed && i == 0 {
+        let nor = seg_left_normal(pts[0], pts[1])
+        left.push((pts[0].0 + nor.0 * half, pts[0].1 + nor.1 * half))
+        right.push((pts[0].0 - nor.0 * half, pts[0].1 - nor.1 * half))
+      } else if !closed && i == n - 1 {
+        let nor = seg_left_normal(pts[n - 2], pts[n - 1])
+        left.push((pts[n - 1].0 + nor.0 * half, pts[n - 1].1 + nor.1 * half))
+        right.push((pts[n - 1].0 - nor.0 * half, pts[n - 1].1 - nor.1 * half))
+      } else {
+        left.push(offset_vertex(prev_use, pts[i], next_use, half))
+        right.push(offset_vertex(prev_use, pts[i], next_use, -half))
+      }
+    }
+    if closed {
+      contours.push(polyline_contour(left, true))
+      let inner = right.rev()
+      contours.push(polyline_contour(inner, true))
+    } else {
+      let outline = left.copy()
+      for i = right.length() - 1; i >= 0; i = i - 1 {
+        outline.push(right[i])
+      }
+      contours.push(polyline_contour(outline, true))
+    }
+  }
+  { contours, }
+}
+
+
+///|
+/// Collapse several closed contours into one contour joined by keyhole
+/// bridges. Lottie stores a single contour per shape, so a stroke outline
+/// (outer ring + inner hole) has to be one path. The bridge is traversed
+/// out and back, so nonzero winding still leaves the hole empty when the
+/// inner contour runs opposite to the outer one.
+pub fn Path::keyhole(self : Path) -> Path {
+  if self.contours.length() <= 1 {
+    return self
+  }
+  let segments : Array[Segment] = []
+  let start = self.contours[0].start
+  fn append_closed(c : Contour) -> Unit {
+    for s in c.segments {
+      segments.push(s)
+    }
+    let end = c.end()
+    if dist2(end, c.start) > 1.0e-8 {
+      segments.push(Line(c.start.0, c.start.1))
+    }
+  }
+  append_closed(self.contours[0])
+  for i in 1..<self.contours.length() {
+    let c = self.contours[i]
+    segments.push(Line(c.start.0, c.start.1))
+    append_closed(c)
+    segments.push(Line(start.0, start.1))
+  }
+  { contours: [{ start, segments, closed: true }] }
 }

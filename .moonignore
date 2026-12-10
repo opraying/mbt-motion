@@ -19,9 +19,8 @@
 /cmd/
 /docs/
 /scripts/
-/tools/
+/Internal/
 /vendor/
-/apple/
 /dev.mbtx
 /moon.work
 /flake.nix

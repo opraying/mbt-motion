@@ -20,6 +20,9 @@ pub fn Interval::duration(self : Interval) -> Double {
 /// `precision` (default 1e-6 s). A stretch where `pred` turns true and false
 /// again inside one grid step can be missed, so keep `step` below the
 /// shortest feature of interest.
+
+///|
+/// Where a frame predicate holds over `[0, until]`.
 pub fn intervals(
   trace : Trace,
   until : Double,
@@ -27,8 +30,18 @@ pub fn intervals(
   step~ : Double = 1.0 / 240.0,
   precision~ : Double = 1.0e-6,
 ) -> Array[Interval] {
+  intervals_at(trace, until, (tr, t) => pred(tr.frame(t)), step~, precision~)
+}
+
+pub fn intervals_at(
+  trace : Trace,
+  until : Double,
+  pred : TimePred,
+  step~ : Double = 1.0 / 240.0,
+  precision~ : Double = 1.0e-6,
+) -> Array[Interval] {
   let cuts = grid(trace, until, step)
-  let values = cuts.map(t => pred(trace.frame(t)))
+  let values = cuts.map(t => pred(trace, t))
   let out : Array[Interval] = []
   let mut open : Double? = if values[0] { Some(cuts[0]) } else { None }
   for k in 1..<cuts.length() {
@@ -83,7 +96,7 @@ fn grid(trace : Trace, until : Double, step : Double) -> Array[Double] {
 /// `pred` is false at `a` and true at `b`: the first time it holds.
 fn rise(
   trace : Trace,
-  pred : Pred,
+  pred : TimePred,
   a : Double,
   b : Double,
   precision : Double,
@@ -92,7 +105,7 @@ fn rise(
   let mut hi = b
   while hi - lo > precision {
     let mid = (lo + hi) / 2.0
-    if pred(trace.frame(mid)) {
+    if pred(trace, mid) {
       hi = mid
     } else {
       lo = mid
@@ -105,7 +118,7 @@ fn rise(
 /// `pred` is true at `a` and false at `b`: the last time it holds.
 fn fall(
   trace : Trace,
-  pred : Pred,
+  pred : TimePred,
   a : Double,
   b : Double,
   precision : Double,
@@ -114,7 +127,7 @@ fn fall(
   let mut hi = b
   while hi - lo > precision {
     let mid = (lo + hi) / 2.0
-    if pred(trace.frame(mid)) {
+    if pred(trace, mid) {
       lo = mid
     } else {
       hi = mid
@@ -126,6 +139,9 @@ fn fall(
 ///|
 /// Whether `pred` holds at every moment of `[0, until]` (sampled as
 /// `intervals`). On failure the result lists the spans where it does not.
+
+///|
+/// Whether a frame predicate holds at every moment of `[0, until]`.
 pub fn check(
   trace : Trace,
   until : Double,
@@ -133,7 +149,17 @@ pub fn check(
   step~ : Double = 1.0 / 240.0,
   precision~ : Double = 1.0e-6,
 ) -> (Bool, Array[Interval]) {
-  let bad = intervals(trace, until, frame => !pred(frame), step~, precision~)
+  check_at(trace, until, (tr, t) => pred(tr.frame(t)), step~, precision~)
+}
+
+pub fn check_at(
+  trace : Trace,
+  until : Double,
+  pred : TimePred,
+  step~ : Double = 1.0 / 240.0,
+  precision~ : Double = 1.0e-6,
+) -> (Bool, Array[Interval]) {
+  let bad = intervals_at(trace, until, (tr, t) => !pred(tr, t), step~, precision~)
   (bad.is_empty(), bad)
 }
 

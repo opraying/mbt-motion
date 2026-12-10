@@ -328,7 +328,11 @@ fn check_morphs(clip : Clip) -> Unit {
       for c in cs {
         check_morphs(c)
       }
-    Loop(c, _, _) | Delay(_, c) => check_morphs(c)
+    Loop(c, _, _) | Delay(_, c) | Freeze(_, c) => check_morphs(c)
+    Series(parts) =>
+      for p in parts {
+        check_morphs(p.clip)
+      }
   }
 }
 

@@ -76,16 +76,19 @@ pub struct Stage {
 }
 pub fn Stage::animate(Self, @MotionLower.Plan) -> Unit
 pub fn Stage::apply(Self, Array[@MotionLower.Op]) -> Unit
+pub fn Stage::apply_react(Self, @MotionCore.Player, Double) -> Unit
 pub fn Stage::drop_retired_contents(Self) -> Unit
 pub fn Stage::measure(Self, @MotionCore.Frame, Errors, native_only? : Bool) -> Unit
 pub fn Stage::measure_copies(Self, @MotionCore.Frame, Errors, player? : @MotionCore.Player) -> Int32
 pub fn Stage::measure_replicators(Self, Errors) -> Unit
 pub fn Stage::new(@MotionCore.Scene, scale? : Double, offscreen? : Bool, measure? : &@MotionCore.Measure, native? : @MotionLower.Native) -> Self
 pub fn Stage::play(Self, from? : Double) -> Unit
+pub fn Stage::replay_live(Self, Array[@MotionCore.Event], Double) -> @MotionCore.Player
 pub fn Stage::seek(Self, Double) -> Unit
 pub fn Stage::show(Self, @MotionCore.Frame) -> Unit
 pub fn Stage::start(Self, @MotionCore.Player) -> Unit
 pub fn Stage::stop(Self) -> Unit
+pub fn Stage::sync_words(Self, @MotionCore.Frame) -> Unit
 
 // Type aliases
 

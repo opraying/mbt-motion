@@ -5,7 +5,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 
 echo "[check-tree] 1/3 Checking Git index for legacy lowercase package paths..."
-BAD_INDEX="$(git ls-files | grep -E '^(motion|core|curve|lower|svg|widget|apple/ca|apple/demo|apple/preview|hosts/ui-native/motionview|hosts/ui-native/uidemo|tools/film/film)/' || true)"
+BAD_INDEX="$(git ls-files | grep -E '^(motion|core|curve|lower|svg|widget|apple/ca|apple/demo|apple/preview|hosts/ui-native/motionview|hosts/ui-native/uidemo|Internal/Film/film)/' || true)"
 if [[ -n "${BAD_INDEX}" ]]; then
   echo "[check-tree] FAIL: legacy lowercase paths found in Git index:"
   echo "${BAD_INDEX}"
@@ -63,10 +63,10 @@ pkg_dirs = [
     "cmd/MotionCli",
     "bench/MotionBench",
     "MotionCa",
-    "apple/cmd/MotionVerify",
-    "apple/cmd/MotionPreview",
-    "apple/bench/MotionCaBench",
-    "apple/spike/MotionSpike",
+    "cmd/MotionVerify",
+    "cmd/MotionPreview",
+    "bench/MotionCaBench",
+    "Internal/Spike/MotionSpike",
     "MotionWaapi",
 ]
 

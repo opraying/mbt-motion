@@ -16,6 +16,34 @@ pub(all) enum Clip {
   Stagger(Array[Clip], Double)
   Loop(Clip, Int32?, Bool)
   Delay(Double, Clip)
+  /// Pins the child to the child's local time `Double` (seconds), while the
+  /// clip still occupies the child's duration. Seconds, not frames.
+  Freeze(Double, Clip)
+  /// Places parts one after another; each part's `offset` (seconds) can
+  /// overlap the previous part (negative) or leave a gap (positive).
+  Series(Array[SeriesPart])
+}
+
+///|
+/// One `<Series>` entry. `offset` is in seconds on the parent timeline.
+/// `playback_rate` speeds or slows this part's content (remotion Series
+/// semantics, seconds): wall span = `clip.duration() / playback_rate`.
+/// Non-positive rates are treated as 1.
+#derive(Eq, Debug)
+pub(all) struct SeriesPart {
+  clip : Clip
+  offset : Double
+  playback_rate : Double
+}
+
+///|
+fn series_part_rate(part : SeriesPart) -> Double {
+  let r = part.playback_rate
+  if r.is_nan() || r.is_inf() || r <= 0.0 {
+    1.0
+  } else {
+    r
+  }
 }
 
 ///|
@@ -52,7 +80,43 @@ pub fn Clip::duration(self : Clip) -> Double {
           body.duration() * n.to_double() * (if reverse { 2.0 } else { 1.0 })
       }
     Delay(d, clip) => d + clip.duration()
+    Freeze(_, clip) => clip.duration()
+    Series(parts) => series_duration(parts)
   }
+}
+
+///|
+/// End of a series relative to its own start, in seconds. A negative offset
+/// overlaps the previous part; the duration is the furthest end, not below 0.
+fn series_duration(parts : Array[SeriesPart]) -> Double {
+  let mut cursor = 0.0
+  let mut end = 0.0
+  for p in parts {
+    let wall = p.clip.duration() / series_part_rate(p)
+    let start = cursor + p.offset
+    let stop = start + wall
+    if stop > end {
+      end = stop
+    }
+    cursor = start + wall
+  }
+  if end < 0.0 {
+    0.0
+  } else {
+    end
+  }
+}
+
+///|
+/// Start of each series part, in seconds from the series start.
+pub fn series_starts(parts : Array[SeriesPart]) -> Array[Double] {
+  let out = []
+  let mut cursor = 0.0
+  for p in parts {
+    out.push(cursor + p.offset)
+    cursor = cursor + p.offset + p.clip.duration() / series_part_rate(p)
+  }
+  out
 }
 
 ///|
@@ -137,15 +201,22 @@ pub(all) struct Track {
   levels : Array[Repeat]
   keys : Array[Key]
   begins : Double
+  /// When set, the track reads this domain time for every timeline time.
+  pin : Double?
 }
 
 ///|
 pub fn Track::reading(self : Track, t : Double) -> Double {
-  let mut x = if t > 0.0 { t } else { 0.0 }
-  for level in self.levels {
-    x = level.read(x)
+  match self.pin {
+    Some(pinned) => pinned
+    None => {
+      let mut x = if t > 0.0 { t } else { 0.0 }
+      for level in self.levels {
+        x = level.read(x)
+      }
+      x
+    }
   }
-  x
 }
 
 ///|
@@ -235,6 +306,7 @@ pub fn Timeline::sample(
 priv struct Placed {
   domain : Int32
   levels : Array[Repeat]
+  pin : Double?
   node : Int32
   prop : Prop
   start : Double
@@ -257,17 +329,25 @@ pub fn compile(clip : Clip) -> Timeline raise {
     domain : Int32,
     levels : Array[Repeat],
     origin : Double,
+    pin : Double?,
+    rate : Double,
   ) -> Unit raise {
+    let rate = if rate.is_nan() || rate.is_inf() || rate <= 0.0 {
+      1.0
+    } else {
+      rate
+    }
     match clip {
       Tween(node~, prop~, from~, to~, duration~, ease~) =>
         placed.push({
           domain,
           levels,
+          pin,
           node,
           prop,
           start: at,
           root: origin + at,
-          duration,
+          duration: duration / rate,
           from,
           to,
           ease,
@@ -276,22 +356,50 @@ pub fn compile(clip : Clip) -> Timeline raise {
       Seq(clips) => {
         let mut t = at
         for c in clips {
-          walk(c, t, domain, levels, origin)
-          t = t + c.duration()
+          walk(c, t, domain, levels, origin, pin, rate)
+          t = t + c.duration() / rate
         }
       }
       Par(clips) =>
         for c in clips {
-          walk(c, at, domain, levels, origin)
+          walk(c, at, domain, levels, origin, pin, rate)
         }
       Stagger(clips, each) =>
         for i, c in clips {
-          walk(c, at + i.to_double() * each, domain, levels, origin)
+          walk(
+            c,
+            at + i.to_double() * each / rate,
+            domain,
+            levels,
+            origin,
+            pin,
+            rate,
+          )
         }
-      Delay(d, c) => walk(c, at + d, domain, levels, origin)
+      Delay(d, c) => walk(c, at + d, domain, levels, origin, pin, rate)
+      Series(parts) => {
+        let mut cursor = at
+        for p in parts {
+          let r = rate * series_part_rate(p)
+          walk(p.clip, cursor + p.offset, domain, levels, origin, pin, r)
+          cursor = cursor + p.offset + p.clip.duration() / r
+        }
+      }
+      Freeze(frozen, body) => {
+        domains += 1
+        walk(
+          body,
+          at,
+          domains,
+          levels,
+          origin,
+          Some(at + frozen / rate),
+          rate,
+        )
+      }
       Loop(body, count, reverse) => {
-        let period = body.duration()
-        if period == forever {
+        let period = body.duration() / rate
+        if body.duration() == forever {
           fail("a loop body must have a finite duration")
         }
         if period <= 0.0 {
@@ -307,12 +415,12 @@ pub fn compile(clip : Clip) -> Timeline raise {
           },
           reverse,
         }
-        walk(body, 0.0, domains, [..levels, level], origin + at)
+        walk(body, 0.0, domains, [..levels, level], origin + at, pin, rate)
       }
     }
   }
 
-  walk(clip, 0.0, 0, [], 0.0)
+  walk(clip, 0.0, 0, [], 0.0, None, 1.0)
   let groups : Map[(Int32, Int32), Array[Placed]] = Map([])
   for p in placed {
     let key = (slot(p.node, p.prop), p.domain)
@@ -370,6 +478,7 @@ pub fn compile(clip : Clip) -> Timeline raise {
         levels: group[0].levels,
         keys,
         begins: group[0].root,
+        pin: group[0].pin,
       })
       match index.get(s) {
         Some(ids) => ids.push(id)

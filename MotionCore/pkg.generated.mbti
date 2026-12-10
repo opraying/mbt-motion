@@ -14,35 +14,77 @@ pub fn bezier(Double, Double, Double) -> Double
 
 pub let black : Color
 
+pub fn canvas_cover_radius(Double, Double) -> Double
+
+pub fn caption_notes(Scene, Array[Event]) -> Array[(Double, String)]
+
 pub fn clamp(Double, Double, Double) -> Double
 
 pub fn clamp_radius(Double, Double, Double) -> Double
 
 pub let clear : Color
 
+pub fn clock_wipe_clip(Double, Double, Double) -> ShotClip
+
 pub fn compile(Clip) -> Timeline raise
 
 pub let cut : Blend
 
+pub fn emit_composition_lottie(Composition, Double, cursor? : Array[VectorCursor], captions? : Array[VectorCaption]) -> VectorEmit
+
+pub fn emit_composition_vector_svg(Composition, Double, cursor? : Array[VectorCursor], captions? : Array[VectorCaption]) -> VectorEmit
+
+pub fn emit_lottie(Player, Array[Event], Double, Double, Double, Double, name? : String, captions? : Array[VectorCaption]) -> VectorEmit
+
+pub fn emit_vector_svg(Player, Array[Event], Double, Double, Double, Double, background? : Color, title? : String, captions? : Array[VectorCaption]) -> VectorEmit
+
 pub let empty_timeline : Timeline
+
+pub fn flip_default_perspective() -> Double
+
+pub fn flip_faces_away(Double) -> Bool
+
+pub fn flip_glyph_scale(Double, Double, Double, Bool, Double, Double, Double) -> (Double, Double)
+
+pub fn flip_project_point(Double, Double, Double, Bool, Double, Double, Double) -> (Double, Double)?
+
+pub fn flip_rotate_x(SlideEdge) -> Bool
+
+pub fn flip_rotation(SlideEdge, Bool, Double) -> Double
+
+pub fn flip_unproject_point(Double, Double, Double, Bool, Double, Double, Double) -> (Double, Double)?
 
 pub fn frame(Scene, Array[Event], Double) -> Frame
 
 pub let identity : Matrix
 
+pub fn iris_clip(Double, Double, Double) -> ShotClip
+
 pub let max_uniforms : Int32
 
 pub fn mix(Value, Value, Double) -> Value
 
+pub fn morph_warp_demo_svg() -> String
+
 pub fn par(Array[Clip]) -> Clip
 
+pub fn parse_transition(String) -> ShotTransition?
+
 pub let props : ReadOnlyArray[Prop]
+
+pub fn push_cut_flash_color() -> Color
+
+pub fn push_cut_pose(Double, Double) -> PushCutPose
 
 pub fn same_shape(Value, Value) -> Bool
 
 pub fn sample_keys(Prop, Array[Key], Double, Value) -> Value
 
+pub fn sample_vector_captions(Array[(Double, String)], Double, Double, hold? : Double) -> Array[VectorCaption]
+
 pub fn seq(Array[Clip]) -> Clip
+
+pub fn series_starts(Array[SeriesPart]) -> Array[Double]
 
 pub fn slot(Int32, Prop) -> Int32
 
@@ -57,6 +99,8 @@ pub fn text_origin(&Measure, String, TextStyle, (Double, Double)) -> (Double, Do
 pub fn wait(Double) -> Clip
 
 pub let white : Color
+
+pub fn wipe_clip(SlideEdge, Double, Double, Double) -> ShotClip
 
 // Errors
 
@@ -107,6 +151,8 @@ pub(all) enum Clip {
   Stagger(Array[Clip], Double)
   Loop(Clip, Int32?, Bool)
   Delay(Double, Clip)
+  Freeze(Double, Clip)
+  Series(Array[SeriesPart])
 }
 pub fn Clip::delay(Self, Double) -> Self
 pub fn Clip::duration(Self) -> Double
@@ -128,6 +174,47 @@ pub fn Color::parse(StringView) -> Self?
 pub fn Color::rgba(Double, Double, Double, a? : Double) -> Self
 pub fn Color::to_colors_rgba(Self) -> @Colors.Rgba
 pub fn Color::to_packed(Self) -> @Colors.Color
+
+pub(all) struct CompDrawOp {
+  index : Int32
+  alpha : Double
+  dx : Double
+  dy : Double
+  scale : Double
+  clip : ShotClip?
+  flip_deg : Double
+  flip_rotate_x : Bool
+  flip_perspective : Double
+}
+
+pub(all) struct Composition {
+  id : String
+  width : Double
+  height : Double
+  fps : Double
+  background : Color
+  shots : Array[Shot]
+}
+pub fn Composition::canvas(Self) -> (Double, Double)
+pub fn Composition::covering(Self, Double) -> Array[Int32]
+pub fn Composition::duration(Self) -> Double
+pub fn Composition::frame_at(Self, Double) -> CompositionFrame
+pub fn Composition::incoming_overlap(Self, Int32) -> (Double, Double)?
+pub fn Composition::new(String, Array[Shot], width? : Double, height? : Double, fps? : Double, background? : Color) -> Self
+pub fn Composition::origin(Self, Int32) -> (Double, Double)
+pub fn Composition::overlap_frames(Self, Int32) -> Double
+pub fn Composition::push_cut_flash_at(Self, Double) -> Double
+pub fn Composition::shot_at(Self, Double) -> Int32?
+pub fn Composition::shot_time(Self, Int32, Double) -> Double
+pub fn Composition::starts(Self) -> Array[Double]
+pub fn Composition::vector_draw_ops(Self, Double) -> Array[CompDrawOp]
+
+pub(all) struct CompositionFrame {
+  outgoing : Int32?
+  incoming : Int32?
+  progress : Double
+  transition : ShotTransition
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Cond {
@@ -227,6 +314,7 @@ pub(all) struct Frame {
 pub fn Frame::find(Self, String) -> NodeFrame?
 pub fn Frame::hit(Self, Double, Double) -> Array[Int32]
 pub fn Frame::node(Self, Int32) -> NodeFrame
+pub fn Frame::to_vector_svg(Self, Double, Double, background? : Color, title? : String) -> VectorEmit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Gesture {
@@ -388,20 +476,32 @@ pub(all) enum Paint {
 pub(all) struct Path {
   contours : Array[Contour]
 }
+pub fn Path::bounds(Self) -> (Double, Double, Double, Double)
 pub fn Path::close(Self) -> Self
 pub fn Path::compatible(Self, Self) -> (Self, Self)
 pub fn Path::contains(Self, Double, Double) -> Bool
 pub fn Path::cubic_to(Self, Double, Double, Double, Double, Double, Double) -> Self
+pub fn Path::cut(Self, Double) -> Self
 pub fn Path::distance(Self, Double, Double) -> Double
+pub fn Path::evolve(Self, Double) -> (Double, Double)
 pub fn Path::flatten(Self, steps? : Int32) -> Array[Array[(Double, Double)]]
+pub fn Path::interpolate(Self, Self, Double) -> Self
+pub fn Path::keyhole(Self) -> Self
+pub fn Path::length(Self) -> Double
 pub fn Path::line_to(Self, Double, Double) -> Self
 pub fn Path::move_to(Self, Double, Double) -> Self
 pub fn Path::new() -> Self
 pub fn Path::oval(Double, Double) -> Self
+pub fn Path::point_at_length(Self, Double) -> (Double, Double)?
 pub fn Path::polygon(Array[(Double, Double)], closed? : Bool) -> Self
 pub fn Path::quad_to(Self, Double, Double, Double, Double) -> Self
 pub fn Path::round_rect(Double, Double, Double) -> Self
 pub fn Path::same_structure(Self, Self) -> Bool
+pub fn Path::stroke_outline(Self, Double) -> Self
+pub fn Path::tangent_at_length(Self, Double) -> (Double, Double)?
+pub fn Path::to_svg_d(Self, precision? : Int32) -> String
+pub fn Path::transform(Self, Matrix) -> Self
+pub fn Path::warp(Self, ((Double, Double)) -> (Double, Double), threshold? : Double) -> Self
 
 pub struct Player {
   scene : Scene
@@ -458,6 +558,13 @@ pub fn Prop::is_discrete(Self) -> Bool
 pub fn Prop::name(Self) -> String
 pub fn Prop::of_index(Int32) -> Self
 
+pub(all) struct PushCutPose {
+  outgoing_scale : Double
+  incoming_scale : Double
+  show_incoming : Bool
+  flash : Double
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Repeat {
   begin : Double
@@ -501,6 +608,12 @@ pub(all) enum Segment {
 pub fn Segment::end(Self) -> (Double, Double)
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SeriesPart {
+  clip : Clip
+  offset : Double
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Shader {
   program : ShaderProgram
   uniforms : Array[Uniform]
@@ -523,6 +636,43 @@ pub(all) struct Shadow {
   opacity : Double
   radius : Double
   offset : (Double, Double)
+}
+
+pub(all) struct Shot {
+  name : String
+  scene : Scene
+  events : Array[Event]
+  duration : Double
+  offset : Double
+  transition : ShotTransition
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShotClip {
+  Rect(Double, Double, Double, Double)
+  Circle(Double, Double, Double)
+  Pie(Double, Double, Double, Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShotTransition {
+  Cut
+  Fade
+  Slide(SlideEdge)
+  Wipe(SlideEdge)
+  Iris
+  ClockWipe
+  PushCut
+  Flip(SlideEdge)
+}
+pub fn ShotTransition::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SlideEdge {
+  FromLeft
+  FromRight
+  FromTop
+  FromBottom
 }
 
 #derive(Eq, @debug.Debug)
@@ -590,6 +740,7 @@ pub(all) struct Track {
   levels : Array[Repeat]
   keys : Array[Key]
   begins : Double
+  pin : Double?
 }
 pub fn Track::reading(Self, Double) -> Double
 pub fn Track::value_at(Self, Double, Value) -> Value
@@ -639,6 +790,39 @@ pub fn Value::path(Self) -> Path
 pub fn Value::text(Self) -> String
 pub fn Value::vec(Self) -> (Double, Double)
 pub fn Value::with_components(Self, ArrayView[Double]) -> Self
+
+pub(all) struct VectorCaption {
+  text : String
+  visible : Bool
+}
+
+pub(all) struct VectorCursor {
+  x : Double
+  y : Double
+  visible : Bool
+  click : Bool
+}
+
+pub(all) struct VectorEmit {
+  target : String
+  output : String
+  notes : Array[VectorNote]
+  ok : Bool
+}
+
+pub(all) enum VectorHandling {
+  Native
+  Baked
+  Approximated
+  Dropped
+}
+
+pub(all) struct VectorNote {
+  feature : String
+  handling : VectorHandling
+  layer : String
+  detail : String
+}
 
 // Type aliases
 

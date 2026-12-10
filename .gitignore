@@ -8,4 +8,4 @@ vendor/
 .DS_Store
 *.log
 
-apple/spike/ShaderStallSpike/ShaderStallSpike
+Internal/Spike/ShaderStallSpike/ShaderStallSpike

@@ -9,6 +9,8 @@ import {
 // Values
 pub fn ca_mix(@MotionCore.Path, @MotionCore.Path, Double) -> @MotionCore.Path
 
+pub fn ca_report(@MotionCore.Scene, Double) -> EmitReport
+
 pub fn channel_props(@MotionCore.Kind, Channel) -> Array[@MotionCore.Prop]
 
 pub fn channels_of(@MotionCore.Kind, Bool) -> Array[Channel]
@@ -22,6 +24,8 @@ pub fn gradient_nodes(@MotionCore.Scene) -> Array[Int32]
 pub let instant : Double
 
 pub fn keyframes(@MotionCore.Prop, Array[@MotionCore.Key], @MotionCore.Value, Array[Level]) -> Curve?
+
+pub fn lottie_report(@MotionCore.Scene, Double) -> EmitReport
 
 pub fn plan(@MotionCore.Scene) -> Plan
 
@@ -37,7 +41,13 @@ pub fn sub_ease(Double, Double, Double, Double, Double, Double) -> Timing?
 
 pub fn subdivide(Track) -> Track
 
+pub fn svg_report(@MotionCore.Scene, Double) -> EmitReport
+
+pub fn target_reports(@MotionCore.Scene, Double) -> Array[EmitReport]
+
 pub fn tolerance(Channel) -> Double
+
+pub fn web_canvas_report(@MotionCore.Scene, Double) -> EmitReport
 
 // Errors
 
@@ -91,6 +101,23 @@ pub(all) struct Curve {
   timings : Array[Timing]
 }
 
+pub(all) struct EmitReport {
+  target : String
+  duration : Double
+  size : (Double, Double)
+  counts : HandlingCounts
+  notes : Array[FeatureNote]
+  ok : Bool
+}
+pub fn EmitReport::text(Self) -> String
+
+pub(all) struct FeatureNote {
+  feature : String
+  handling : Handling
+  layer : String
+  detail : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Geometry {
   RoundRect(Double, Double, Double)
@@ -98,6 +125,21 @@ pub(all) enum Geometry {
   Curve(@MotionCore.Path)
 }
 pub fn Geometry::path(Self) -> @MotionCore.Path
+
+pub(all) enum Handling {
+  Native
+  Baked
+  Approximated
+  Dropped
+}
+pub fn Handling::name(Self) -> String
+
+pub(all) struct HandlingCounts {
+  native : Int32
+  baked : Int32
+  approximated : Int32
+  dropped : Int32
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Level {

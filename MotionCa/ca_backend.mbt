@@ -461,7 +461,7 @@ pub fn CABackend::retire(
   @QuartzCore.CATransaction::begin()
   @QuartzCore.CATransaction::set_disable_actions(true)
   if self.clock_origin is None {
-    @QuartzCore.CATransaction::set_completion_block(complete_once)
+    @QuartzCore.CATransaction::set(complete_once)
   }
   for ch in changes {
     self.emit_change(node, ch, true)

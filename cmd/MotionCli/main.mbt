@@ -7,6 +7,14 @@ fn main {
     facts(args[2:].to_owned())
     return
   }
+  if args.length() > 1 && args[1] == "prove" {
+    prove_cmd(args[2:].to_owned())
+    return
+  }
+  if args.length() > 1 && args[1] == "emit" {
+    emit_cmd(args[2:].to_owned())
+    return
+  }
   let query = if args.length() > 1 { Some(args[1]) } else { None }
   for ex in @MotionExamples.all() {
     match query {
@@ -139,5 +147,108 @@ fn facts(args : Array[String]) -> Unit {
         }
       }
     }
+  }
+}
+
+
+///|
+fn example_arg(args : Array[String]) -> (@MotionExamples.Example?, Double?) {
+  let mut name = ""
+  let mut until : Double? = None
+  let mut i = 0
+  while i < args.length() {
+    let a = args[i]
+    if a == "--until" && i + 1 < args.length() {
+      until = Some(parse_time(args[i + 1]))
+      i += 2
+    } else if name == "" {
+      name = a
+      i += 1
+    } else {
+      i += 1
+    }
+  }
+  let ex = @MotionExamples.find(name)
+  if ex is None {
+    println("unknown example '\{name}'. Known:")
+    for e in @MotionExamples.all() {
+      println("  \{e.name}")
+    }
+  }
+  (ex, until)
+}
+
+///|
+fn spans_text(spans : Array[@MotionQuery.Interval]) -> String {
+  if spans.is_empty() {
+    "never"
+  } else {
+    spans.map(i => "[\{round3(i.from)}, \{round3(i.to)}]").join(" ")
+  }
+}
+
+///|
+/// `prove <example> [--until T]`: drawn and on-stage checks per node, plus
+/// apart checks between drawn nodes, as motionir-shaped outcomes.
+fn prove_cmd(args : Array[String]) -> Unit {
+  let (found, until_arg) = example_arg(args)
+  guard found is Some(ex) else { return }
+  let until = match until_arg {
+    Some(u) => u
+    None => ex.cycle
+  }
+  let trace = @MotionQuery.Trace::new(ex.scene, events=ex.script)
+  let stage = trace.stage()
+  let frame = trace.frame(0.0)
+  let keys = []
+  for n in frame.nodes {
+    if n.mask_of is None && !keys.contains(n.key) {
+      keys.push(n.key)
+    }
+  }
+  let checks : Array[@MotionQuery.NamedCheck] = []
+  for key in keys {
+    checks.push({
+      label: "\{key} drawn",
+      severity: @MotionQuery.Warning,
+      holds: @MotionQuery.Holds::Frame(@MotionQuery.drawn(key)),
+    })
+    checks.push({
+      label: "\{key} on stage",
+      severity: @MotionQuery.Error,
+      holds: @MotionQuery.Holds::Frame(@MotionQuery.on_stage(key, stage)),
+    })
+  }
+  let variants = args.contains("--variants")
+  let report = if variants {
+    @MotionQuery.prove_variants(trace, until, checks)
+  } else {
+    @MotionQuery.prove(trace, until, checks)
+  }
+  println(
+    "\{ex.name}: \{report.pass} passed, \{report.fail} failed over [0, \{until}]",
+  )
+  for o in report.outcomes {
+    match o {
+      Pass(label~, ..) => println("  pass \{label}")
+      Fail(label~, message~, counterexample~, ..) =>
+        println(
+          "  fail \{label}: \{message}; during \{spans_text(counterexample.during)}",
+        )
+    }
+  }
+}
+
+///|
+/// `emit <example> [--until T]`: CA and Web Canvas2D handling reports.
+fn emit_cmd(args : Array[String]) -> Unit {
+  let (found, until_arg) = example_arg(args)
+  guard found is Some(ex) else { return }
+  let until = match until_arg {
+    Some(u) => u
+    None => ex.cycle
+  }
+  for report in @MotionLower.target_reports(ex.scene, until) {
+    println(report.text())
   }
 }

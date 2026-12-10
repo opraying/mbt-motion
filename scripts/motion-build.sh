@@ -22,10 +22,10 @@ ROOT_PKGS=(
 
 APPLE_PKGS=(
   MotionCa
-  apple/cmd/MotionVerify
-  apple/cmd/MotionPreview
-  apple/bench/MotionCaBench
-  apple/spike/MotionSpike
+  cmd/MotionVerify
+  cmd/MotionPreview
+  bench/MotionCaBench
+  Internal/Spike/MotionSpike
 )
 
 WEB_PKGS=(
@@ -42,7 +42,7 @@ Usage: scripts/motion-build.sh <command> [args...]
 Commands:
   check    Single-process moon check --deny-warn (native + js) and moon info sync
   test     Run unit tests on opraying/motion (native + js), MotionCa, MotionPreview, and MotionWaapi
-  verify   Run Core Animation presentation_layer parity verifier (apple/cmd/MotionVerify --verify)
+  verify   Run Core Animation presentation_layer parity verifier (cmd/MotionVerify --verify)
 EOF
 }
 
@@ -64,7 +64,7 @@ case "${cmd}" in
     echo "[motion-build] Running native unit & CA parity tests..."
     MBT_TARGET=macos moon test --target native \
       MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget MotionQuery examples/MotionExamples \
-      MotionCa apple/cmd/MotionPreview
+      MotionCa cmd/MotionPreview
     echo "[motion-build] Running js unit tests (pure + MotionWaapi)..."
     MBT_TARGET=js moon test --target js \
       MotionCore MotionCurve Motion MotionSvg MotionLower MotionUi MotionWidget MotionQuery examples/MotionExamples \
@@ -73,7 +73,7 @@ case "${cmd}" in
     ;;
   verify)
     echo "[motion-build] Running Core Animation presentation_layer verifier (--release)..."
-    MBT_TARGET=macos moon run --release --target native apple/cmd/MotionVerify -- --verify "$@"
+    MBT_TARGET=macos moon run --release --target native cmd/MotionVerify -- --verify "$@"
     ;;
   *)
     usage
