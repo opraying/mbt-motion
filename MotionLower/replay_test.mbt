@@ -393,7 +393,11 @@ fn catch_up_to(
   scene : @MotionCore.Scene,
   events : Array[@MotionCore.Event],
   t : Double,
-) -> (@MotionCore.Player, @MotionLower.Native, Map[(Int32, @MotionLower.Channel), @MotionLower.Op]) {
+) -> (
+  @MotionCore.Player,
+  @MotionLower.Native,
+  Map[(Int32, @MotionLower.Channel), @MotionLower.Op],
+) {
   let native = @MotionLower.Native::new(scene)
   let player = @MotionCore.Player::new(scene)
   let ops : Map[(Int32, @MotionLower.Channel), @MotionLower.Op] = Map([])
@@ -434,7 +438,11 @@ test "ring reverse scrub: rebuilt live ops keep decreasing percentages" {
   guard ops243.get((r.percent.id, Words)) is Some(op243) else {
     fail("no Words op at 2.43")
   }
-  assert_eq(shown(op243, 2.43), Text(want243), msg="CA replay at 2.43 want \{want243}")
+  assert_eq(
+    shown(op243, 2.43),
+    Text(want243),
+    msg="CA replay at 2.43 want \{want243}",
+  )
 
   let times = [2.0, 1.85, 1.6, 1.3, 1.05, 0.85, 0.55]
   let mut prev_content = ""
@@ -451,6 +459,7 @@ test "ring reverse scrub: rebuilt live ops keep decreasing percentages" {
   ignore(prev_content)
 }
 
+///|
 test "ring reverse scrub: stale late ops would wrongly show settled model" {
   let (scene, r) = @MotionExamples.ring()
   let events = @MotionExamples.ring_script(r)

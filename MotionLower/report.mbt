@@ -6,7 +6,7 @@ pub(all) enum Handling {
   Baked
   Approximated
   Dropped
-} 
+}
 
 ///|
 pub(all) struct FeatureNote {
@@ -18,10 +18,10 @@ pub(all) struct FeatureNote {
 
 ///|
 pub(all) struct HandlingCounts {
-  native : Int
-  baked : Int
-  approximated : Int
-  dropped : Int
+  native : Int32
+  baked : Int32
+  approximated : Int32
+  dropped : Int32
 }
 
 ///|
@@ -106,7 +106,7 @@ fn counts_of(notes : Array[FeatureNote]) -> HandlingCounts {
       Dropped => dropped += 1
     }
   }
-  { native, baked, approximated, dropped }
+  { native, baked, approximated, dropped, }
 }
 
 ///|
@@ -155,12 +155,7 @@ pub fn ca_report(scene : @MotionCore.Scene, duration : Double) -> EmitReport {
     })
   }
   for why in native.plan.sampled {
-    notes.push({
-      feature: "sampled",
-      handling: Baked,
-      layer: "",
-      detail: why,
-    })
+    notes.push({ feature: "sampled", handling: Baked, layer: "", detail: why, })
   }
   finish_report("ca", scene, duration, notes)
 }
@@ -241,7 +236,10 @@ pub fn svg_report(scene : @MotionCore.Scene, duration : Double) -> EmitReport {
 ///|
 /// Lottie emit handling: shape layers from transformed paths, opacity
 /// keyframed; same dropped set as SVG.
-pub fn lottie_report(scene : @MotionCore.Scene, duration : Double) -> EmitReport {
+pub fn lottie_report(
+  scene : @MotionCore.Scene,
+  duration : Double,
+) -> EmitReport {
   let base = svg_report(scene, duration)
   let notes = base.notes.map(n => {
     if n.feature == "timeline" {
@@ -265,6 +263,7 @@ pub fn lottie_report(scene : @MotionCore.Scene, duration : Double) -> EmitReport
   finish_report("lottie", scene, duration, notes)
 }
 
+///|
 pub fn target_reports(
   scene : @MotionCore.Scene,
   duration : Double,
@@ -285,9 +284,7 @@ pub fn EmitReport::text(self : EmitReport) -> String {
   let out = lines
   for n in self.notes {
     let layer = if n.layer == "" { "" } else { " \{n.layer}" }
-    out.push(
-      "  \{n.handling.name()} \{n.feature}\{layer}: \{n.detail}",
-    )
+    out.push("  \{n.handling.name()} \{n.feature}\{layer}: \{n.detail}")
   }
   out.join("\n")
 }

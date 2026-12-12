@@ -39,15 +39,15 @@ pub(all) enum Outcome {
     label~ : String,
     severity~ : Severity,
     message~ : String,
-    counterexample~ : Counterexample
+    counterexample~ : Counterexample,
   )
 }
 
 ///|
 pub(all) struct ProveReport {
   ok : Bool
-  pass : Int
-  fail : Int
+  pass : Int32
+  fail : Int32
   outcomes : Array[Outcome]
 }
 
@@ -104,7 +104,7 @@ pub fn prove(
       }
     }
   }
-  { ok, pass, fail, outcomes }
+  { ok, pass, fail, outcomes, }
 }
 
 ///|
@@ -129,21 +129,21 @@ fn variant_domains(scene : @MotionCore.Scene) -> Array[Array[Variant]] {
     let vals : Array[Variant] = []
     match input.kind {
       BoolIn(init) => {
-        vals.push({ input: i, name: input.name, value: Flag(init) })
-        vals.push({ input: i, name: input.name, value: Flag(!init) })
+        vals.push({ input: i, name: input.name, value: Flag(init), })
+        vals.push({ input: i, name: input.name, value: Flag(!init), })
       }
       NumberIn(min~, max~, init~, ..) => {
         let mid = (min + max) / 2.0
         let samples = [init, min, max, mid]
         for v in samples {
           if !vals.iter().any(x => x.value == Number(v)) {
-            vals.push({ input: i, name: input.name, value: Number(v) })
+            vals.push({ input: i, name: input.name, value: Number(v), })
           }
         }
       }
       ChoiceIn(names, _) =>
         for j, name in names {
-          vals.push({ input: i, name: input.name, value: Choice(j, name) })
+          vals.push({ input: i, name: input.name, value: Choice(j, name), })
         }
       TriggerIn => ()
     }
@@ -170,7 +170,7 @@ fn variant_event(v : Variant) -> @MotionCore.Event {
     Number(x) => @MotionCore.Action::SetNumber(v.input, x)
     Choice(j, _) => @MotionCore.Action::SetChoice(v.input, j)
   }
-  { at: 0.0, kind: Act(action) }
+  { at: 0.0, kind: Act(action), }
 }
 
 ///|
@@ -239,7 +239,7 @@ pub fn prove_variants(
       " [" + combo.map(variant_label).join(", ") + "]"
     }
     for item in checks {
-      let labeled = { ..item, label: item.label + suffix }
+      let labeled = { ..item, label: item.label + suffix, }
       outcomes.push(prove_check(one, until, labeled, step~, precision~))
     }
   }
@@ -257,5 +257,5 @@ pub fn prove_variants(
       }
     }
   }
-  { ok, pass, fail, outcomes }
+  { ok, pass, fail, outcomes, }
 }

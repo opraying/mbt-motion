@@ -69,34 +69,32 @@ fn web_node_metrics(frame : @MotionCore.Frame) -> Array[WebNodeMetric] {
       continue
     }
     let m = n.world
-    out.push(
-      {
-        key: n.key,
-        kind: n.kind.name(),
-        e: round3(m.e),
-        f: round3(m.f),
-        a: round3(m.a),
-        d: round3(m.d),
-        o: round3(n.world_opacity),
-        w: round3(n.size.0),
-        h: round3(n.size.1),
-        visible: n.visible,
-        clip: n.clip,
-        mask_of: n.mask_of,
-        text: n.content,
-        align: text_align_name(n.kind),
-        font_size: round3(text_font_size(n.kind)),
-        sw: round3(n.stroke_width),
-        radius: round3(n.radius),
-        trim0: round3(n.trim.0),
-        trim1: round3(n.trim.1),
-        tint_r: round3(n.tint.r),
-        tint_g: round3(n.tint.g),
-        tint_b: round3(n.tint.b),
-        tint_a: round3(n.tint.a),
-        frame_i: i,
-      },
-    )
+    out.push({
+      key: n.key,
+      kind: n.kind.name(),
+      e: round3(m.e),
+      f: round3(m.f),
+      a: round3(m.a),
+      d: round3(m.d),
+      o: round3(n.world_opacity),
+      w: round3(n.size.0),
+      h: round3(n.size.1),
+      visible: n.visible,
+      clip: n.clip,
+      mask_of: n.mask_of,
+      text: n.content,
+      align: text_align_name(n.kind),
+      font_size: round3(text_font_size(n.kind)),
+      sw: round3(n.stroke_width),
+      radius: round3(n.radius),
+      trim0: round3(n.trim.0),
+      trim1: round3(n.trim.1),
+      tint_r: round3(n.tint.r),
+      tint_g: round3(n.tint.g),
+      tint_b: round3(n.tint.b),
+      tint_a: round3(n.tint.a),
+      frame_i: i,
+    })
   }
   out
 }
@@ -110,8 +108,6 @@ fn WebNodeMetric::fingerprint(self : WebNodeMetric) -> String {
   }
   "\{self.key}|\{self.kind}|\{self.e},\{self.f}|a\{self.a}|d\{self.d}|o\{self.o}|\{self.w}x\{self.h}|v\{self.visible}|c\{self.clip}|m\{mask}|t\{self.text}|al\{self.align}|fs\{self.font_size}|sw\{self.sw}|r\{self.radius}|tr\{self.trim0},\{self.trim1}|tint\{self.tint_r},\{self.tint_g},\{self.tint_b},\{self.tint_a}|i\{self.frame_i}"
 }
-
-
 
 ///|
 fn replay_frame(
@@ -166,11 +162,18 @@ fn assert_json_tracks_metrics(
     oy,
     scale,
   )
-  assert_true(json.contains("\"fit\":[\{json_num(ox)},\{json_num(oy)},\{json_num(scale)}]"))
+  assert_true(
+    json.contains(
+      "\"fit\":[\{json_num(ox)},\{json_num(oy)},\{json_num(scale)}]",
+    ),
+  )
   assert_true(json.contains("\"bg\":"))
   assert_true(json.contains("\"nodes\":["))
   for m in metrics {
-    assert_true(json.contains("\"k\":\{json_str(m.key)}"), msg="missing key \{m.key}")
+    assert_true(
+      json.contains("\"k\":\{json_str(m.key)}"),
+      msg="missing key \{m.key}",
+    )
     assert_true(
       json.contains("\"o\":\{json_num(m.o)}"),
       msg="opacity for \{m.key}",
@@ -368,9 +371,9 @@ test "like-button burst tint is non-white in frame_json" {
     0.0,
     1.0,
   )
-  let bursts = web_node_metrics(frame).filter(m =>
+  let bursts = web_node_metrics(frame).filter(m => {
     m.key.contains("dot") || m.key.contains("spark")
-  )
+  })
   assert_true(bursts.length() > 0, msg="expected replicated bursts")
   let mut tinted = 0
   for m in bursts {
@@ -412,7 +415,9 @@ test "progress-ring encodes centered text, maskOf, and trim" {
   let arc = frame.find("ring.arc").unwrap()
   assert_true(arc.trim.1 > 0.2 && arc.trim.1 < 0.999)
   assert_true(
-    json.contains("\"trim\":[\{json_num(round3(arc.trim.0))},\{json_num(round3(arc.trim.1))}]"),
+    json.contains(
+      "\"trim\":[\{json_num(round3(arc.trim.0))},\{json_num(round3(arc.trim.1))}]",
+    ),
   )
   let percent = frame.find("ring.percent").unwrap()
   assert_true(percent.visible)
@@ -460,7 +465,5 @@ test "incomplete progress keeps percent opacity high" {
     1.0,
   )
   assert_true(json.contains(json_str(percent.content)))
-  assert_true(
-    json.contains("\"o\":\{json_num(round3(percent.world_opacity))}"),
-  )
+  assert_true(json.contains("\"o\":\{json_num(round3(percent.world_opacity))}"))
 }

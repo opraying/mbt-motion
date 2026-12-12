@@ -303,7 +303,6 @@ fn grow(c : Contour, n : Int32) -> Contour {
   { start: c.start, segments, closed: c.closed, }
 }
 
-
 ///|
 /// Rotate a closed contour so segment `k` becomes the first. Open contours
 /// are unchanged.
@@ -341,10 +340,7 @@ fn contour_pair_cost(a : Contour, b : Contour) -> Double {
   let n = a.segments.length()
   for i in 0..<n {
     match (a.segments[i], b.segments[i]) {
-      (
-        Cubic(x1, y1, x2, y2, x, y),
-        Cubic(u1, v1, u2, v2, ux, uy),
-      ) => {
+      (Cubic(x1, y1, x2, y2, x, y), Cubic(u1, v1, u2, v2, ux, uy)) => {
         let d1 = dist((x1, y1), (u1, v1))
         let d2 = dist((x2, y2), (u2, v2))
         let d3 = dist((x, y), (ux, uy))
@@ -593,7 +589,6 @@ pub fn[T] stable_sort(items : Array[T], key : (T) -> Double) -> Unit {
   }
 }
 
-
 ///|
 fn dist2(a : (Double, Double), b : (Double, Double)) -> Double {
   let dx = a.0 - b.0
@@ -613,7 +608,10 @@ fn dedup_poly(pts : Array[(Double, Double)]) -> Array[(Double, Double)] {
 }
 
 ///|
-fn seg_left_normal(a : (Double, Double), b : (Double, Double)) -> (Double, Double) {
+fn seg_left_normal(
+  a : (Double, Double),
+  b : (Double, Double),
+) -> (Double, Double) {
   let dx = b.0 - a.0
   let dy = b.1 - a.1
   let len = (dx * dx + dy * dy).sqrt()
@@ -651,10 +649,7 @@ fn offset_vertex(
 }
 
 ///|
-fn polyline_contour(
-  pts : Array[(Double, Double)],
-  closed : Bool,
-) -> Contour {
+fn polyline_contour(pts : Array[(Double, Double)], closed : Bool) -> Contour {
   let segments : Array[Segment] = []
   for i in 1..<pts.length() {
     segments.push(Line(pts[i].0, pts[i].1))
@@ -675,7 +670,8 @@ pub fn Path::stroke_outline(self : Path, stroke_width : Double) -> Path {
   let contours : Array[Contour] = []
   for poly in self.flatten(steps=12) {
     let pts = dedup_poly(poly)
-    let closed = pts.length() >= 3 && dist2(pts[0], pts[pts.length() - 1]) <= 1.0e-8
+    let closed = pts.length() >= 3 &&
+      dist2(pts[0], pts[pts.length() - 1]) <= 1.0e-8
     if closed {
       ignore(pts.pop())
     }
@@ -735,7 +731,6 @@ pub fn Path::stroke_outline(self : Path, stroke_width : Double) -> Path {
   { contours, }
 }
 
-
 ///|
 /// Collapse several closed contours into one contour joined by keyhole
 /// bridges. Lottie stores a single contour per shape, so a stroke outline
@@ -764,5 +759,5 @@ pub fn Path::keyhole(self : Path) -> Path {
     append_closed(c)
     segments.push(Line(start.0, start.1))
   }
-  { contours: [{ start, segments, closed: true }] }
+  { contours: [{ start, segments, closed: true, }], }
 }

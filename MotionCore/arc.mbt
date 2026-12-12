@@ -14,7 +14,11 @@ fn dist(a : (Double, Double), b : (Double, Double)) -> Double {
 }
 
 ///|
-fn lerp_pt(a : (Double, Double), b : (Double, Double), t : Double) -> (Double, Double) {
+fn lerp_pt(
+  a : (Double, Double),
+  b : (Double, Double),
+  t : Double,
+) -> (Double, Double) {
   (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
 }
 
@@ -27,7 +31,12 @@ fn cubic_point(
   t : Double,
 ) -> (Double, Double) {
   let u = 1.0 - t
-  let (b0, b1, b2, b3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t)
+  let (b0, b1, b2, b3) = (
+    u * u * u,
+    3.0 * u * u * t,
+    3.0 * u * t * t,
+    t * t * t,
+  )
   (
     b0 * p0.0 + b1 * p1.0 + b2 * p2.0 + b3 * p3.0,
     b0 * p0.1 + b1 * p1.1 + b2 * p2.1 + b3 * p3.1,
@@ -65,7 +74,11 @@ fn unit(v : (Double, Double)) -> (Double, Double) {
 
 ///|
 /// Arc length of a segment by flattening it into `steps` chords.
-fn segment_length(start : (Double, Double), seg : Segment, steps : Int32) -> Double {
+fn segment_length(
+  start : (Double, Double),
+  seg : Segment,
+  steps : Int32,
+) -> Double {
   match seg {
     Line(x, y) => dist(start, (x, y))
     Cubic(x1, y1, x2, y2, x, y) => {
@@ -87,11 +100,11 @@ fn contour_pieces(c : Contour) -> Array[ArcPiece] {
   let out = []
   let mut at = c.start
   for s in c.segments {
-    out.push({ start: at, seg: s })
+    out.push({ start: at, seg: s, })
     at = s.end()
   }
   if c.closed && dist(at, c.start) > 1.0e-12 {
-    out.push({ start: at, seg: Line(c.start.0, c.start.1) })
+    out.push({ start: at, seg: Line(c.start.0, c.start.1), })
   }
   out
 }
@@ -146,13 +159,7 @@ fn segment_param_at_length(
       let mut hi = 1.0
       for _ in 0..<24 {
         let mid = (lo + hi) / 2.0
-        let left = cubic_prefix_length(
-          start,
-          (x1, y1),
-          (x2, y2),
-          (x, y),
-          mid,
-        )
+        let left = cubic_prefix_length(start, (x1, y1), (x2, y2), (x, y), mid)
         if left < target {
           lo = mid
         } else {
@@ -185,10 +192,7 @@ fn cubic_prefix_length(
 }
 
 ///|
-fn locate(
-  path : Path,
-  length : Double,
-) -> (ArcPiece, Double)? {
+fn locate(path : Path, length : Double) -> (ArcPiece, Double)? {
   let pieces = path_pieces(path)
   if pieces.is_empty() {
     return None
@@ -229,10 +233,7 @@ fn piece_tangent(piece : ArcPiece, t : Double) -> (Double, Double) {
 ///|
 /// Point at arc length `length`. `None` when the path has no segments, or
 /// when `length` is past the end. Negative lengths clamp to the start.
-pub fn Path::point_at_length(
-  self : Path,
-  length : Double,
-) -> (Double, Double)? {
+pub fn Path::point_at_length(self : Path, length : Double) -> (Double, Double)? {
   if length > self.length() + 1.0e-9 {
     return None
   }
@@ -304,11 +305,7 @@ pub fn Path::cut(self : Path, length : Double) -> Path {
         return out
       }
       if !contour_started {
-        out.contours.push({
-          start: piece.start,
-          segments: [],
-          closed: false,
-        })
+        out.contours.push({ start: piece.start, segments: [], closed: false, })
         contour_started = true
       }
       if remain >= len - 1.0e-12 {

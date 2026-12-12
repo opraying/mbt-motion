@@ -28,7 +28,6 @@ fn opt_fmt(v : Double?) -> String {
   }
 }
 
-
 ///|
 fn freeze(layer : @QuartzCore.CALayer, t : Double) -> Unit {
   let timing = layer.as_camediatiming()
@@ -516,7 +515,6 @@ fn spike_stall(root : @QuartzCore.CALayer) -> Unit {
   c_hold.remove_from_superlayer()
 }
 
-
 ///|
 /// Content blur via public `CALayer.filters` + `CIGaussianBlur` (macOS).
 /// Answers: does the filter apply, can `inputRadius` be CA-animated, and does
@@ -524,9 +522,7 @@ fn spike_stall(root : @QuartzCore.CALayer) -> Unit {
 fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
   println("== spike blur: CALayer.filters + CIGaussianBlur")
   host.set_layer_uses_core_image_filters(true)
-  println(
-    "  layerUsesCoreImageFilters=\{host.layer_uses_core_image_filters()}",
-  )
+  println("  layerUsesCoreImageFilters=\{host.layer_uses_core_image_filters()}")
 
   fn busy(seconds : Double) -> Unit {
     let until = @QuartzCore.ca_current_media_time() + seconds
@@ -545,7 +541,10 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
     }
     blur.set_defaults()
     blur.set_name("blur")
-    blur.set_input("inputRadius", @Foundation.NSNumber::number_with_double(radius))
+    blur.set_input(
+      "inputRadius",
+      @Foundation.NSNumber::number_with_double(radius),
+    )
     blur
   }
 
@@ -572,7 +571,7 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
       let px = i / 4
       let x = px % w
       let y = px / w
-      let on = ((x / cell) + (y / cell)) % 2 == 0
+      let on = (x / cell + y / cell) % 2 == 0
       let v = if on { b'\xFF' } else { b'\x00' }
       match i % 4 {
         3 => b'\xFF'
@@ -587,21 +586,27 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
     let mut n = 0.0
     for y in 0..<h {
       for x in 0..<(w - 1) {
-        let a = pixels[((y * w + x) * 4)].to_int().to_double()
-        let b = pixels[((y * w + x + 1) * 4)].to_int().to_double()
+        let a = pixels[(y * w + x) * 4].to_int().to_double()
+        let b = pixels[(y * w + x + 1) * 4].to_int().to_double()
         sum = sum + (a - b).abs()
         n = n + 1.0
       }
     }
-    if n == 0.0 { 0.0 } else { sum / n }
+    if n == 0.0 {
+      0.0
+    } else {
+      sum / n
+    }
   }
 
   fn render_contrast(subject : @QuartzCore.CALayer, label : String) -> Double? {
     guard @Metal.mtl_create_system_default_device() is Some(device) else {
-      println("  \{label}: no Metal device"); return None
+      println("  \{label}: no Metal device")
+      return None
     }
     guard device.new_command_queue() is Some(queue) else {
-      println("  \{label}: no command queue"); return None
+      println("  \{label}: no command queue")
+      return None
     }
     let pw = 64
     let ph = 64
@@ -617,17 +622,19 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
     desc.set_usage(usage)
     desc.set_storage_mode(@Metal.MTLStorageMode::shared())
     guard device.new_texture_with_descriptor(desc) is Some(tex) else {
-      println("  \{label}: texture alloc failed"); return None
+      println("  \{label}: texture alloc failed")
+      return None
     }
     let key = match @QuartzCore.k_ca_renderer_metal_command_queue() {
       Some(k) => k
       None => {
-        println("  \{label}: missing kCARendererMetalCommandQueue"); return None
+        println("  \{label}: missing kCARendererMetalCommandQueue")
+        return None
       }
     }
-    let opts = @Foundation.NSDictionary::of_pairs([
-      (@Foundation.NSString::of(key), queue),
-    ][:])
+    let opts = @Foundation.NSDictionary::of_pairs(
+      [(@Foundation.NSString::of(key), queue)][:],
+    )
     let renderer = @QuartzCore.CARenderer::renderer_with_mtl_texture(
       tex,
       options=opts,
@@ -654,7 +661,12 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
     tex.get_bytes(
       pixels,
       bytes_per_row=(pw * 4).to_uint64(),
-      from_region=@Metal.MTLRegion::new_2d(0UL, 0UL, pw.to_uint64(), ph.to_uint64()),
+      from_region=@Metal.MTLRegion::new_2d(
+        0UL,
+        0UL,
+        pw.to_uint64(),
+        ph.to_uint64(),
+      ),
       mipmap_level=0UL,
     )
     let c = edge_contrast(pixels, pw, ph)
@@ -670,9 +682,7 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
       }
     }
     let mean = sum / (pw * ph).to_double()
-    println(
-      "  \{label}: non-zero pixels=\{nz}/\{pw * ph} meanL=\{fmt(mean)}",
-    )
+    println("  \{label}: non-zero pixels=\{nz}/\{pw * ph} meanL=\{fmt(mean)}")
     // Restore subject to its previous parent if any.
     subject.remove_from_superlayer()
     match parent {
@@ -687,12 +697,16 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
   let sharp = @QuartzCore.CALayer::new()
   sharp.set_bounds(@CoreFoundation.CGRect::new(0.0, 0.0, 64.0, 64.0))
   sharp.set_position(@CoreFoundation.CGPoint::new(80.0, 80.0))
-  ignore(sharp.set_contents_rgba8(64, 64, checker(64, 64, 8), premultiplied=true))
+  ignore(
+    sharp.set_contents_rgba8(64, 64, checker(64, 64, 8), premultiplied=true),
+  )
   root.add_sublayer(sharp)
   let soft = @QuartzCore.CALayer::new()
   soft.set_bounds(@CoreFoundation.CGRect::new(0.0, 0.0, 64.0, 64.0))
   soft.set_position(@CoreFoundation.CGPoint::new(200.0, 80.0))
-  ignore(soft.set_contents_rgba8(64, 64, checker(64, 64, 8), premultiplied=true))
+  ignore(
+    soft.set_contents_rgba8(64, 64, checker(64, 64, 8), premultiplied=true),
+  )
   attach_filters(soft, 8.0)
   root.add_sublayer(soft)
   @QuartzCore.CATransaction::flush()
@@ -717,11 +731,17 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
   probe.set_layer_uses_core_image_filters(true)
   host.add_subview(probe)
   guard probe.layer() is Some(probe_root) else { abort("probe layer") }
-  fn place(parent : @QuartzCore.CALayer, x : Double, radius : Double?) -> @QuartzCore.CALayer {
+  fn place(
+    parent : @QuartzCore.CALayer,
+    x : Double,
+    radius : Double?,
+  ) -> @QuartzCore.CALayer {
     let layer = @QuartzCore.CALayer::new()
     layer.set_bounds(@CoreFoundation.CGRect::new(0.0, 0.0, 64.0, 64.0))
     layer.set_position(@CoreFoundation.CGPoint::new(x, 32.0))
-    ignore(layer.set_contents_rgba8(64, 64, checker(64, 64, 8), premultiplied=true))
+    ignore(
+      layer.set_contents_rgba8(64, 64, checker(64, 64, 8), premultiplied=true),
+    )
     if radius is Some(r) {
       attach_filters(layer, r)
     }
@@ -737,8 +757,12 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
     Some(rep) => {
       probe.cache_display_in_rect(rect, to_bitmap_image_rep=rep)
       // Sample a known checker seam: x=8 vs x=9 in left tile; same offsets in right tile.
-      fn sample(rep : @AppKit.NSBitmapImageRep, x : Int64, y : Int64) -> String {
-        match rep.color_at_x(x, y=y) {
+      fn sample(
+        rep : @AppKit.NSBitmapImageRep,
+        x : Int64,
+        y : Int64,
+      ) -> String {
+        match rep.color_at_x(x, y~) {
           None => "nil"
           Some(c) => {
             let r = c.red_component()
@@ -766,7 +790,9 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
   let moving = @QuartzCore.CALayer::new()
   moving.set_bounds(@CoreFoundation.CGRect::new(0.0, 0.0, 64.0, 64.0))
   moving.set_position(@CoreFoundation.CGPoint::new(320.0, 80.0))
-  ignore(moving.set_contents_rgba8(64, 64, checker(64, 64, 8), premultiplied=true))
+  ignore(
+    moving.set_contents_rgba8(64, 64, checker(64, 64, 8), premultiplied=true),
+  )
   attach_filters(moving, 0.0)
   root.add_sublayer(moving)
   // Model to final value before adding the animation (CA fill semantics).
@@ -829,27 +855,42 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
     (Some(a), Some(b)) => {
       let d = b - a
       if d > 2.0 {
-        println("  RESULT: blur radius advanced during stall (delta=\{fmt(d)}) — compositor-side")
+        println(
+          "  RESULT: blur radius advanced during stall (delta=\{fmt(d)}) — compositor-side",
+        )
       } else if d.abs() < 0.5 {
-        println("  RESULT: blur radius frozen during stall (delta=\{fmt(d)}) — main-thread bound")
+        println(
+          "  RESULT: blur radius frozen during stall (delta=\{fmt(d)}) — main-thread bound",
+        )
       } else {
         println("  RESULT: ambiguous delta=\{fmt(d)}")
       }
     }
-    _ => println("  RESULT: could not read filters.blur.inputRadius from presentation")
+    _ =>
+      println(
+        "  RESULT: could not read filters.blur.inputRadius from presentation",
+      )
   }
 
   // BackgroundFilters probe (backdrop path; may no-op on plain layers).
   let back = @QuartzCore.CALayer::new()
   back.set_bounds(@CoreFoundation.CGRect::new(0.0, 0.0, 64.0, 64.0))
   back.set_position(@CoreFoundation.CGPoint::new(80.0, 200.0))
-  let tint = @AppKit.NSColor::color_with_srgb_red(1.0, green=1.0, blue=1.0, alpha=0.01)
+  let tint = @AppKit.NSColor::color_with_srgb_red(
+    1.0,
+    green=1.0,
+    blue=1.0,
+    alpha=0.01,
+  )
   back.set_background_color(Some(tint.cg_color()))
   let bfilter = make_blur(10.0)
-  back.set_background_filters(Some(@Foundation.NSArray::from_objects([bfilter.as_nsobject()])))
+  back.set_background_filters(
+    Some(@Foundation.NSArray::from_objects([bfilter.as_nsobject()])),
+  )
   root.add_sublayer(back)
   @QuartzCore.CATransaction::flush()
-  let br = match presentation(back)
+  let br = match
+    presentation(back)
     .as_nsobject()
     .value_for_key_path("backgroundFilters.blur.inputRadius") {
     None => None
@@ -869,7 +910,7 @@ fn spike_blur(host : @AppKit.NSView, root : @QuartzCore.CALayer) -> Unit {
   back.remove_from_superlayer()
 }
 
-
+///|
 fn main {
   let args = @env.args()
   let only = if args.length() > 1 { args[1] } else { "all" }

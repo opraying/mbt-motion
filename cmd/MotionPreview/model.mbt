@@ -274,7 +274,6 @@ fn Session::restore(self : Session, values : Array[(String, String)]) -> Unit {
   self.rebuild_player()
 }
 
-
 ///|
 /// What survives a rebuild of the preview.
 priv struct Saved {

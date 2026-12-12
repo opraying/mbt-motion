@@ -72,7 +72,10 @@ pub fn gap_at_least(a : String, b : String, min : Double) -> Pred {
 }
 
 ///|
-fn node_named(frame : @MotionCore.Frame, key : String) -> @MotionCore.NodeFrame? {
+fn node_named(
+  frame : @MotionCore.Frame,
+  key : String,
+) -> @MotionCore.NodeFrame? {
   for n in frame.nodes {
     if n.key == key {
       return Some(n)

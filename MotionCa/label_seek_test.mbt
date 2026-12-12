@@ -46,5 +46,9 @@ test "progress-ring CA percent matches core at mid-scrub t=2.43" {
 
   let errors = @MotionCa.Errors::new()
   stage.measure(frame, errors, native_only=false)
-  assert_eq(errors.flags, 0, msg="presentation mismatches at t=2.43 (want \{want})")
+  assert_eq(
+    errors.flags,
+    0,
+    msg="presentation mismatches at t=2.43 (want \{want})",
+  )
 }

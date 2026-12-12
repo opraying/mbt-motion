@@ -224,10 +224,7 @@ test "matrix inverse" {
 
 ///|
 test "freeze pins the child at a local second" {
-  let clip = @MotionCore.Freeze(
-    0.5,
-    tween(Opacity, 1.0, 2.0, from=0.0),
-  )
+  let clip = @MotionCore.Freeze(0.5, tween(Opacity, 1.0, 2.0, from=0.0))
   let tl = @MotionCore.compile(clip)
   let v = (t : Double) => tl.sample(1, Opacity, t, Num(0.0)).unwrap().num()
   assert_true((v(0.0) - 0.25).abs() < 1.0e-9)
@@ -238,15 +235,23 @@ test "freeze pins the child at a local second" {
 ///|
 test "series offsets overlap and leave gaps" {
   let parts : Array[@MotionCore.SeriesPart] = [
-    { clip: tween(Opacity, 1.0, 2.0, from=0.0), offset: 0.0, playback_rate: 1.0 },
-    { clip: Tween(
-      node=2,
-      prop=Opacity,
-      from=Some(Num(0.0)),
-      to=Num(1.0),
-      duration=1.0,
-      ease=Linear,
-    ), offset: -0.5, playback_rate: 1.0 },
+    {
+      clip: tween(Opacity, 1.0, 2.0, from=0.0),
+      offset: 0.0,
+      playback_rate: 1.0,
+    },
+    {
+      clip: Tween(
+        node=2,
+        prop=Opacity,
+        from=Some(Num(0.0)),
+        to=Num(1.0),
+        duration=1.0,
+        ease=Linear,
+      ),
+      offset: -0.5,
+      playback_rate: 1.0,
+    },
   ]
   let starts = @MotionCore.series_starts(parts)
   assert_eq(starts[0], 0.0)
@@ -377,7 +382,10 @@ test "fade overlap progress runs from 0 to 1" {
 ///|
 test "iris and clock-wipe parse, label, and mid-overlap progress" {
   assert_eq(@MotionCore.parse_transition("iris"), Some(@MotionCore.Iris))
-  assert_eq(@MotionCore.parse_transition("clock-wipe"), Some(@MotionCore.ClockWipe))
+  assert_eq(
+    @MotionCore.parse_transition("clock-wipe"),
+    Some(@MotionCore.ClockWipe),
+  )
   assert_eq(@MotionCore.Iris.label(), "iris")
   assert_eq(@MotionCore.ClockWipe.label(), "clock-wipe")
   let a : @MotionCore.Shot = {
@@ -421,13 +429,13 @@ test "iris and clock-wipe parse, label, and mid-overlap progress" {
       assert_true((cx - 100.0).abs() < 1.0e-9)
       assert_true((cy - 100.0).abs() < 1.0e-9)
       assert_true((p - 0.25).abs() < 1.0e-9)
-      assert_true((r - @MotionCore.canvas_cover_radius(200.0, 200.0)).abs() < 1.0e-9)
+      assert_true(
+        (r - @MotionCore.canvas_cover_radius(200.0, 200.0)).abs() < 1.0e-9,
+      )
     }
     _ => assert_true(false)
   }
 }
-
-
 
 ///|
 test "path interpolate and warp" {
@@ -473,7 +481,6 @@ test "frame vector svg has path data" {
   let waved = oval.warp(p => (p.0, p.1 + 0.1 * p.0), threshold=2.0)
   assert_true(waved.to_svg_d().contains("C"))
 }
-
 
 ///|
 test "oval to round_rect morph stays untwisted" {
@@ -526,20 +533,43 @@ test "push-cut hides the incoming shot before the cut and flashes around it" {
   assert_true(end.flash.abs() < 1.0e-6)
 }
 
-
 ///|
 test "flip parse, label, faces_away, and perspective project" {
-  assert_eq(@MotionCore.parse_transition("flip"), Some(@MotionCore.Flip(@MotionCore.FromLeft)))
-  assert_eq(@MotionCore.parse_transition("flip-right"), Some(@MotionCore.Flip(@MotionCore.FromRight)))
-  assert_eq(@MotionCore.parse_transition("flip-top"), Some(@MotionCore.Flip(@MotionCore.FromTop)))
-  assert_eq(@MotionCore.parse_transition("flip-bottom"), Some(@MotionCore.Flip(@MotionCore.FromBottom)))
+  assert_eq(
+    @MotionCore.parse_transition("flip"),
+    Some(@MotionCore.Flip(@MotionCore.FromLeft)),
+  )
+  assert_eq(
+    @MotionCore.parse_transition("flip-right"),
+    Some(@MotionCore.Flip(@MotionCore.FromRight)),
+  )
+  assert_eq(
+    @MotionCore.parse_transition("flip-top"),
+    Some(@MotionCore.Flip(@MotionCore.FromTop)),
+  )
+  assert_eq(
+    @MotionCore.parse_transition("flip-bottom"),
+    Some(@MotionCore.Flip(@MotionCore.FromBottom)),
+  )
   assert_eq(@MotionCore.Flip(@MotionCore.FromLeft).label(), "flip-left")
   assert_eq(@MotionCore.Flip(@MotionCore.FromTop).label(), "flip-top")
   // Default FromLeft: exiting 0→180, entering -180→0
-  assert_true((@MotionCore.flip_rotation(@MotionCore.FromLeft, false, 0.0) - 0.0).abs() < 1.0e-9)
-  assert_true((@MotionCore.flip_rotation(@MotionCore.FromLeft, false, 1.0) - 180.0).abs() < 1.0e-9)
-  assert_true((@MotionCore.flip_rotation(@MotionCore.FromLeft, true, 0.0) + 180.0).abs() < 1.0e-9)
-  assert_true((@MotionCore.flip_rotation(@MotionCore.FromLeft, true, 1.0) - 0.0).abs() < 1.0e-9)
+  assert_true(
+    (@MotionCore.flip_rotation(@MotionCore.FromLeft, false, 0.0) - 0.0).abs() <
+    1.0e-9,
+  )
+  assert_true(
+    (@MotionCore.flip_rotation(@MotionCore.FromLeft, false, 1.0) - 180.0).abs() <
+    1.0e-9,
+  )
+  assert_true(
+    (@MotionCore.flip_rotation(@MotionCore.FromLeft, true, 0.0) + 180.0).abs() <
+    1.0e-9,
+  )
+  assert_true(
+    (@MotionCore.flip_rotation(@MotionCore.FromLeft, true, 1.0) - 0.0).abs() <
+    1.0e-9,
+  )
   assert_true(!@MotionCore.flip_faces_away(0.0))
   assert_true(!@MotionCore.flip_faces_away(45.0))
   assert_true(@MotionCore.flip_faces_away(90.0))
@@ -583,7 +613,9 @@ test "flip glyph scale matches local perspective derivative" {
   let p = 1000.0
   let w = 200.0
   let h = 200.0
-  let (sx0, sy0) = @MotionCore.flip_glyph_scale(100.0, 100.0, 0.0, false, p, w, h)
+  let (sx0, sy0) = @MotionCore.flip_glyph_scale(
+    100.0, 100.0, 0.0, false, p, w, h,
+  )
   assert_true((sx0 - 1.0).abs() < 1.0e-9)
   assert_true((sy0 - 1.0).abs() < 1.0e-9)
   // Near edge-on, centre scale is cos(θ).
@@ -681,4 +713,3 @@ test "shot freeze pins content time for the whole wall span" {
   // live shot starts at 3.2; wall local 0.5 => content 0.5
   assert_true((comp.shot_time(1, 3.7) - 0.5).abs() < 1.0e-9)
 }
-
