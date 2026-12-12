@@ -34,9 +34,9 @@ pub fn emit_composition_lottie(Composition, Double, cursor? : Array[VectorCursor
 
 pub fn emit_composition_vector_svg(Composition, Double, cursor? : Array[VectorCursor], captions? : Array[VectorCaption]) -> VectorEmit
 
-pub fn emit_lottie(Player, Array[Event], Double, Double, Double, Double, name? : String, captions? : Array[VectorCaption]) -> VectorEmit
+pub fn emit_lottie(Player, Array[Event], Double, Double, Double, Double, name? : String, captions? : Array[VectorCaption], cursor? : Array[VectorCursor], bitmaps? : Array[VectorBitmap]) -> VectorEmit
 
-pub fn emit_vector_svg(Player, Array[Event], Double, Double, Double, Double, background? : Color, title? : String, captions? : Array[VectorCaption]) -> VectorEmit
+pub fn emit_vector_svg(Player, Array[Event], Double, Double, Double, Double, background? : Color, title? : String, captions? : Array[VectorCaption], cursor? : Array[VectorCursor], bitmaps? : Array[VectorBitmap]) -> VectorEmit
 
 pub let empty_timeline : Timeline
 
@@ -65,6 +65,8 @@ pub let max_uniforms : Int32
 pub fn mix(Value, Value, Double) -> Value
 
 pub fn morph_warp_demo_svg() -> String
+
+pub fn node_world_aabb(NodeFrame) -> (Double, Double, Double, Double)
 
 pub fn par(Array[Clip]) -> Clip
 
@@ -611,6 +613,7 @@ pub fn Segment::end(Self) -> (Double, Double)
 pub(all) struct SeriesPart {
   clip : Clip
   offset : Double
+  playback_rate : Double
 }
 
 #derive(Eq, @debug.Debug)
@@ -645,7 +648,11 @@ pub(all) struct Shot {
   duration : Double
   offset : Double
   transition : ShotTransition
+  playback_rate : Double
+  freeze : Double?
 }
+pub fn Shot::rate(Self) -> Double
+pub fn Shot::wall_duration(Self) -> Double
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ShotClip {
@@ -790,6 +797,12 @@ pub fn Value::path(Self) -> Path
 pub fn Value::text(Self) -> String
 pub fn Value::vec(Self) -> (Double, Double)
 pub fn Value::with_components(Self, ArrayView[Double]) -> Self
+
+pub(all) struct VectorBitmap {
+  key : String
+  frames : Array[String]
+  boxes : Array[(Double, Double, Double, Double)]
+}
 
 pub(all) struct VectorCaption {
   text : String
