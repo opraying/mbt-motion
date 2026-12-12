@@ -1,6 +1,6 @@
 name = "opraying/motion"
 
-version = "0.3.8"
+version = "0.3.9"
 
 repository = "https://github.com/opraying/mbt-motion"
 
@@ -29,6 +29,6 @@ description = "Unified MoonBit motion library: zero-FFI declarative vector scene
 
 import {
   "opraying/colors@0.4.2",
-  "opraying/objc2@0.9.7",
+  "opraying/objc2@0.9.8",
   "opraying/js@0.2.2",
 }
