@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.10] - 2026-12-12
+
+_Changes since `727764c84b2cdcc1ba16b6cf8c89ab20397c0f6c`_
+
+### Bug Fixes
+
+- fix(package): ship only packages and standard docs (#2) (`25fcb4a`)
+
 ## [0.3.9] - 2026-12-12
 
 _Milestone m0: pin-update._
@@ -15,5 +23,6 @@ All notable changes to this project are documented here. The format is based on 
 ## 0.3.6
 
 - Version currently recorded in `moon.mod`. Earlier changes are in the git history.
+
 
 
