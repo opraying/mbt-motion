@@ -142,7 +142,7 @@ pub fn Composition::new(
   fps~ : Double = 60.0,
   background~ : Color = clear,
 ) -> Composition {
-  { id, width, height, fps, background, shots }
+  { id, width, height, fps, background, shots, }
 }
 
 ///|
@@ -206,7 +206,10 @@ pub fn Composition::canvas(self : Composition) -> (Double, Double) {
 
 ///|
 /// Top-left of shot `index` when it is centered on the canvas.
-pub fn Composition::origin(self : Composition, index : Int) -> (Double, Double) {
+pub fn Composition::origin(
+  self : Composition,
+  index : Int32,
+) -> (Double, Double) {
   let (cw, ch) = self.canvas()
   let shot = self.shots[index]
   ((cw - shot.scene.size.0) / 2.0, (ch - shot.scene.size.1) / 2.0)
@@ -215,9 +218,9 @@ pub fn Composition::origin(self : Composition, index : Int) -> (Double, Double) 
 ///|
 /// Shot shown at composition time `t`. When shots overlap, the later shot
 /// in the array wins (hard cut). `None` in a gap or outside the timeline.
-pub fn Composition::shot_at(self : Composition, t : Double) -> Int? {
+pub fn Composition::shot_at(self : Composition, t : Double) -> Int32? {
   let starts = self.starts()
-  let mut chosen : Int? = None
+  let mut chosen : Int32? = None
   for i in 0..<self.shots.length() {
     let start = starts[i]
     let stop = start + self.shots[i].wall_duration()
@@ -230,11 +233,15 @@ pub fn Composition::shot_at(self : Composition, t : Double) -> Int? {
 
 ///|
 /// Time inside shot `index` for composition time `t`, clamped to the shot.
-pub fn Composition::shot_time(self : Composition, index : Int, t : Double) -> Double {
+pub fn Composition::shot_time(
+  self : Composition,
+  index : Int32,
+  t : Double,
+) -> Double {
   let shot = self.shots[index]
   let dur = shot.duration
   match shot.freeze {
-    Some(pinned) => {
+    Some(pinned) =>
       if pinned < 0.0 {
         0.0
       } else if pinned > dur {
@@ -242,7 +249,6 @@ pub fn Composition::shot_time(self : Composition, index : Int, t : Double) -> Do
       } else {
         pinned
       }
-    }
     None => {
       let start = self.starts()[index]
       let wall = t - start
@@ -268,7 +274,7 @@ pub fn Composition::shot_time(self : Composition, index : Int, t : Double) -> Do
 
 ///|
 /// Shots whose interval contains `t`, in array order.
-pub fn Composition::covering(self : Composition, t : Double) -> Array[Int] {
+pub fn Composition::covering(self : Composition, t : Double) -> Array[Int32] {
   let starts = self.starts()
   let out = []
   for i in 0..<self.shots.length() {
@@ -286,7 +292,7 @@ pub fn Composition::covering(self : Composition, t : Double) -> Array[Int] {
 /// `None` when `index` is the first shot or the two do not overlap.
 pub fn Composition::incoming_overlap(
   self : Composition,
-  index : Int,
+  index : Int32,
 ) -> (Double, Double)? {
   if index <= 0 || index >= self.shots.length() {
     return None
@@ -309,17 +315,20 @@ pub fn Composition::incoming_overlap(
 /// `outgoing` is the shot underneath during a transition; `None` for a hard cut
 /// or a single shot. `progress` is 0 at the start of the overlap and 1 at its end.
 pub(all) struct CompositionFrame {
-  outgoing : Int?
-  incoming : Int?
+  outgoing : Int32?
+  incoming : Int32?
   progress : Double
   transition : ShotTransition
 }
 
 ///|
-pub fn Composition::frame_at(self : Composition, t : Double) -> CompositionFrame {
+pub fn Composition::frame_at(
+  self : Composition,
+  t : Double,
+) -> CompositionFrame {
   let cover = self.covering(t)
   if cover.is_empty() {
-    return { outgoing: None, incoming: None, progress: 1.0, transition: Cut }
+    return { outgoing: None, incoming: None, progress: 1.0, transition: Cut, }
   }
   let incoming = cover[cover.length() - 1]
   if cover.length() == 1 {
@@ -358,7 +367,12 @@ pub fn Composition::frame_at(self : Composition, t : Double) -> CompositionFrame
     }
     None => 1.0
   }
-  { outgoing: Some(outgoing), incoming: Some(incoming), progress, transition: kind }
+  {
+    outgoing: Some(outgoing),
+    incoming: Some(incoming),
+    progress,
+    transition: kind,
+  }
 }
 
 ///|
@@ -434,7 +448,13 @@ fn clamp01(x : Double) -> Double {
 
 ///|
 /// Linear interpolate `p` from `[in0, in1]` onto `[out0, out1]`, clamped.
-fn map_clamped(p : Double, in0 : Double, in1 : Double, out0 : Double, out1 : Double) -> Double {
+fn map_clamped(
+  p : Double,
+  in0 : Double,
+  in1 : Double,
+  out0 : Double,
+  out1 : Double,
+) -> Double {
   let span = in1 - in0
   let t = if span == 0.0 {
     if p >= in1 {
@@ -452,7 +472,7 @@ fn map_clamped(p : Double, in0 : Double, in1 : Double, out0 : Double, out1 : Dou
 pub fn push_cut_pose(p : Double, overlap_frames : Double) -> PushCutPose {
   let cut = 5.0 / 11.0
   let p = clamp01(p)
-  let outgoing = (map_clamped(p, 0.0, cut, 0.0, 1.0))
+  let outgoing = map_clamped(p, 0.0, cut, 0.0, 1.0)
   let outgoing_eased = outgoing * outgoing
   let incoming = map_clamped(p, cut, 1.0, 0.0, 1.0)
   let incoming_eased = 1.0 - (1.0 - incoming) * (1.0 - incoming)
@@ -482,7 +502,10 @@ pub fn push_cut_flash_color() -> Color {
 
 ///|
 /// Overlap length of the incoming shot, in export frames.
-pub fn Composition::overlap_frames(self : Composition, incoming : Int) -> Double {
+pub fn Composition::overlap_frames(
+  self : Composition,
+  incoming : Int32,
+) -> Double {
   match self.incoming_overlap(incoming) {
     Some((a, b)) => {
       let fps = if self.fps < 1.0 { 1.0 } else { self.fps }

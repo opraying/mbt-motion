@@ -387,15 +387,7 @@ pub fn compile(clip : Clip) -> Timeline raise {
       }
       Freeze(frozen, body) => {
         domains += 1
-        walk(
-          body,
-          at,
-          domains,
-          levels,
-          origin,
-          Some(at + frozen / rate),
-          rate,
-        )
+        walk(body, at, domains, levels, origin, Some(at + frozen / rate), rate)
       }
       Loop(body, count, reverse) => {
         let period = body.duration() / rate

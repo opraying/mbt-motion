@@ -197,10 +197,7 @@ pub fn Controller::loops_indefinitely(self : Controller) -> Bool {
   !self.plan.reduced() &&
   self.pass > 0.0 &&
   self.plan.started is Some(_) &&
-  (
-    self.plan.loop_ == Forever ||
-    (self.plan.loop_ == Authored && !self.bounded)
-  )
+  (self.plan.loop_ == Forever || (self.plan.loop_ == Authored && !self.bounded))
 }
 
 ///|

@@ -432,7 +432,6 @@ fn Stage::apply_lagged(
   self.history[slot] = generations
 }
 
-
 ///|
 /// Applies `Native::react` at `t` onto this stage (no-op without a native
 /// lowering).

@@ -333,12 +333,7 @@ fn Ui::load(self : Ui, example : Item, saved : Saved?) -> Unit {
   host.add_sublayer(container)
   self.pane = Some({ view: ca_host, x: ox, y: oy, scale: s, })
   // Right: WKWebView Canvas2D pane (identical frame + letterbox).
-  let web_frame = rect(
-    panes_x + pane_w + pane_gap,
-    stage_y,
-    pane_w,
-    stage_h,
-  )
+  let web_frame = rect(panes_x + pane_w + pane_gap, stage_y, pane_w, stage_h)
   let web = WebPane::new(web_frame)
   dynamic.add_subview(web.as_nsview())
   web.load_shell()

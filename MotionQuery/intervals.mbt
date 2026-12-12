@@ -33,6 +33,7 @@ pub fn intervals(
   intervals_at(trace, until, (tr, t) => pred(tr.frame(t)), step~, precision~)
 }
 
+///|
 pub fn intervals_at(
   trace : Trace,
   until : Double,
@@ -152,6 +153,7 @@ pub fn check(
   check_at(trace, until, (tr, t) => pred(tr.frame(t)), step~, precision~)
 }
 
+///|
 pub fn check_at(
   trace : Trace,
   until : Double,
@@ -159,7 +161,13 @@ pub fn check_at(
   step~ : Double = 1.0 / 240.0,
   precision~ : Double = 1.0e-6,
 ) -> (Bool, Array[Interval]) {
-  let bad = intervals_at(trace, until, (tr, t) => !pred(tr, t), step~, precision~)
+  let bad = intervals_at(
+    trace,
+    until,
+    (tr, t) => !pred(tr, t),
+    step~,
+    precision~,
+  )
   (bad.is_empty(), bad)
 }
 

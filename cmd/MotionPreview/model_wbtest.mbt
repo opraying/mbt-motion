@@ -94,13 +94,28 @@ test "restart keeps input values and restores them after a rebuild" {
   session.clock.seek(0.2)
   session.act(SetBool(2, true)) // glow
   session.clock.seek(1.0)
-  assert_eq(session.values().search_by(kv => kv.0 == "glow").map(i => session.values()[i].1), Some("true"))
+  assert_eq(
+    session
+    .values()
+    .search_by(kv => kv.0 == "glow")
+    .map(i => session.values()[i].1),
+    Some("true"),
+  )
   session.restart()
   assert_eq(session.clock.t, 0.0)
-  assert_eq(session.values().search_by(kv => kv.0 == "glow").map(i => session.values()[i].1), Some("true"))
+  assert_eq(
+    session
+    .values()
+    .search_by(kv => kv.0 == "glow")
+    .map(i => session.values()[i].1),
+    Some("true"),
+  )
   let again = Session::new(example)
   again.restore([("glow", "true")])
-  assert_eq(again.values().search_by(kv => kv.0 == "glow").map(i => again.values()[i].1), Some("true"))
+  assert_eq(
+    again.values().search_by(kv => kv.0 == "glow").map(i => again.values()[i].1),
+    Some("true"),
+  )
 }
 
 ///|
@@ -113,6 +128,9 @@ test "editing the past drops later events" {
   assert_eq(session.events.length(), 1)
   session.clock.seek(1.0)
   let vals = session.values()
-  assert_eq(vals.search_by(kv => kv.0 == "glow").map(i => vals[i].1), Some("false"))
+  assert_eq(
+    vals.search_by(kv => kv.0 == "glow").map(i => vals[i].1),
+    Some("false"),
+  )
   assert_true(vals.search_by(kv => kv.0 == "size") is Some(_))
 }

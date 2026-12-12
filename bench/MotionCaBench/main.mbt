@@ -360,9 +360,7 @@ fn main {
   let display_sub = match pace_view {
     Some(view) => {
       let range = @QuartzCore.CAFrameRateRange::new(60.0, 120.0, 120.0)
-      Some(
-        view.on_display_frame(tick, preferred_frame_rate_range=range),
-      )
+      Some(view.on_display_frame(tick, preferred_frame_rate_range=range))
     }
     None => {
       let timer = @Foundation.NSTimer::scheduled_timer_with_time_interval_repeats(

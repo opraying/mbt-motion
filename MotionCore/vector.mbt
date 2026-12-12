@@ -85,12 +85,7 @@ fn color_alpha(c : Color) -> Double {
 
 ///|
 fn tinted(c : Color, tint : Color) -> Color {
-  {
-    r: c.r * tint.r,
-    g: c.g * tint.g,
-    b: c.b * tint.b,
-    a: c.a * tint.a,
-  }
+  { r: c.r * tint.r, g: c.g * tint.g, b: c.b * tint.b, a: c.a * tint.a, }
 }
 
 ///|
@@ -107,19 +102,16 @@ fn already_noted(
   notes.iter().any(n => n.feature == feature && n.layer == layer)
 }
 
-fn fill_color_of(
-  paint : Paint,
-  tint : Color,
-) -> Color {
+///|
+fn fill_color_of(paint : Paint, tint : Color) -> Color {
   match paint {
     Solid(c) => tinted(c, tint)
-    Linear(stops~, ..) | Radial(stops~, ..) => {
+    Linear(stops~, ..) | Radial(stops~, ..) =>
       if stops.is_empty() {
         tinted(clear, tint)
       } else {
         tinted(stops[0].color, tint)
       }
-    }
   }
 }
 
@@ -172,7 +164,7 @@ priv struct SvgDefBag {
 
 ///|
 fn SvgDefBag::new() -> SvgDefBag {
-  { contents: [], ids: [] }
+  { contents: [], ids: [], }
 }
 
 ///|
@@ -224,7 +216,7 @@ fn svg_shadow_filter_id(sh : Shadow, defs : SvgDefBag) -> String? {
   Some(defs.intern(content))
 }
 
-
+///|
 fn paint_fill_attrs(
   paint : Paint,
   tint : Color,
@@ -235,7 +227,10 @@ fn paint_fill_attrs(
   let paint = tint_paint(paint, tint)
   match paint {
     Solid(c) =>
-      ("fill=\"\{color_rgb(c)}\"", "fill-opacity=\"\{svg_num(color_alpha(c))}\"")
+      (
+        "fill=\"\{color_rgb(c)}\"",
+        "fill-opacity=\"\{svg_num(color_alpha(c))}\"",
+      )
     Linear(start~, end~, stops~) => {
       if !already_noted(notes, "gradient", layer) {
         notes.push({
@@ -287,7 +282,7 @@ fn lottie_gradient_endpoints(
   paint : Paint,
   size : (Double, Double),
   world : Matrix,
-) -> ((Double, Double), (Double, Double), Int) {
+) -> ((Double, Double), (Double, Double), Int32) {
   match paint {
     Linear(start~, end~, ..) => {
       // SVG emits these paints as objectBoundingBox gradients, which scale the
@@ -363,7 +358,11 @@ fn lottie_fill_shape_from_paints(
     }
     let stops0 = paint_stops(first)
     let size0 = if grad_i < sizes.length() { sizes[grad_i] } else { (1.0, 1.0) }
-    let world0 = if grad_i < worlds.length() { worlds[grad_i] } else { identity }
+    let world0 = if grad_i < worlds.length() {
+      worlds[grad_i]
+    } else {
+      identity
+    }
     let (s0, e0, _) = lottie_gradient_endpoints(first, size0, world0)
     let g_keys = []
     let s_keys = []
@@ -457,12 +456,10 @@ fn stroke_attrs(n : NodeFrame) -> String {
     // Do not mix with the single-dash "len / len*(1-te)" convention — that
     // shifts the dash mid-path and shortens early trim (e.g. check at f200).
     let phase = -ts * len + n.dash_phase
-    dash =
-      " stroke-dasharray=\"\{svg_num(visible)} \{svg_num(gap)}\" stroke-dashoffset=\"\{svg_num(phase)}\""
+    dash = " stroke-dasharray=\"\{svg_num(visible)} \{svg_num(gap)}\" stroke-dashoffset=\"\{svg_num(phase)}\""
   } else if !n.dashes.is_empty() {
     let parts = n.dashes.map(d => svg_num(d))
-    dash =
-      " stroke-dasharray=\"\{parts.join(" ")}\" stroke-dashoffset=\"\{svg_num(n.dash_phase)}\""
+    dash = " stroke-dasharray=\"\{parts.join(" ")}\" stroke-dashoffset=\"\{svg_num(n.dash_phase)}\""
   }
   "stroke=\"\{color_rgb(c)}\" stroke-opacity=\"\{svg_num(color_alpha(c))}\" stroke-width=\"\{svg_num(n.stroke_width)}\" stroke-linecap=\"\{cap}\" stroke-linejoin=\"\{join}\"\{dash}"
 }
@@ -505,8 +502,8 @@ pub fn node_world_aabb(n : NodeFrame) -> (Double, Double, Double, Double) {
 }
 
 ///|
-fn bitmap_index(bitmaps : Array[VectorBitmap]) -> Map[String, Int] {
-  let out : Map[String, Int] = {}
+fn bitmap_index(bitmaps : Array[VectorBitmap]) -> Map[String, Int32] {
+  let out : Map[String, Int32] = {}
   for i, b in bitmaps {
     out[b.key] = i
   }
@@ -535,6 +532,7 @@ fn emit_bitmap_image(
   )
 }
 
+///|
 fn node_is_drawable(n : NodeFrame) -> Bool {
   if !n.visible || n.world_opacity <= 0.0 {
     return false
@@ -546,13 +544,13 @@ fn node_is_drawable(n : NodeFrame) -> Bool {
   }
 }
 
-
 ///|
 fn node_is_text(n : NodeFrame) -> Bool {
   n.kind is Text(_)
 }
 
 ///|
+
 ///|
 fn note_undrawable(n : NodeFrame, notes : Array[VectorNote]) -> Unit {
   match n.kind {
@@ -655,9 +653,9 @@ fn emit_node_path(
   notes : Array[VectorNote],
   out : StringBuilder,
   defs : SvgDefBag,
-  bitmaps~ : Map[String, Int] = {},
+  bitmaps~ : Map[String, Int32] = {},
   bitmap_tiles~ : Array[VectorBitmap] = [],
-  frame_i~ : Int = 0,
+  frame_i~ : Int32 = 0,
 ) -> Unit {
   match n.kind {
     Image(_) | Shader(_) => {
@@ -666,7 +664,7 @@ fn emit_node_path(
           let feature = if n.kind is Image(_) { "image" } else { "shader" }
           if !already_noted(notes, feature, n.key) {
             notes.push({
-              feature: feature,
+              feature,
               handling: Baked,
               layer: n.key,
               detail: "embedded PNG tile from film raster bake",
@@ -784,7 +782,13 @@ fn emit_node_path_flipped(
   let dashed = !n.dashes.is_empty() || n.trim.0 > 0.0 || n.trim.1 < 1.0
   let stroke_on = n.stroke_width > 0.0 && color_alpha(n.stroke) > 0.0 && !dashed
   if stroke_on {
-    let warped = path_after_shot_place_and_flip(n.path, world, op, width, height)
+    let warped = path_after_shot_place_and_flip(
+      n.path,
+      world,
+      op,
+      width,
+      height,
+    )
     // Keep the node's own fill, but drop the screen-space stroke.
     let filt = match svg_shadow_filter_id(n.shadow, defs) {
       Some(id) => {
@@ -814,7 +818,13 @@ fn emit_node_path_flipped(
       )
     }
   } else {
-    let warped = path_after_shot_place_and_flip(n.path, world, op, width, height)
+    let warped = path_after_shot_place_and_flip(
+      n.path,
+      world,
+      op,
+      width,
+      height,
+    )
     let filt = match svg_shadow_filter_id(n.shadow, defs) {
       Some(id) => {
         if !already_noted(notes, "shadow", n.key) {
@@ -835,6 +845,7 @@ fn emit_node_path_flipped(
   }
 }
 
+///|
 /// One SVG document for a single core frame. Real `<path d>` vectors, not
 /// embedded bitmaps. Dropped/approximated features are listed in `notes`.
 pub fn Frame::to_vector_svg(
@@ -868,7 +879,6 @@ pub fn Frame::to_vector_svg(
   let ok = !notes.iter().any(n => n.handling is Dropped)
   { target: "svg", output: out.to_string(), notes, ok, }
 }
-
 
 ///|
 /// How long a caption stays after its input-change event (seconds).
@@ -935,8 +945,8 @@ pub fn sample_vector_captions(
     let t = f.to_double() / fps
     let note = notes.iter().find_first(n => t >= n.0 && t < n.0 + hold)
     match note {
-      Some((_, s)) => out.push({ text: s, visible: true })
-      None => out.push({ text: "", visible: false })
+      Some((_, s)) => out.push({ text: s, visible: true, })
+      None => out.push({ text: "", visible: false, })
     }
   }
   out
@@ -1113,7 +1123,6 @@ fn lottie_fonts_json(fonts : Array[String]) -> String {
   }
 }
 
-
 ///|
 /// One contour → Lottie bezier JSON. Handles relative to vertices.
 /// Adapted from motionir `segmentsToBeziers`.
@@ -1165,6 +1174,7 @@ fn solid_lottie_color(c : Color) -> String {
   "[\{jnum(clamp(c.r, 0.0, 1.0))},\{jnum(clamp(c.g, 0.0, 1.0))},\{jnum(clamp(c.b, 0.0, 1.0))},\{jnum(clamp(c.a, 0.0, 1.0))}]"
 }
 
+///|
 /// lottie-web blanks the whole frame if any shape has zero vertices, even
 /// when that layer's opacity is 0. Keep a 1-point closed placeholder instead.
 fn lottie_placeholder_bezier() -> String {
@@ -1180,7 +1190,7 @@ fn first_contour_bezier(path : Path) -> String {
 }
 
 ///|
-fn lottie_bezier_vertex_count(bez : String) -> Int {
+fn lottie_bezier_vertex_count(bez : String) -> Int32 {
   match (bez.find("\"v\":["), bez.find("],\"i\":")) {
     (Some(vi), Some(ii)) => {
       if ii <= vi + 5 {
@@ -1250,7 +1260,11 @@ fn format_lottie_xy_list(pts : Array[(Double, Double)]) -> String {
 }
 
 ///|
-fn lerp2(a : (Double, Double), b : (Double, Double), t : Double) -> (Double, Double) {
+fn lerp2(
+  a : (Double, Double),
+  b : (Double, Double),
+  t : Double,
+) -> (Double, Double) {
   (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
 }
 
@@ -1263,7 +1277,13 @@ fn split_lottie_segment(
   o0 : (Double, Double),
   i1 : (Double, Double),
   v1 : (Double, Double),
-) -> ((Double, Double), (Double, Double), (Double, Double), (Double, Double), (Double, Double)) {
+) -> (
+  (Double, Double),
+  (Double, Double),
+  (Double, Double),
+  (Double, Double),
+  (Double, Double),
+) {
   let p0 = v0
   let p1 = (v0.0 + o0.0, v0.1 + o0.1)
   let p2 = (v1.0 + i1.0, v1.1 + i1.1)
@@ -1306,8 +1326,14 @@ fn encode_lottie_bezier_parts(
 ///|
 fn parse_lottie_bezier_parts(
   bez : String,
-) -> (Bool, Array[(Double, Double)], Array[(Double, Double)], Array[(Double, Double)])? {
-  match (
+) -> (
+  Bool,
+  Array[(Double, Double)],
+  Array[(Double, Double)],
+  Array[(Double, Double)],
+)? {
+  match
+    (
       bez.find("\"c\":"),
       bez.find("\"v\":["),
       bez.find("],\"i\":["),
@@ -1318,8 +1344,10 @@ fn parse_lottie_bezier_parts(
       let closed = bez.substring(start=ci, end=ci + 10).contains("true")
       let v = parse_lottie_xy_list(bez.substring(start=vi + 5, end=ii))
       let inn = parse_lottie_xy_list(bez.substring(start=ii + 7, end=oi))
-      let out = parse_lottie_xy_list(bez.substring(start=oi + 7, end=end))
-      if v.length() == 0 || v.length() != inn.length() || v.length() != out.length() {
+      let out = parse_lottie_xy_list(bez.substring(start=oi + 7, end~))
+      if v.length() == 0 ||
+        v.length() != inn.length() ||
+        v.length() != out.length() {
         return None
       }
       Some((closed, v, inn, out))
@@ -1334,7 +1362,7 @@ fn parse_lottie_bezier_parts(
 /// existing segments (de Casteljau / midpoints) — do NOT append coincident
 /// copies of the last point; that cuts fills into chords (capsule flat end,
 /// disc diagonal).
-fn pad_lottie_bezier(bez : String, target : Int) -> String {
+fn pad_lottie_bezier(bez : String, target : Int32) -> String {
   match parse_lottie_bezier_parts(bez) {
     None => bez
     Some((closed, v0, i0, o0)) => {
@@ -1372,7 +1400,10 @@ fn pad_lottie_bezier(bez : String, target : Int) -> String {
         let i = best
         let j = (i + 1) % n
         let (mid, in_mid, out_mid, new_o0, new_i1) = split_lottie_segment(
-          v[i], out_h[i], inn[j], v[j],
+          v[i],
+          out_h[i],
+          inn[j],
+          v[j],
         )
         let v2 : Array[(Double, Double)] = []
         let i2 : Array[(Double, Double)] = []
@@ -1399,9 +1430,15 @@ fn pad_lottie_bezier(bez : String, target : Int) -> String {
             o2.push(if k == i { new_o0 } else { out_h[k] })
           }
         }
-        while v.pop() is Some(_) { }
-        while inn.pop() is Some(_) { }
-        while out_h.pop() is Some(_) { }
+        while v.pop() is Some(_) {
+
+        }
+        while inn.pop() is Some(_) {
+
+        }
+        while out_h.pop() is Some(_) {
+
+        }
         for p in v2 {
           v.push(p)
         }
@@ -1418,6 +1455,7 @@ fn pad_lottie_bezier(bez : String, target : Int) -> String {
 }
 
 ///|
+
 ///|
 /// lottie-web locks ShapePath.c from keyframes[0]. A closed placeholder at t=0
 /// makes a later open stroke (checkmark tick) count the closing chord in trim
@@ -1425,7 +1463,10 @@ fn pad_lottie_bezier(bez : String, target : Int) -> String {
 fn bezier_closed_flag(bez : String) -> Bool {
   match bez.find("\"c\":") {
     Some(ci) => {
-      let tail = bez.substring(start=ci, end=if ci + 12 < bez.length() { ci + 12 } else { bez.length() })
+      let tail = bez.substring(
+        start=ci,
+        end=if ci + 12 < bez.length() { ci + 12 } else { bez.length() },
+      )
       tail.contains("true")
     }
     None => false
@@ -1446,10 +1487,17 @@ fn bezier_all_origin(bez : String) -> Bool {
 fn set_bezier_closed(bez : String, closed : Bool) -> String {
   match bez.find("\"c\":") {
     Some(ci) => {
-      let is_true = bez.substring(start=ci, end=if ci + 12 < bez.length() { ci + 12 } else { bez.length() }).contains("true")
+      let is_true = bez
+        .substring(
+          start=ci,
+          end=if ci + 12 < bez.length() { ci + 12 } else { bez.length() },
+        )
+        .contains("true")
       let old_len = if is_true { 8 } else { 9 } // "c":true vs "c":false
       let want = if closed { "\"c\":true" } else { "\"c\":false" }
-      bez.substring(start=0, end=ci) + want + bez.substring(start=ci + old_len, end=bez.length())
+      bez.substring(start=0, end=ci) +
+      want +
+      bez.substring(start=ci + old_len, end=bez.length())
     }
     None => bez
   }
@@ -1476,6 +1524,7 @@ fn align_closed_flag_for_lottie_web(beziers : Array[String]) -> Array[String] {
   }
 }
 
+///|
 fn lottie_shape_prop(beziers : Array[String]) -> String {
   if beziers.is_empty() {
     return "{\"a\":0,\"k\":{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}}"
@@ -1487,7 +1536,9 @@ fn lottie_shape_prop(beziers : Array[String]) -> String {
       max_n = n
     }
   }
-  let padded = align_closed_flag_for_lottie_web(beziers.map(b => pad_lottie_bezier(b, max_n)))
+  let padded = align_closed_flag_for_lottie_web(
+    beziers.map(b => pad_lottie_bezier(b, max_n)),
+  )
   let first = padded[0]
   if padded.iter().all(s => s == first) {
     return "{\"a\":0,\"k\":\{first}}"
@@ -1559,7 +1610,8 @@ fn lottie_dash_entries(
   ",\"d\":[\{parts.join(",")}]"
 }
 
-fn lottie_cap_code(caps : Array[Int], widths : Array[Double]) -> Int {
+///|
+fn lottie_cap_code(caps : Array[Int32], widths : Array[Double]) -> Int32 {
   let mut chosen = 2
   let mut found = false
   for i, c in caps {
@@ -1576,6 +1628,7 @@ fn lottie_cap_code(caps : Array[Int], widths : Array[Double]) -> Int {
   chosen
 }
 
+///|
 fn lottie_trim_prop(trims : Array[(Double, Double)]) -> String {
   if trims.is_empty() {
     return ""
@@ -1589,17 +1642,20 @@ fn lottie_trim_prop(trims : Array[(Double, Double)]) -> String {
   ",{\"ty\":\"tm\",\"s\":\{lottie_scalar_prop(starts)},\"e\":\{lottie_scalar_prop(ends)},\"o\":{\"a\":0,\"k\":0},\"m\":1,\"nm\":\"Trim\"}"
 }
 
+///|
 fn lottie_color_prop(colors : Array[Color]) -> String {
   if colors.is_empty() {
     return "{\"a\":0,\"k\":[0,0,0,0]}"
   }
   let first = colors[0]
-  let same = colors.iter().all(c =>
-    (c.r - first.r).abs() < 1.0e-6 &&
-    (c.g - first.g).abs() < 1.0e-6 &&
-    (c.b - first.b).abs() < 1.0e-6 &&
-    (c.a - first.a).abs() < 1.0e-6
-  )
+  let same = colors
+    .iter()
+    .all(c => {
+      (c.r - first.r).abs() < 1.0e-6 &&
+      (c.g - first.g).abs() < 1.0e-6 &&
+      (c.b - first.b).abs() < 1.0e-6 &&
+      (c.a - first.a).abs() < 1.0e-6
+    })
   if same {
     return "{\"a\":0,\"k\":\{solid_lottie_color(first)}}"
   }
@@ -1645,7 +1701,7 @@ priv struct LottieTrack {
   /// Per-sample dash offset, same space as `dashes`.
   dash_phases : Array[Double]
   /// Per-sample Lottie line cap: 1 butt, 2 round, 3 square.
-  stroke_caps : Array[Int]
+  stroke_caps : Array[Int32]
   kind : String
   texts : Array[String]
   positions : Array[(Double, Double)]
@@ -1657,7 +1713,7 @@ priv struct LottieTrack {
   font_size : Double
   font_weight : Double
   /// Shot index for composition stacking; 0 for solo exports.
-  shot : Int
+  shot : Int32
   /// True for the per-shot background rectangle (below that shot's nodes).
   underlay : Bool
   /// Scene shadow/glow captured from the first sample (params rarely animate).
@@ -1714,7 +1770,7 @@ pub fn emit_lottie(
               let feature = if n.kind is Image(_) { "image" } else { "shader" }
               if !already_noted(notes, feature, n.key) {
                 notes.push({
-                  feature: feature,
+                  feature,
                   handling: Baked,
                   layer: n.key,
                   detail: "embedded PNG tile from film raster bake",
@@ -1757,7 +1813,7 @@ pub fn emit_lottie(
             kind,
             texts: [],
             positions: [],
-        text_scales: [],
+            text_scales: [],
             clips: [],
             font,
             font_size: fs,
@@ -1825,7 +1881,11 @@ pub fn emit_lottie(
         let stroke_scale = det.abs().sqrt()
         tracks[idx].stroke_colors.push(stroke_c)
         tracks[idx].stroke_widths.push(
-          if stroke_present { n.stroke_width * stroke_scale } else { 0.0 },
+          if stroke_present {
+            n.stroke_width * stroke_scale
+          } else {
+            0.0
+          },
         )
         tracks[idx].outline_beziers.push(lottie_placeholder_bezier())
         tracks[idx].trims.push(n.trim)
@@ -1859,19 +1919,39 @@ pub fn emit_lottie(
           )
           tr.opacity.push(0.0)
           tr.fills.push(
-            if tr.fills.is_empty() { clear } else { tr.fills[tr.fills.length() - 1] },
+            if tr.fills.is_empty() {
+              clear
+            } else {
+              tr.fills[tr.fills.length() - 1]
+            },
           )
           tr.paints.push(
-            if tr.paints.is_empty() { Solid(clear) } else { tr.paints[tr.paints.length() - 1] },
+            if tr.paints.is_empty() {
+              Solid(clear)
+            } else {
+              tr.paints[tr.paints.length() - 1]
+            },
           )
           tr.sizes.push(
-            if tr.sizes.is_empty() { (0.0, 0.0) } else { tr.sizes[tr.sizes.length() - 1] },
+            if tr.sizes.is_empty() {
+              (0.0, 0.0)
+            } else {
+              tr.sizes[tr.sizes.length() - 1]
+            },
           )
           tr.worlds.push(
-            if tr.worlds.is_empty() { identity } else { tr.worlds[tr.worlds.length() - 1] },
+            if tr.worlds.is_empty() {
+              identity
+            } else {
+              tr.worlds[tr.worlds.length() - 1]
+            },
           )
           tr.texts.push(
-            if tr.texts.is_empty() { "" } else { tr.texts[tr.texts.length() - 1] },
+            if tr.texts.is_empty() {
+              ""
+            } else {
+              tr.texts[tr.texts.length() - 1]
+            },
           )
           tr.positions.push(
             if tr.positions.is_empty() {
@@ -1890,7 +1970,9 @@ pub fn emit_lottie(
           tr.clips.push(None)
           tr.stroke_colors.push(clear)
           tr.stroke_widths.push(0.0)
-          tr.outline_beziers.push("{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}")
+          tr.outline_beziers.push(
+            "{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}",
+          )
           tr.trims.push((0.0, 1.0))
           tr.dashes.push([])
           tr.dash_phases.push(0.0)
@@ -1965,9 +2047,11 @@ pub fn emit_lottie(
         "{\"a\":0,\"k\":[0,0,0]}"
       } else {
         let first = tr.positions[0]
-        if tr.positions.iter().all(p =>
-          (p.0 - first.0).abs() < 1.0e-6 && (p.1 - first.1).abs() < 1.0e-6
-        ) {
+        if tr.positions
+          .iter()
+          .all(p => {
+            (p.0 - first.0).abs() < 1.0e-6 && (p.1 - first.1).abs() < 1.0e-6
+          }) {
           "{\"a\":0,\"k\":[\{jnum(first.0)},\{jnum(first.1)},0]}"
         } else {
           "{\"a\":1,\"k\":[\{p_keys.join(",")}]}"
@@ -1997,7 +2081,11 @@ pub fn emit_lottie(
     )
     let has_stroke = tr.stroke_widths.iter().any(w => w > 0.0)
     let stroke_shape = if has_stroke {
-      let color = if tr.stroke_colors.is_empty() { tr.stroke } else { tr.stroke_colors[0] }
+      let color = if tr.stroke_colors.is_empty() {
+        tr.stroke
+      } else {
+        tr.stroke_colors[0]
+      }
       ",{\"ty\":\"st\",\"c\":\{lottie_color_prop(if tr.stroke_colors.is_empty() { [color] } else { tr.stroke_colors })},\"o\":{\"a\":0,\"k\":100},\"w\":\{lottie_scalar_prop(tr.stroke_widths)},\"lc\":\{lottie_cap_code(tr.stroke_caps, tr.stroke_widths)},\"lj\":2,\"nm\":\"Stroke\"\{lottie_dash_entries(tr.dashes, tr.dash_phases)}}"
     } else {
       ""
@@ -2043,9 +2131,9 @@ pub fn emit_lottie(
         tr.shadow_offsets
       }
       let (gdx, gdy) = offs[0]
-      let p_glow = if offs.iter().all(o =>
-        (o.0 - gdx).abs() < 1.0e-6 && (o.1 - gdy).abs() < 1.0e-6
-      ) {
+      let p_glow = if offs
+        .iter()
+        .all(o => (o.0 - gdx).abs() < 1.0e-6 && (o.1 - gdy).abs() < 1.0e-6) {
         "{\"a\":0,\"k\":[\{jnum(gdx)},\{jnum(gdy)},0]}"
       } else {
         let keys = []
@@ -2133,7 +2221,7 @@ pub fn emit_lottie(
 ///|
 /// Composition-time draw op for vector emit (mirrors film blend_ops).
 pub(all) struct CompDrawOp {
-  index : Int
+  index : Int32
   alpha : Double
   dx : Double
   dy : Double
@@ -2157,36 +2245,66 @@ pub fn Composition::vector_draw_ops(
   let p = view.progress
   match (view.outgoing, view.incoming, view.transition) {
     (Some(out_i), Some(in_i), Fade) => {
-      ops.push({ index: out_i, alpha: 1.0, dx: 0.0, dy: 0.0, scale: 1.0,
+      ops.push({
+        index: out_i,
+        alpha: 1.0,
+        dx: 0.0,
+        dy: 0.0,
+        scale: 1.0,
         flip_deg: 0.0,
         flip_rotate_x: false,
         flip_perspective: 1000.0,
-        clip: None })
-      ops.push({ index: in_i, alpha: p, dx: 0.0, dy: 0.0, scale: 1.0,
+        clip: None,
+      })
+      ops.push({
+        index: in_i,
+        alpha: p,
+        dx: 0.0,
+        dy: 0.0,
+        scale: 1.0,
         flip_deg: 0.0,
         flip_rotate_x: false,
         flip_perspective: 1000.0,
-        clip: None })
+        clip: None,
+      })
     }
     (Some(out_i), Some(in_i), Slide(edge)) => {
       let (odx, ody, idx, idy) = vector_slide_shift(edge, p, width, height)
-      ops.push({ index: out_i, alpha: 1.0, dx: odx, dy: ody, scale: 1.0,
+      ops.push({
+        index: out_i,
+        alpha: 1.0,
+        dx: odx,
+        dy: ody,
+        scale: 1.0,
         flip_deg: 0.0,
         flip_rotate_x: false,
         flip_perspective: 1000.0,
-        clip: None })
-      ops.push({ index: in_i, alpha: 1.0, dx: idx, dy: idy, scale: 1.0,
+        clip: None,
+      })
+      ops.push({
+        index: in_i,
+        alpha: 1.0,
+        dx: idx,
+        dy: idy,
+        scale: 1.0,
         flip_deg: 0.0,
         flip_rotate_x: false,
         flip_perspective: 1000.0,
-        clip: None })
+        clip: None,
+      })
     }
     (Some(out_i), Some(in_i), Wipe(edge)) => {
-      ops.push({ index: out_i, alpha: 1.0, dx: 0.0, dy: 0.0, scale: 1.0,
+      ops.push({
+        index: out_i,
+        alpha: 1.0,
+        dx: 0.0,
+        dy: 0.0,
+        scale: 1.0,
         flip_deg: 0.0,
         flip_rotate_x: false,
         flip_perspective: 1000.0,
-        clip: None })
+        clip: None,
+      })
       ops.push({
         index: in_i,
         alpha: 1.0,
@@ -2200,11 +2318,17 @@ pub fn Composition::vector_draw_ops(
       })
     }
     (Some(out_i), Some(in_i), Iris) => {
-      ops.push({ index: out_i, alpha: 1.0, dx: 0.0, dy: 0.0, scale: 1.0,
+      ops.push({
+        index: out_i,
+        alpha: 1.0,
+        dx: 0.0,
+        dy: 0.0,
+        scale: 1.0,
         flip_deg: 0.0,
         flip_rotate_x: false,
         flip_perspective: 1000.0,
-        clip: None })
+        clip: None,
+      })
       ops.push({
         index: in_i,
         alpha: 1.0,
@@ -2218,11 +2342,17 @@ pub fn Composition::vector_draw_ops(
       })
     }
     (Some(out_i), Some(in_i), ClockWipe) => {
-      ops.push({ index: out_i, alpha: 1.0, dx: 0.0, dy: 0.0, scale: 1.0,
+      ops.push({
+        index: out_i,
+        alpha: 1.0,
+        dx: 0.0,
+        dy: 0.0,
+        scale: 1.0,
         flip_deg: 0.0,
         flip_rotate_x: false,
         flip_perspective: 1000.0,
-        clip: None })
+        clip: None,
+      })
       ops.push({
         index: in_i,
         alpha: 1.0,
@@ -2295,11 +2425,17 @@ pub fn Composition::vector_draw_ops(
       }
     }
     (_, Some(in_i), _) =>
-      ops.push({ index: in_i, alpha: 1.0, dx: 0.0, dy: 0.0, scale: 1.0,
+      ops.push({
+        index: in_i,
+        alpha: 1.0,
+        dx: 0.0,
+        dy: 0.0,
+        scale: 1.0,
         flip_deg: 0.0,
         flip_rotate_x: false,
         flip_perspective: 1000.0,
-        clip: None })
+        clip: None,
+      })
     _ => ()
   }
   ops
@@ -2347,7 +2483,8 @@ fn flip_warp_canvas_point(
   width : Double,
   height : Double,
 ) -> (Double, Double) {
-  match flip_project_point(x, y, degrees, rotate_x, perspective, width, height) {
+  match
+    flip_project_point(x, y, degrees, rotate_x, perspective, width, height) {
     Some(p) => p
     None => (x, y)
   }
@@ -2365,20 +2502,20 @@ fn path_after_shot_place_and_flip(
   if op.flip_deg == 0.0 {
     return world
   }
-  world.warp(
-    p =>
-      flip_warp_canvas_point(
-        p.0,
-        p.1,
-        op.flip_deg,
-        op.flip_rotate_x,
-        op.flip_perspective,
-        width,
-        height,
-      ),
-  )
+  world.warp(p => {
+    flip_warp_canvas_point(
+      p.0,
+      p.1,
+      op.flip_deg,
+      op.flip_rotate_x,
+      op.flip_perspective,
+      width,
+      height,
+    )
+  })
 }
 
+///|
 /// Shot placement, then uniform scale around the canvas centre (push-cut).
 fn svg_shot_transform(
   ox : Double,
@@ -2415,6 +2552,7 @@ fn svg_caption(c : VectorCaption, width : Double, height : Double) -> String {
   "<g><rect x=\"\{svg_num(x)}\" y=\"\{svg_num(y)}\" width=\"\{svg_num(w)}\" height=\"20\" rx=\"9\" ry=\"9\" fill=\"rgb(0, 0, 0)\" fill-opacity=\"0.62\"/><text x=\"\{svg_num(cx)}\" y=\"\{svg_num(cy + 4.75)}\" text-anchor=\"middle\" font-family=\"Helvetica, sans-serif\" font-size=\"11\" fill=\"rgb(255, 255, 255)\">\{xml_esc(c.text)}</text></g>"
 }
 
+///|
 /// macOS-style pointer, tip at (x, y), y-down. Matches FilmAppKit `draw_cursor_on_rep`.
 fn svg_cursor(c : VectorCursor) -> String {
   let ring = if c.click {
@@ -2432,20 +2570,24 @@ fn svg_clip_shape(clip : ShotClip) -> String {
   match clip {
     Rect(x, y, w, h) =>
       "<rect x=\"\{svg_num(x)}\" y=\"\{svg_num(y)}\" width=\"\{svg_num(w)}\" height=\"\{svg_num(h)}\"/>"
-    Circle(cx, cy, r) => {
+    Circle(cx, cy, r) =>
       if r <= 0.0 {
         "<rect x=\"0\" y=\"0\" width=\"0\" height=\"0\"/>"
       } else {
         "<circle cx=\"\{svg_num(cx)}\" cy=\"\{svg_num(cy)}\" r=\"\{svg_num(r)}\"/>"
       }
-    }
     Pie(cx, cy, r, progress) => svg_pie_path(cx, cy, r, progress)
   }
 }
 
 ///|
 /// Closed pie from 12 o'clock clockwise; empty when progress <= 0, full disc at 1.
-fn svg_pie_path(cx : Double, cy : Double, r : Double, progress : Double) -> String {
+fn svg_pie_path(
+  cx : Double,
+  cy : Double,
+  r : Double,
+  progress : Double,
+) -> String {
   if r <= 0.0 || progress <= 0.0 {
     return "<rect x=\"0\" y=\"0\" width=\"0\" height=\"0\"/>"
   }
@@ -2542,13 +2684,17 @@ pub fn emit_composition_vector_svg(
             .line_to(sw, sh)
             .line_to(0.0, sh)
             .close()
-          let warped = path_after_shot_place_and_flip(bg_path, shift, op, width, height)
+          let warped = path_after_shot_place_and_flip(
+            bg_path, shift, op, width, height,
+          )
           shot_body.write_string(
             "<path opacity=\"\{svg_num(op.alpha)}\" fill=\"\{color_rgb(shot_bg)}\" fill-opacity=\"\{svg_num(color_alpha(shot_bg))}\" d=\"\{warped.to_svg_d()}\"/>",
           )
         }
         for n in frame.nodes {
-          emit_node_path_flipped(n, notes, shot_body, defs, shift, op, width, height)
+          emit_node_path_flipped(
+            n, notes, shot_body, defs, shift, op, width, height,
+          )
         }
         match op.clip {
           Some(clip) => {
@@ -2637,7 +2783,7 @@ pub fn emit_composition_vector_svg(
     )
   }
   // Merge consecutive identical background colours into one timed rect each.
-  let bg_runs : Array[(Color, Int, Int)] = []
+  let bg_runs : Array[(Color, Int32, Int32)] = []
   if !backgrounds.is_empty() {
     let mut run_c = backgrounds[0]
     let mut run_a = 0
@@ -2701,12 +2847,7 @@ pub fn emit_composition_vector_svg(
 }
 
 ///|
-fn rect_mask_bezier(
-  x : Double,
-  y : Double,
-  w : Double,
-  h : Double,
-) -> String {
+fn rect_mask_bezier(x : Double, y : Double, w : Double, h : Double) -> String {
   // Closed rectangle as Lottie bezier (layer space = canvas space here).
   "{\"c\":true,\"v\":[[\{jnum(x)},\{jnum(y)}],[\{jnum(x + w)},\{jnum(y)}],[\{jnum(x + w)},\{jnum(y + h)}],[\{jnum(x)},\{jnum(y + h)}]],\"i\":[[0,0],[0,0],[0,0],[0,0]],\"o\":[[0,0],[0,0],[0,0],[0,0]]}"
 }
@@ -2726,7 +2867,12 @@ fn circle_mask_bezier(cx : Double, cy : Double, r : Double) -> String {
 
 ///|
 /// Pie mask from 12 o'clock clockwise. Sampled polyline, closed through centre.
-fn pie_mask_bezier(cx : Double, cy : Double, r : Double, progress : Double) -> String {
+fn pie_mask_bezier(
+  cx : Double,
+  cy : Double,
+  r : Double,
+  progress : Double,
+) -> String {
   if r <= 0.0 || progress <= 0.0 {
     return rect_mask_bezier(cx, cy, 0.0, 0.0)
   }
@@ -2742,7 +2888,7 @@ fn pie_mask_bezier(cx : Double, cy : Double, r : Double, progress : Double) -> S
   vs.push("[\{jnum(cx)},\{jnum(cy)}]")
   ins.push("[0,0]")
   outs.push("[0,0]")
-  for i in 0..=steps {
+  for i in 0..<=steps {
     let t = progress * i.to_double() / steps.to_double()
     let ang = t * two_pi
     let x = cx + r * @math.sin(ang)
@@ -2755,11 +2901,7 @@ fn pie_mask_bezier(cx : Double, cy : Double, r : Double, progress : Double) -> S
 }
 
 ///|
-fn shot_clip_mask_bezier(
-  clip : ShotClip,
-  ox : Double,
-  oy : Double,
-) -> String {
+fn shot_clip_mask_bezier(clip : ShotClip, ox : Double, oy : Double) -> String {
   match clip {
     Rect(x, y, w, h) => rect_mask_bezier(x - ox, y - oy, w, h)
     Circle(cx, cy, r) => circle_mask_bezier(cx - ox, cy - oy, r)
@@ -2801,12 +2943,7 @@ fn lottie_mask_prop(
 }
 
 ///|
-fn shot_bg_bezier(
-  x : Double,
-  y : Double,
-  w : Double,
-  h : Double,
-) -> String {
+fn shot_bg_bezier(x : Double, y : Double, w : Double, h : Double) -> String {
   rect_mask_bezier(x, y, w, h)
 }
 
@@ -2814,9 +2951,9 @@ fn shot_bg_bezier(
 fn ensure_shot_bg_track(
   tracks : Array[LottieTrack],
   index : Map[String, Int32],
-  shot : Int,
-  f : Int,
-) -> Int {
+  shot : Int32,
+  f : Int32,
+) -> Int32 {
   let key = "\{shot}.__shot_bg"
   match index.get(key) {
     Some(i) => i
@@ -2837,9 +2974,9 @@ fn ensure_shot_bg_track(
         stroke_widths: [],
         outline_beziers: [],
         trims: [],
-            dashes: [],
-            dash_phases: [],
-            stroke_caps: [],
+        dashes: [],
+        dash_phases: [],
+        stroke_caps: [],
         kind: "path",
         texts: [],
         positions: [],
@@ -2850,11 +2987,13 @@ fn ensure_shot_bg_track(
         font_weight: 400.0,
         shot,
         underlay: true,
-        shadow: { color: clear, opacity: 0.0, radius: 0.0, offset: (0.0, 0.0) },
+        shadow: { color: clear, opacity: 0.0, radius: 0.0, offset: (0.0, 0.0), },
         shadow_offsets: [],
       })
       while tracks[i].beziers.length() < f {
-        tracks[i].beziers.push("{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}")
+        tracks[i].beziers.push(
+          "{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}",
+        )
         tracks[i].opacity.push(0.0)
         tracks[i].fills.push(clear)
         tracks[i].paints.push(Solid(clear))
@@ -2866,7 +3005,9 @@ fn ensure_shot_bg_track(
         tracks[i].clips.push(None)
         tracks[i].stroke_colors.push(clear)
         tracks[i].stroke_widths.push(0.0)
-        tracks[i].outline_beziers.push("{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}")
+        tracks[i].outline_beziers.push(
+          "{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}",
+        )
         tracks[i].trims.push((0.0, 1.0))
         tracks[i].dashes.push([])
         tracks[i].dash_phases.push(0.0)
@@ -2876,13 +3017,17 @@ fn ensure_shot_bg_track(
     }
   }
 }
+
 ///|
 fn cursor_arrow_bezier() -> String {
   "{\"c\":true,\"v\":[[0,0],[0,16],[4.2,12.2],[7.4,18.8],[9.8,17.6],[6.6,11],[11.8,11]],\"i\":[[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0]],\"o\":[[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0]]}"
 }
 
 ///|
-fn lottie_cursor_layer(cursor : Array[VectorCursor], frames_n : Int) -> String? {
+fn lottie_cursor_layer(
+  cursor : Array[VectorCursor],
+  frames_n : Int32,
+) -> String? {
   if cursor.is_empty() || !cursor.iter().any(c => c.visible) {
     return None
   }
@@ -2896,16 +3041,14 @@ fn lottie_cursor_layer(cursor : Array[VectorCursor], frames_n : Int) -> String? 
     let c = if fi < cursor.length() {
       cursor[fi]
     } else {
-      { x: 0.0, y: 0.0, visible: false, click: false }
+      { x: 0.0, y: 0.0, visible: false, click: false, }
     }
     let o = if c.visible { 100.0 } else { 0.0 }
     let ring = if c.visible && c.click { 55.0 } else { 0.0 }
     if fi == 0 ||
       (c.x - prev_p.0).abs() > 1.0e-4 ||
       (c.y - prev_p.1).abs() > 1.0e-4 {
-      p_keys.push(
-        "{\"t\":\{fi},\"s\":[\{jnum(c.x)},\{jnum(c.y)},0],\"h\":1}",
-      )
+      p_keys.push("{\"t\":\{fi},\"s\":[\{jnum(c.x)},\{jnum(c.y)},0],\"h\":1}")
       prev_p = (c.x, c.y)
     }
     if fi == 0 || (o - prev_o).abs() > 1.0e-4 {
@@ -2948,14 +3091,12 @@ fn lottie_cursor_layer(cursor : Array[VectorCursor], frames_n : Int) -> String? 
   )
 }
 
-
-
 ///|
 /// Bottom caption as a rounded pill shape + text layer. Size follows film's
 /// `min(len*6.6+22, width-8)`; opacity holds while the note is active.
 fn lottie_caption_layers(
   captions : Array[VectorCaption],
-  frames_n : Int,
+  frames_n : Int32,
   width : Double,
   height : Double,
 ) -> String? {
@@ -2974,7 +3115,7 @@ fn lottie_caption_layers(
     let c = if fi < captions.length() {
       captions[fi]
     } else {
-      { text: "", visible: false }
+      { text: "", visible: false, }
     }
     let show = c.visible && c.text != ""
     let o = if show { 100.0 } else { 0.0 }
@@ -3109,7 +3250,9 @@ pub fn emit_composition_lottie(
           .line_to(sw, sh)
           .line_to(0.0, sh)
           .close()
-        let warped = path_after_shot_place_and_flip(bg_path, shift, op, width, height)
+        let warped = path_after_shot_place_and_flip(
+          bg_path, shift, op, width, height,
+        )
         tracks[bg_idx].beziers.push(first_contour_bezier(warped))
       } else {
         let (bgx, bgy) = shift.apply(0.0, 0.0)
@@ -3129,7 +3272,9 @@ pub fn emit_composition_lottie(
       tracks[bg_idx].clips.push(op.clip)
       tracks[bg_idx].stroke_colors.push(clear)
       tracks[bg_idx].stroke_widths.push(0.0)
-      tracks[bg_idx].outline_beziers.push("{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}")
+      tracks[bg_idx].outline_beziers.push(
+        "{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}",
+      )
       tracks[bg_idx].trims.push((0.0, 1.0))
       tracks[bg_idx].dashes.push([])
       tracks[bg_idx].dash_phases.push(0.0)
@@ -3164,13 +3309,13 @@ pub fn emit_composition_lottie(
               stroke_widths: [],
               outline_beziers: [],
               trims: [],
-            dashes: [],
-            dash_phases: [],
-            stroke_caps: [],
+              dashes: [],
+              dash_phases: [],
+              stroke_caps: [],
               kind,
               texts: [],
               positions: [],
-        text_scales: [],
+              text_scales: [],
               clips: [],
               font,
               font_size: fs,
@@ -3178,7 +3323,7 @@ pub fn emit_composition_lottie(
               shot: op.index,
               underlay: false,
               shadow: n.shadow,
-            shadow_offsets: [],
+              shadow_offsets: [],
             })
             i
           }
@@ -3261,7 +3406,11 @@ pub fn emit_composition_lottie(
         let dashed = !n.dashes.is_empty()
         let trimmed = n.trim.0 > 1.0e-6 || n.trim.1 < 1.0 - 1.0e-6
         let stroke_present = n.stroke_width > 0.0 && color_alpha(stroke_c) > 0.0
-        let outline_mode = stroke_present && !dashed && !trimmed && op.flip_deg != 0.0 && tracks[idx].kind != "text"
+        let outline_mode = stroke_present &&
+          !dashed &&
+          !trimmed &&
+          op.flip_deg != 0.0 &&
+          tracks[idx].kind != "text"
         if outline_mode {
           let world = Matrix::multiply(shift, n.world)
           let outline = n.path.stroke_outline(n.stroke_width).keyhole()
@@ -3281,7 +3430,11 @@ pub fn emit_composition_lottie(
           let det = baked.a * baked.d - baked.b * baked.c
           let scale = det.abs().sqrt()
           tracks[idx].stroke_widths.push(
-            if stroke_present { n.stroke_width * scale } else { 0.0 },
+            if stroke_present {
+              n.stroke_width * scale
+            } else {
+              0.0
+            },
           )
         }
         tracks[idx].stroke_colors.push(stroke_c)
@@ -3311,19 +3464,39 @@ pub fn emit_composition_lottie(
           )
           tr.opacity.push(0.0)
           tr.fills.push(
-            if tr.fills.is_empty() { clear } else { tr.fills[tr.fills.length() - 1] },
+            if tr.fills.is_empty() {
+              clear
+            } else {
+              tr.fills[tr.fills.length() - 1]
+            },
           )
           tr.paints.push(
-            if tr.paints.is_empty() { Solid(clear) } else { tr.paints[tr.paints.length() - 1] },
+            if tr.paints.is_empty() {
+              Solid(clear)
+            } else {
+              tr.paints[tr.paints.length() - 1]
+            },
           )
           tr.sizes.push(
-            if tr.sizes.is_empty() { (0.0, 0.0) } else { tr.sizes[tr.sizes.length() - 1] },
+            if tr.sizes.is_empty() {
+              (0.0, 0.0)
+            } else {
+              tr.sizes[tr.sizes.length() - 1]
+            },
           )
           tr.worlds.push(
-            if tr.worlds.is_empty() { identity } else { tr.worlds[tr.worlds.length() - 1] },
+            if tr.worlds.is_empty() {
+              identity
+            } else {
+              tr.worlds[tr.worlds.length() - 1]
+            },
           )
           tr.texts.push(
-            if tr.texts.is_empty() { "" } else { tr.texts[tr.texts.length() - 1] },
+            if tr.texts.is_empty() {
+              ""
+            } else {
+              tr.texts[tr.texts.length() - 1]
+            },
           )
           tr.positions.push(
             if tr.positions.is_empty() {
@@ -3342,7 +3515,9 @@ pub fn emit_composition_lottie(
           tr.clips.push(None)
           tr.stroke_colors.push(clear)
           tr.stroke_widths.push(0.0)
-          tr.outline_beziers.push("{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}")
+          tr.outline_beziers.push(
+            "{\"c\":true,\"v\":[[0,0]],\"i\":[[0,0]],\"o\":[[0,0]]}",
+          )
           tr.trims.push((0.0, 1.0))
           tr.dashes.push([])
           tr.dash_phases.push(0.0)
@@ -3369,7 +3544,7 @@ pub fn emit_composition_lottie(
   let layers = []
   let ntracks = tracks.length()
   // Bottom-to-top: earlier shots, and each shot's background before its nodes.
-  let order : Array[Int] = []
+  let order : Array[Int32] = []
   for i in 0..<ntracks {
     order.push(i)
   }
@@ -3413,13 +3588,8 @@ pub fn emit_composition_lottie(
     } else {
       (0.0, 0.0)
     }
-    let mask = match lottie_mask_prop(
-      tr.clips,
-      width,
-      height,
-      ox=mask_ox,
-      oy=mask_oy,
-    ) {
+    let mask = match
+      lottie_mask_prop(tr.clips, width, height, ox=mask_ox, oy=mask_oy) {
       Some(m) => ",\"hasMask\":true,\"masksProperties\":\{m}"
       None => ""
     }
@@ -3469,9 +3639,11 @@ pub fn emit_composition_lottie(
         "{\"a\":0,\"k\":[0,0,0]}"
       } else {
         let first = tr.positions[0]
-        if tr.positions.iter().all(p =>
-          (p.0 - first.0).abs() < 1.0e-6 && (p.1 - first.1).abs() < 1.0e-6
-        ) {
+        if tr.positions
+          .iter()
+          .all(p => {
+            (p.0 - first.0).abs() < 1.0e-6 && (p.1 - first.1).abs() < 1.0e-6
+          }) {
           "{\"a\":0,\"k\":[\{jnum(first.0)},\{jnum(first.1)},0]}"
         } else {
           "{\"a\":1,\"k\":[\{p_keys.join(",")}]}"
@@ -3487,9 +3659,11 @@ pub fn emit_composition_lottie(
         "{\"a\":0,\"k\":[100,100,100]}"
       } else {
         let first = tr.text_scales[0]
-        if tr.text_scales.iter().all(sc =>
-          (sc.0 - first.0).abs() < 1.0e-6 && (sc.1 - first.1).abs() < 1.0e-6
-        ) {
+        if tr.text_scales
+          .iter()
+          .all(sc => {
+            (sc.0 - first.0).abs() < 1.0e-6 && (sc.1 - first.1).abs() < 1.0e-6
+          }) {
           "{\"a\":0,\"k\":[\{jnum(first.0 * 100.0)},\{jnum(first.1 * 100.0)},100]}"
         } else {
           "{\"a\":1,\"k\":[\{s_keys.join(",")}]}"
@@ -3512,7 +3686,11 @@ pub fn emit_composition_lottie(
     let tr_shape = "{\"ty\":\"tr\",\"p\":{\"a\":0,\"k\":[0,0]},\"a\":{\"a\":0,\"k\":[0,0]},\"s\":{\"a\":0,\"k\":[100,100]},\"r\":{\"a\":0,\"k\":0},\"o\":{\"a\":0,\"k\":100},\"sk\":{\"a\":0,\"k\":0},\"sa\":{\"a\":0,\"k\":0},\"nm\":\"Transform\"}"
     let has_stroke = tr.stroke_widths.iter().any(w => w > 0.0)
     let stroke_shape = if has_stroke {
-      let color = if tr.stroke_colors.is_empty() { tr.stroke } else { tr.stroke_colors[0] }
+      let color = if tr.stroke_colors.is_empty() {
+        tr.stroke
+      } else {
+        tr.stroke_colors[0]
+      }
       ",{\"ty\":\"st\",\"c\":\{lottie_color_prop(if tr.stroke_colors.is_empty() { [color] } else { tr.stroke_colors })},\"o\":{\"a\":0,\"k\":100},\"w\":\{lottie_scalar_prop(tr.stroke_widths)},\"lc\":\{lottie_cap_code(tr.stroke_caps, tr.stroke_widths)},\"lj\":2,\"nm\":\"Stroke\"\{lottie_dash_entries(tr.dashes, tr.dash_phases)}}"
     } else {
       ""
@@ -3522,7 +3700,11 @@ pub fn emit_composition_lottie(
     let outline_group = if has_outline {
       let outline_ks = lottie_shape_prop(tr.outline_beziers)
       let outline_fill = lottie_color_prop(
-        if tr.stroke_colors.is_empty() { [tr.stroke] } else { tr.stroke_colors },
+        if tr.stroke_colors.is_empty() {
+          [tr.stroke]
+        } else {
+          tr.stroke_colors
+        },
       )
       ",{\"ty\":\"gr\",\"it\":[{\"ty\":\"sh\",\"ks\":\{outline_ks},\"nm\":\"StrokeOutline\"},{\"ty\":\"fl\",\"c\":\{outline_fill},\"o\":{\"a\":0,\"k\":100},\"r\":1,\"nm\":\"StrokeOutlineFill\"},\{tr_shape}],\"nm\":\"StrokeOutline\"}"
     } else {

@@ -110,15 +110,7 @@ fn interpolate_until(
 fn pts_to_segment(pts : Array[(Double, Double)]) -> Segment {
   match pts.length() {
     2 => Line(pts[1].0, pts[1].1)
-    4 =>
-      Cubic(
-        pts[1].0,
-        pts[1].1,
-        pts[2].0,
-        pts[2].1,
-        pts[3].0,
-        pts[3].1,
-      )
+    4 => Cubic(pts[1].0, pts[1].1, pts[2].0, pts[2].1, pts[3].0, pts[3].1)
     3 => {
       // Treat quadratic controls as a cubic (same as Path::quad_to).
       let p0 = pts[0]
@@ -197,7 +189,11 @@ pub fn Path::warp(
     None => {
       let (x1, y1, x2, y2) = self.bounds()
       let longer = if x2 - x1 > y2 - y1 { x2 - x1 } else { y2 - y1 }
-      if longer <= 0.0 { 1.0 } else { longer * 0.01 }
+      if longer <= 0.0 {
+        1.0
+      } else {
+        longer * 0.01
+      }
     }
   }
   let contours = self.contours.map(c => {
@@ -264,7 +260,6 @@ pub fn Path::to_svg_d(self : Path, precision~ : Int32 = 3) -> String {
   out.to_string()
 }
 
-
 ///|
 /// Small SVG that shows `Path::interpolate` at several `t` and a `Path::warp`
 /// sine remap — for film/recording smoke checks, not a scene.
@@ -280,9 +275,7 @@ pub fn morph_warp_demo_svg() -> String {
   out.write_string(
     "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 280\" width=\"640\" height=\"280\">",
   )
-  out.write_string(
-    "<title>mbt-motion Path::interpolate + Path::warp</title>",
-  )
+  out.write_string("<title>mbt-motion Path::interpolate + Path::warp</title>")
   out.write_string("<rect width=\"100%\" height=\"100%\" fill=\"#0f1115\"/>")
   out.write_string(
     "<text x=\"24\" y=\"36\" fill=\"#e8eaed\" font-family=\"ui-sans-serif,system-ui\" font-size=\"18\">Path::interpolate (oval → round_rect) · Path::warp (sine)</text>",

@@ -5,7 +5,7 @@ test "prove reports a counterexample when a node is not always drawn" {
   let trace = Trace::new(ex.scene, events=ex.script)
   let stage = trace.stage()
   let checks : Array[NamedCheck] = [
-    { label: "stage", severity: Error, holds: Frame(on_stage("ring", stage)) },
+    { label: "stage", severity: Error, holds: Frame(on_stage("ring", stage)), },
   ]
   let report = prove(trace, ex.cycle, checks)
   inspect(report.outcomes.length(), content="1")
@@ -18,12 +18,12 @@ test "a warning failure does not clear ok by itself only error does" {
   let trace = Trace::new(ex.scene, events=ex.script)
   let always = (_ : @MotionCore.Frame) => false
   let report = prove(trace, 1.0, [
-    { label: "never", severity: Warning, holds: Frame(always) },
+    { label: "never", severity: Warning, holds: Frame(always), },
   ])
   inspect(report.fail, content="1")
   inspect(report.ok, content="true")
   let report2 = prove(trace, 1.0, [
-    { label: "never", severity: Error, holds: Frame(always) },
+    { label: "never", severity: Error, holds: Frame(always), },
   ])
   inspect(report2.ok, content="false")
   match report2.outcomes[0] {
@@ -50,7 +50,11 @@ test "variants multiply checks by input settings" {
   let (scene, _) = @MotionExamples.toggle()
   let trace = Trace::new(scene, events=@MotionExamples.toggle_script)
   let report = prove_variants(trace, 0.5, [
-    { label: "knob drawn", severity: Warning, holds: Frame(drawn("switch.knob")) },
+    {
+      label: "knob drawn",
+      severity: Warning,
+      holds: Frame(drawn("switch.knob")),
+    },
   ])
   assert_true(report.outcomes.length() >= 4)
 }

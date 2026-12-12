@@ -150,7 +150,6 @@ fn facts(args : Array[String]) -> Unit {
   }
 }
 
-
 ///|
 fn example_arg(args : Array[String]) -> (@MotionExamples.Example?, Double?) {
   let mut name = ""
