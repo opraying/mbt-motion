@@ -114,10 +114,10 @@ mbt-motion has two faces that share one core (curve maths, the Hermite fitter, t
 | `MotionLower/`                | Scene and events → Core Animation keyframe plans and live ops; Hermite fitting (`native+js`)                                                                                                              |
 | `MotionUi/`                   | Face B: `Change`, `Mode::{FromPresentation, Residual}`, `lower_change`, `Backend` trait, `SamplerBackend` (`native+js`)                                                                                   |
 | `MotionWidget/`               | Playback `Controller` for embedded scenes (play, pause, seek, bindings, fit, Reduce Motion policy) (`native+js`)                                                                                          |
-| `examples/`, `cmd/`, `bench/` | `MotionExamples`, `MotionCli`, `MotionPreview`, `MotionVerify`, `MotionBench`, `MotionCaBench`                                                                                                         |
-| `MotionCa/`                   | Core Animation & Metal backend: `Stage` (face A) and `CABackend` (face B)                                                                                                                                 |
-| `MotionWaapi/`                | Web Animations API backend (`WaapiBackend`) over `opraying/js/Animation` (`js`)                                                                                                                           |
-| `Internal/`                   | Internal tools: `Film` (recordings), `EmitVector` (SVG/Lottie export), `Spike` (Core Animation spikes)                                                                                                  |
+| `examples/`, `cmd/`               | `MotionExamples`, `MotionCli`, `MotionPreview`, `MotionVerify` (benchmarks moved to `mbt-platforms/benchmarks/`)                                                                                     |
+| `MotionCa/`                   | Core Animation & Metal backend: `Stage` (face A) and `CABackend` (face B)                                                                                                                               |
+| `MotionWaapi/`                | Web Animations API backend (`WaapiBackend`) over `opraying/js/Animation` (`js`)                                                                                                                         |
+| `Internal/`                   | Internal tools: `Film` (recordings), `EmitVector` (SVG/Lottie export) (spikes moved to `mbt-platforms/spikes/motion/`)                                                                                    |
 
 Host bridges (`UiMotionAppKit`, `UiMotionUIKit`, `UiMotionDom`, `UiMotionSampler`) and the embedded-scene view (`MotionView` / `MotionHost`) live in [opraying/ui-native](https://github.com/opraying/mbt-ui-native).
 

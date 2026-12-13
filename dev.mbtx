@@ -36,15 +36,14 @@ let vendor_repos : Array[(String, String, String)] = [
 ///|
 let native_pkgs : Array[String] = [
   "MotionCore", "MotionCurve", "Motion", "MotionSvg", "examples/MotionExamples",
-  "MotionLower", "MotionUi", "MotionWidget", "MotionQuery", "cmd/MotionCli", "bench/MotionBench",
-  "MotionCa", "cmd/MotionVerify", "cmd/MotionPreview", "bench/MotionCaBench",
-  "Internal/Spike/MotionSpike",
+  "MotionLower", "MotionUi", "MotionWidget", "MotionQuery", "cmd/MotionCli",
+  "MotionCa", "cmd/MotionVerify", "cmd/MotionPreview",
 ]
 
 ///|
 let pure_pkgs : Array[String] = [
   "MotionCore", "MotionCurve", "Motion", "MotionSvg", "examples/MotionExamples",
-  "MotionLower", "MotionUi", "MotionWidget", "MotionQuery", "cmd/MotionCli", "bench/MotionBench",
+  "MotionLower", "MotionUi", "MotionWidget", "MotionQuery", "cmd/MotionCli",
 ]
 
 ///|
@@ -57,7 +56,10 @@ let demo_exe : String = "_build/native/release/build/opraying/motion/cmd/MotionV
 let preview_exe : String = "_build/native/release/build/opraying/motion/cmd/MotionPreview/MotionPreview.exe"
 
 ///|
-let bench_exe : String = "_build/native/release/build/opraying/motion/bench/MotionCaBench/MotionCaBench.exe"
+let benchmarks_dir : String = "../../mbt-platforms/benchmarks"
+
+///|
+let bench_exe : String = "../../mbt-platforms/benchmarks/_build/native/release/build/MotionCaBench/MotionCaBench.exe"
 
 ///|
 let preview_state : String = "_build/preview-state.txt"
@@ -732,12 +734,33 @@ async fn cmd_verify(args : Array[String]) -> Unit {
 /// (CARenderer frames, nothing on screen); `--visible` shows a window and
 /// records it with ScreenCaptureKit (needs Screen Recording permission).
 async fn cmd_bench(args : Array[String]) -> Unit {
+  if !@fs.exists("\{benchmarks_dir}/moon.mod") {
+    fail(
+      "benchmarks moved to mbt-platforms/benchmarks (not found at \{benchmarks_dir})",
+    )
+    return
+  }
   ensure_vendor()
   run_cmd(
     "moon",
-    ["build", "--target", "native", "--release", "bench/MotionCaBench"],
+    [
+      "-C", benchmarks_dir, "build", "--target", "native", "--release", "MotionCaBench",
+    ],
     extra_env=mac_env(),
   )
+  let resolved_bench_exe = match @env.get_env_var("MOON_WORK") {
+    Some(mw) if !mw.is_empty() && mw != "off" => {
+      let idx = mw.rev_find("/")
+      match idx {
+        Some(pos) => {
+          let ws_root = mw[:pos].to_string()
+          "\{ws_root}/_build/native/release/build/opraying/benchmarks/MotionCaBench/MotionCaBench.exe"
+        }
+        None => bench_exe
+      }
+    }
+    _ => bench_exe
+  }
   @fs.mkdir("_build/bench", recursive=true, allow_existing=true)
   let mut example = "like-button"
   let pass = []
@@ -772,7 +795,7 @@ async fn cmd_bench(args : Array[String]) -> Unit {
         run_args.push("--no-stall")
       }
       let res = @process.run(
-        bench_exe,
+        resolved_bench_exe,
         run_args,
         stdout=Collect,
         stderr=Inherit,
