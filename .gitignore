@@ -12,3 +12,4 @@ Internal/Spike/ShaderStallSpike/ShaderStallSpike
 
 # Machine-local workspace manifests are generated outside the repo (mbt-workspace ws init).
 /moon.work
+scratchpad/
