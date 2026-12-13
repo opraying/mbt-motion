@@ -503,7 +503,7 @@ pub fn node_world_aabb(n : NodeFrame) -> (Double, Double, Double, Double) {
 
 ///|
 fn bitmap_index(bitmaps : Array[VectorBitmap]) -> Map[String, Int32] {
-  let out : Map[String, Int32] = {}
+  let out : Map[String, Int32] = Map([])
   for i, b in bitmaps {
     out[b.key] = i
   }
@@ -1196,7 +1196,7 @@ fn lottie_bezier_vertex_count(bez : String) -> Int32 {
       if ii <= vi + 5 {
         return 0
       }
-      let slice = bez.substring(start=vi + 5, end=ii)
+      let slice = bez[vi + 5:ii].to_owned()
       if slice.length() == 0 {
         return 0
       }
@@ -1207,7 +1207,7 @@ fn lottie_bezier_vertex_count(bez : String) -> Int32 {
           None => break
           Some(j) => {
             count = count + 1
-            rest = rest.substring(start=j + 1)
+            rest = rest[j + 1:].to_owned()
           }
         }
       }
@@ -1229,22 +1229,22 @@ fn parse_lottie_xy_list(body : String) -> Array[(Double, Double)] {
     match rest.find("[") {
       None => break
       Some(a) => {
-        let after = rest.substring(start=a + 1)
+        let after = rest[a + 1:].to_owned()
         match after.find("]") {
           None => break
           Some(rel_b) => {
-            let inner = after.substring(start=0, end=rel_b)
+            let inner = after[0:rel_b]
             match inner.find(",") {
               None => break
               Some(c) => {
-                let xs = inner.substring(start=0, end=c).trim().to_string()
-                let ys = inner.substring(start=c + 1).trim().to_string()
+                let xs = inner[0:c].trim().to_owned()
+                let ys = inner[c + 1:].trim().to_owned()
                 let x = @string.parse_double(xs) catch { _ => continue }
                 let y = @string.parse_double(ys) catch { _ => continue }
                 out.push((x, y))
               }
             }
-            rest = after.substring(start=rel_b + 1)
+            rest = after[rel_b + 1:].to_owned()
           }
         }
       }
@@ -1341,10 +1341,10 @@ fn parse_lottie_bezier_parts(
       bez.rev_find("]}"),
     ) {
     (Some(ci), Some(vi), Some(ii), Some(oi), Some(end)) => {
-      let closed = bez.substring(start=ci, end=ci + 10).contains("true")
-      let v = parse_lottie_xy_list(bez.substring(start=vi + 5, end=ii))
-      let inn = parse_lottie_xy_list(bez.substring(start=ii + 7, end=oi))
-      let out = parse_lottie_xy_list(bez.substring(start=oi + 7, end~))
+      let closed = bez[ci:ci + 10].contains("true")
+      let v = parse_lottie_xy_list(bez[vi + 5:ii].to_owned())
+      let inn = parse_lottie_xy_list(bez[ii + 7:oi].to_owned())
+      let out = parse_lottie_xy_list(bez[oi + 7:end].to_owned())
       if v.length() == 0 ||
         v.length() != inn.length() ||
         v.length() != out.length() {
@@ -1463,10 +1463,11 @@ fn pad_lottie_bezier(bez : String, target : Int32) -> String {
 fn bezier_closed_flag(bez : String) -> Bool {
   match bez.find("\"c\":") {
     Some(ci) => {
-      let tail = bez.substring(
-        start=ci,
-        end=if ci + 12 < bez.length() { ci + 12 } else { bez.length() },
-      )
+      let tail = bez[ci:if ci + 12 < bez.length() {
+          ci + 12
+        } else {
+          bez.length()
+        }]
       tail.contains("true")
     }
     None => false
@@ -1487,17 +1488,14 @@ fn bezier_all_origin(bez : String) -> Bool {
 fn set_bezier_closed(bez : String, closed : Bool) -> String {
   match bez.find("\"c\":") {
     Some(ci) => {
-      let is_true = bez
-        .substring(
-          start=ci,
-          end=if ci + 12 < bez.length() { ci + 12 } else { bez.length() },
-        )
-        .contains("true")
+      let is_true = bez[ci:if ci + 12 < bez.length() {
+        ci + 12
+      } else {
+        bez.length()
+      }].contains("true")
       let old_len = if is_true { 8 } else { 9 } // "c":true vs "c":false
       let want = if closed { "\"c\":true" } else { "\"c\":false" }
-      bez.substring(start=0, end=ci) +
-      want +
-      bez.substring(start=ci + old_len, end=bez.length())
+      bez[0:ci].to_owned() + want + bez[ci + old_len:bez.length()].to_owned()
     }
     None => bez
   }
@@ -1687,7 +1685,6 @@ priv struct LottieTrack {
   sizes : Array[(Double, Double)]
   worlds : Array[Matrix]
   stroke : Color
-  stroke_width : Double
   /// Per-sample stroke colour (tinted).
   stroke_colors : Array[Color]
   /// Per-sample screen-space stroke width; 0 when this sample uses an outline fill.
@@ -1711,7 +1708,6 @@ priv struct LottieTrack {
   clips : Array[ShotClip?]
   font : String
   font_size : Double
-  font_weight : Double
   /// Shot index for composition stacking; 0 for solo exports.
   shot : Int32
   /// True for the per-shot background rectangle (below that shot's nodes).
@@ -1789,9 +1785,9 @@ pub fn emit_lottie(
         None => {
           let i = tracks.length()
           index[n.key] = i
-          let (kind, font, fs, fw) = match n.kind {
-            Text(style) => ("text", style.font, style.size, style.weight)
-            _ => ("path", "", 0.0, 400.0)
+          let (kind, font, fs) = match n.kind {
+            Text(style) => ("text", style.font, style.size)
+            _ => ("path", "", 0.0)
           }
           tracks.push({
             key: n.key,
@@ -1802,7 +1798,6 @@ pub fn emit_lottie(
             sizes: [],
             worlds: [],
             stroke: tinted(n.stroke, n.tint),
-            stroke_width: n.stroke_width,
             stroke_colors: [],
             stroke_widths: [],
             outline_beziers: [],
@@ -1817,7 +1812,6 @@ pub fn emit_lottie(
             clips: [],
             font,
             font_size: fs,
-            font_weight: fw,
             shot: 0,
             underlay: false,
             shadow: n.shadow,
@@ -2969,7 +2963,6 @@ fn ensure_shot_bg_track(
         sizes: [],
         worlds: [],
         stroke: clear,
-        stroke_width: 0.0,
         stroke_colors: [],
         stroke_widths: [],
         outline_beziers: [],
@@ -2984,7 +2977,6 @@ fn ensure_shot_bg_track(
         clips: [],
         font: "",
         font_size: 0.0,
-        font_weight: 400.0,
         shot,
         underlay: true,
         shadow: { color: clear, opacity: 0.0, radius: 0.0, offset: (0.0, 0.0), },
@@ -3291,9 +3283,9 @@ pub fn emit_composition_lottie(
           None => {
             let i = tracks.length()
             index[key] = i
-            let (kind, font, fs, fw) = match n.kind {
-              Text(style) => ("text", style.font, style.size, style.weight)
-              _ => ("path", "", 0.0, 400.0)
+            let (kind, font, fs) = match n.kind {
+              Text(style) => ("text", style.font, style.size)
+              _ => ("path", "", 0.0)
             }
             tracks.push({
               key,
@@ -3304,7 +3296,6 @@ pub fn emit_composition_lottie(
               sizes: [],
               worlds: [],
               stroke: tinted(n.stroke, n.tint),
-              stroke_width: n.stroke_width,
               stroke_colors: [],
               stroke_widths: [],
               outline_beziers: [],
@@ -3319,7 +3310,6 @@ pub fn emit_composition_lottie(
               clips: [],
               font,
               font_size: fs,
-              font_weight: fw,
               shot: op.index,
               underlay: false,
               shadow: n.shadow,

@@ -253,14 +253,14 @@ pub fn Composition::shot_time(
       let start = self.starts()[index]
       let wall = t - start
       let wall_dur = shot.wall_duration()
-      let local = if wall < 0.0 {
+      let local_t = if wall < 0.0 {
         0.0
       } else if wall > wall_dur {
         wall_dur
       } else {
         wall
       }
-      let content = local * shot.rate()
+      let content = local_t * shot.rate()
       if content < 0.0 {
         0.0
       } else if content > dur {
