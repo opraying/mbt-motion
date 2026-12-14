@@ -30,6 +30,11 @@ pub struct CABackend {
   priv serial : Ref[Int32]
   priv additive_keys : Map[(Int32, String), Array[String]]
   priv retires : Map[Int32, PendingRetire]
+  /// Runs a callback after a delay in seconds (an `NSTimer` on the main run
+  /// loop). Arms the retire deadline so `finalize` runs even when the
+  /// transaction's completion block never fires (window off screen, layer
+  /// removed) and no later `apply` / `retire` drives the scavenger.
+  priv mut schedule_after : ((Double, () -> Unit) -> Unit)?
 }
 
 ///|
@@ -51,6 +56,41 @@ pub fn CABackend::new(
     serial: { val: 1, },
     additive_keys: Map([]),
     retires: Map([]),
+    schedule_after: None,
+  }
+}
+
+///|
+/// Install the delayed-callback hook (`(delay_sec, cb)`) that guarantees a
+/// retire's `finalize` by its deadline; `None` relies on Core Animation's
+/// completion block and the scavenger run by later `apply` / `retire`.
+pub fn CABackend::set_scheduler(
+  self : CABackend,
+  schedule_after : ((Double, () -> Unit) -> Unit)?,
+) -> Unit {
+  self.schedule_after = schedule_after
+}
+
+///|
+/// Number of retires still waiting for their exit animation to finish.
+pub fn CABackend::pending_retire_count(self : CABackend) -> Int32 {
+  self.retires.length()
+}
+
+///|
+/// Finalize every pending retire now (for example before tearing a window
+/// down, or in tests whose layer clock is frozen).
+pub fn CABackend::finish_retires(self : CABackend) -> Unit {
+  let pending : Array[PendingRetire] = []
+  for _, entry in self.retires {
+    pending.push(entry)
+  }
+  self.retires.clear()
+  for entry in pending {
+    if !entry.fired.val {
+      entry.fired.val = true
+      (entry.finalize)()
+    }
   }
 }
 
@@ -467,6 +507,13 @@ pub fn CABackend::retire(
     self.emit_change(node, ch, true)
   }
   @QuartzCore.CATransaction::commit()
+  match (self.clock_origin, self.schedule_after) {
+    (None, Some(after)) =>
+      after(deadline - @QuartzCore.ca_current_media_time() + 0.05, fn() {
+        self.scavenge_expired_retires()
+      })
+    _ => ()
+  }
   true
 }
 

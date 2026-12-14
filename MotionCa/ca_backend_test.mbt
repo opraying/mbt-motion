@@ -222,3 +222,56 @@ test "CABackend centered_anchor=true converts UIKit (0.5, 0.5) presentation posi
   assert_true((pw - 100.0).abs() < 0.5, msg="pw=\{pw}")
   assert_true((ph - 40.0).abs() < 0.5, msg="ph=\{ph}")
 }
+
+///|
+test "CABackend retire: scheduler arms the deadline, finish_retires finalizes once, cancel drops it" {
+  let (window, clock) = make_offscreen_frozen_host()
+  defer window.close()
+  let layer = @QuartzCore.CALayer::new()
+  layer.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, 40.0, 20.0))
+  clock.add_sublayer(layer)
+  let backend = @MotionCa.CABackend::new(fn(id, _ch) {
+    if id == 1 || id == 2 {
+      Some(layer)
+    } else {
+      None
+    }
+  })
+  let delays : Array[Double] = []
+  let timers : Array[() -> Unit] = []
+  backend.set_scheduler(
+    Some(fn(delay, cb) {
+      delays.push(delay)
+      timers.push(cb)
+    }),
+  )
+  let fade = [
+    @MotionUi.Change::new(
+      Opacity,
+      from=Scalar(1.0),
+      to=Scalar(0.0),
+      curve=@MotionCurve.Curve::soft(seconds=0.2),
+    ),
+  ]
+  let finalized = Ref(0)
+  assert_true(backend.retire(1, fade[:], fn() { finalized.val += 1 }))
+  assert_eq(backend.pending_retire_count(), 1)
+  // The deadline timer is armed past the exit (total + slack).
+  assert_eq(delays.length(), 1)
+  assert_true(delays[0] > 0.2 && delays[0] < 1.0)
+  // A timer that fires before the deadline leaves the retire pending.
+  timers[0]()
+  assert_eq(backend.pending_retire_count(), 1)
+  backend.finish_retires()
+  assert_eq(finalized.val, 1)
+  assert_eq(backend.pending_retire_count(), 0)
+  backend.finish_retires()
+  assert_eq(finalized.val, 1)
+  // Cancel drops a pending retire without finalizing (the caller tears down).
+  let cancelled = Ref(0)
+  assert_true(backend.retire(2, fade[:], fn() { cancelled.val += 1 }))
+  backend.cancel(2)
+  backend.finish_retires()
+  assert_eq(cancelled.val, 0)
+  assert_eq(backend.pending_retire_count(), 0)
+}
