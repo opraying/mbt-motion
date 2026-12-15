@@ -128,6 +128,25 @@ fn spring_sample_max_delta(
         dh
       }
     }
+    (Affine(m0), Affine(m1)) => {
+      // Linear matrix entries (`a..d`) use `step_of(AffineTransform) == 0.02`;
+      // pixel translation entries (`e, f`) use `2.0px` scale (0.01x relative).
+      let da = (m1.a - m0.a).abs()
+      let db = (m1.b - m0.b).abs()
+      let dc = (m1.c - m0.c).abs()
+      let dd = (m1.d - m0.d).abs()
+      let de = (m1.e - m0.e).abs() * 0.01
+      let df = (m1.f - m0.f).abs() * 0.01
+      let m01 = if da > db { da } else { db }
+      let m23 = if dc > dd { dc } else { dd }
+      let m45 = if de > df { de } else { df }
+      let m03 = if m01 > m23 { m01 } else { m23 }
+      if m03 > m45 {
+        m03
+      } else {
+        m45
+      }
+    }
     _ => {
       let c0 = a.components()
       let c1 = b.components()
@@ -234,7 +253,7 @@ fn fit_spring_scalar_unit(
     }
   }
 
-  let n = 30
+  let n = 8
   let mut a = 0.0
   let mut fa = 0.0
   for k in 1..<=n {
@@ -273,7 +292,13 @@ fn fit_spring_track(
     | Rgba(_, _, _, _)
     | Shape(Oval(_, _))
     | Affine(_)) {
-    let (ts, ps, tms) = fit_spring_scalar_unit(sp, duration, tol / max_delta)
+    // WAAPI interpolates cubic-bezier segments natively in float/double on the
+    // browser compositor without Core Animation's 1e-3 endpoint snap; floor
+    // relative progress tolerance at 2e-4 (<0.06px on a 300px slide) so large
+    // translations emit ~9-20 smooth Hermite keyframes instead of thousands.
+    let raw_tol_p = tol / max_delta
+    let tol_p = if raw_tol_p < 2.0e-4 { 2.0e-4 } else { raw_tol_p }
+    let (ts, ps, tms) = fit_spring_scalar_unit(sp, duration, tol_p)
     let vs : Array[@MotionLower.Sample] = Array(capacity=ps.length())
     let last_idx = ps.length() - 1
     for i, p in ps {
@@ -308,7 +333,9 @@ fn fit_spring_track(
     }
     (ts, vs, tms)
   }
-  let raw_track : @MotionLower.Track = {
+  // Skip Core Animation's `@MotionLower.subdivide`: WAAPI handles piecewise
+  // cubic-bezier segments natively on the GPU compositor without CA's snap bug.
+  {
     node: 0,
     channel,
     levels: [Span(delay, duration)],
@@ -317,7 +344,6 @@ fn fit_spring_track(
     values,
     timings,
   }
-  @MotionLower.subdivide(raw_track)
 }
 
 ///|

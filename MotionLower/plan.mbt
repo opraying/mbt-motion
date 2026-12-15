@@ -490,10 +490,20 @@ fn spread(a : Sample, b : Sample) -> Double {
     (Shape(RoundRect(w0, h0, r0)), Shape(RoundRect(w1, h1, r1))) =>
       most([d(w0, w1), d(h0, h1), d(r0, r1)])
     (Shape(Oval(w0, h0)), Shape(Oval(w1, h1))) => most([d(w0, w1), d(h0, h1)])
+    (Affine(m0), Affine(m1)) =>
+      // Linear entries (`a..d`) share `step_of(AffineTransform) == 0.02`;
+      // translation entries (`e, f`) are in pixels (`step == 2.0`, 100x scale).
+      most([
+        d(m0.a, m1.a),
+        d(m0.b, m1.b),
+        d(m0.c, m1.c),
+        d(m0.d, m1.d),
+        d(m0.e, m1.e) * 0.01,
+        d(m0.f, m1.f) * 0.01,
+      ])
     (Shape(Curve(_)), Shape(Curve(_)))
     | (Paint(_), Paint(_))
-    | (List(_), List(_))
-    | (Affine(_), Affine(_)) => {
+    | (List(_), List(_)) => {
       let (x, y) = (a.components(), b.components())
       if x.length() == y.length() {
         most(Array::makei(x.length(), i => d(x[i], y[i])))

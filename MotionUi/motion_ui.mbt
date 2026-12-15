@@ -207,6 +207,23 @@ fn sample_max_delta(a : @MotionLower.Sample, b : @MotionLower.Sample) -> Double 
         dh
       }
     }
+    (Affine(m0), Affine(m1)) => {
+      let da = (m1.a - m0.a).abs()
+      let db = (m1.b - m0.b).abs()
+      let dc = (m1.c - m0.c).abs()
+      let dd = (m1.d - m0.d).abs()
+      let de = (m1.e - m0.e).abs() * 0.01
+      let df = (m1.f - m0.f).abs() * 0.01
+      let m01 = if da > db { da } else { db }
+      let m23 = if dc > dd { dc } else { dd }
+      let m45 = if de > df { de } else { df }
+      let m03 = if m01 > m23 { m01 } else { m23 }
+      if m03 > m45 {
+        m03
+      } else {
+        m45
+      }
+    }
     _ => {
       let c0 = a.components()
       let c1 = b.components()

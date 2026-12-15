@@ -175,3 +175,32 @@ test "WaapiBackend headless retire idempotence, presentation_rect, and cancel" {
   backend.cancel(7)
   assert_eq(calls.val, 1)
 }
+
+///|
+test "WAAPI AffineTransform spring with large pixel translation stays compact" {
+  let from_m = @MotionUi.centered_affine(
+    0.0,
+    0.0,
+    tx=-240.0,
+    ty=0.0,
+    sx=0.85,
+    sy=1.0,
+  )
+  let to_m = @MotionUi.centered_affine(0.0, 0.0)
+  let ch = @MotionUi.Change::new(
+    AffineTransform,
+    from=Affine(from_m),
+    to=Affine(to_m),
+    curve=@MotionCurve.Curve::spring(
+      @MotionCore.Spring::new(stiffness=420.0, damping=32.0, mass=1.0),
+    ),
+  )
+  let plans = @MotionWaapi.lower_to_waapi_plans(ch)
+  assert_eq(plans.length(), 1)
+  let plan = plans[0]
+  assert_eq(plan.property, "transform")
+  // Must stay compact (~9-25 Hermite cubic-bezier keyframes), never explode to thousands.
+  assert_true(plan.keyframes.length() >= 3 && plan.keyframes.length() <= 40)
+  assert_eq(plan.keyframes[0].offset, 0.0)
+  assert_eq(plan.keyframes[plan.keyframes.length() - 1].offset, 1.0)
+}
