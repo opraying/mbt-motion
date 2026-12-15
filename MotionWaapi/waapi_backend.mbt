@@ -253,7 +253,20 @@ fn fit_spring_scalar_unit(
     }
   }
 
-  let n = 8
+  // Scale initial segment count by damped oscillation cycles so strongly
+  // underdamped springs (zeta ~ 0.05..0.15) never alias the 5-point check,
+  // while critically/overdamped UI springs stay compact at n = 8.
+  let mut n = 8
+  let m_eff = if sp.mass > 0.0 { sp.mass } else { 1.0 }
+  let disc = 4.0 * sp.stiffness * m_eff - sp.damping * sp.damping
+  if disc > 0.0 {
+    let omega_d = disc.sqrt() / (2.0 * m_eff)
+    let cycles = omega_d * duration / 6.283185307179586
+    let osc_n = (4.0 * cycles).ceil().to_int()
+    if osc_n > n {
+      n = if osc_n > 64 { 64 } else { osc_n }
+    }
+  }
   let mut a = 0.0
   let mut fa = 0.0
   for k in 1..<=n {
