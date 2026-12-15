@@ -63,6 +63,7 @@ pub fn Curve::is_instant(self : Curve) -> Bool {
 }
 
 ///|
+#inline
 pub fn Curve::delay(self : Curve) -> Double {
   match self {
     Instant => 0.0
@@ -120,6 +121,7 @@ pub fn settle(
 
 ///|
 /// Seconds the curve is in motion, without its delay.
+#inline
 pub fn Curve::duration(self : Curve) -> Double {
   match self {
     Instant => 0.0
@@ -131,6 +133,7 @@ pub fn Curve::duration(self : Curve) -> Double {
 
 ///|
 /// Delay plus duration: when the curve has landed.
+#inline
 pub fn Curve::total(self : Curve) -> Double {
   self.delay() + self.duration()
 }
@@ -139,24 +142,39 @@ pub fn Curve::total(self : Curve) -> Double {
 /// Progress `t` seconds after the change: 0 during the delay, exactly 1 from
 /// `total()` on, and in between the eased value (springs may overshoot 1).
 pub fn Curve::progress(self : Curve, t : Double) -> Double {
-  let total = self.total()
-  if t >= total {
-    return 1.0
-  }
-  let active = t - self.delay()
-  if active <= 0.0 {
-    return 0.0
-  }
   match self {
     Instant => 1.0
-    Timing(duration~, ease~, ..) => ease.at(active / duration, duration~)
-    Spring(spring~, play_in~, ..) => {
-      let natural = settle(spring)
-      let scale = match play_in {
-        Some(d) => if d > 0.0 { natural / d } else { return 1.0 }
-        None => 1.0
+    Timing(duration~, ease~, delay~) => {
+      let active = t - delay
+      if active <= 0.0 {
+        return 0.0
       }
-      spring.progress(active * scale)
+      if active >= duration {
+        return 1.0
+      }
+      ease.at(active / duration, duration~)
+    }
+    Spring(spring~, play_in~, delay~) => {
+      let active = t - delay
+      if active <= 0.0 {
+        return 0.0
+      }
+      match play_in {
+        Some(d) => {
+          if !(d > 0.0) || active >= d {
+            return 1.0
+          }
+          let natural = settle(spring)
+          spring.progress(active * (natural / d))
+        }
+        None => {
+          let natural = settle(spring)
+          if active >= natural {
+            return 1.0
+          }
+          spring.progress(active)
+        }
+      }
     }
   }
 }

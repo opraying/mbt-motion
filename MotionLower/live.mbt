@@ -35,49 +35,196 @@ pub struct Native {
   live : Array[(Int32, Channel)]
   replicators : Array[Int32]
   gradients : Array[Int32]
-  priv last : Map[
-    (Int32, Channel),
-    Array[(@MotionCore.Base, Array[@MotionCore.Decay])],
-  ]
+  priv last : Map[Int64, Array[(@MotionCore.Base, Array[@MotionCore.Decay])]]
 }
 
 ///|
-/// Channels a node of `kind` has, as `expected` lists them.
-pub fn channels_of(kind : @MotionCore.Kind, gradient : Bool) -> Array[Channel] {
-  let out : Array[Channel] = [
-    Position,
-    Anchor,
-    Rotation,
-    ScaleX,
-    ScaleY,
-    Opacity,
-    Hidden,
-    Bounds,
-    ShadowColor,
-    ShadowOpacity,
-    ShadowRadius,
-    ShadowOffset,
-  ]
-  match kind {
-    Rect | Ellipse | Path =>
-      out.append([
+#inline
+fn live_channel_tag(ch : Channel) -> Int32 {
+  match ch {
+    Position => 0
+    Anchor => 1
+    Rotation => 2
+    ScaleX => 3
+    ScaleY => 4
+    Opacity => 5
+    Hidden => 6
+    Bounds => 7
+    Outline => 8
+    Fill => 9
+    Gradient => 10
+    Stroke => 11
+    LineWidth => 12
+    StrokeStart => 13
+    StrokeEnd => 14
+    Dashes => 15
+    DashPhase => 16
+    ShadowColor => 17
+    ShadowOpacity => 18
+    ShadowRadius => 19
+    ShadowOffset => 20
+    Words => 21
+    BackgroundColor => 22
+    CornerRadius => 23
+    BorderWidth => 24
+    BorderColor => 25
+    AffineTransform => 26
+  }
+}
+
+///|
+#inline
+fn pack_live_key(node : Int32, ch : Channel) -> Int64 {
+  (node.to_int64() << 8) | live_channel_tag(ch).to_int64()
+}
+
+///|
+priv struct LowerTables {
+  mut channels : FixedArray[Array[Channel]?]?
+  mut props : FixedArray[Array[@MotionCore.Prop]?]?
+}
+
+///|
+let lower_tables : LowerTables = { channels: None, props: None, }
+
+///|
+fn make_channels_entry(idx : Int32) -> Array[Channel] {
+  match idx {
+    1 =>
+      [
+        Position,
+        Anchor,
+        Rotation,
+        ScaleX,
+        ScaleY,
+        Opacity,
+        Hidden,
+        Bounds,
+        ShadowColor,
+        ShadowOpacity,
+        ShadowRadius,
+        ShadowOffset,
         Outline,
-        if gradient {
-          Gradient
-        } else {
-          Fill
-        },
+        Fill,
         Stroke,
         LineWidth,
         StrokeStart,
         StrokeEnd,
         Dashes,
         DashPhase,
-      ])
-    Text(_) => out.append([Fill, Words])
-    _ => ()
+      ]
+    2 =>
+      [
+        Position,
+        Anchor,
+        Rotation,
+        ScaleX,
+        ScaleY,
+        Opacity,
+        Hidden,
+        Bounds,
+        ShadowColor,
+        ShadowOpacity,
+        ShadowRadius,
+        ShadowOffset,
+        Outline,
+        Gradient,
+        Stroke,
+        LineWidth,
+        StrokeStart,
+        StrokeEnd,
+        Dashes,
+        DashPhase,
+      ]
+    3 =>
+      [
+        Position,
+        Anchor,
+        Rotation,
+        ScaleX,
+        ScaleY,
+        Opacity,
+        Hidden,
+        Bounds,
+        ShadowColor,
+        ShadowOpacity,
+        ShadowRadius,
+        ShadowOffset,
+        Fill,
+        Words,
+      ]
+    _ =>
+      [
+        Position,
+        Anchor,
+        Rotation,
+        ScaleX,
+        ScaleY,
+        Opacity,
+        Hidden,
+        Bounds,
+        ShadowColor,
+        ShadowOpacity,
+        ShadowRadius,
+        ShadowOffset,
+      ]
   }
-  out
+}
+
+///|
+/// Channels a node of `kind` has, as `expected` lists them.
+pub fn channels_of(kind : @MotionCore.Kind, gradient : Bool) -> Array[Channel] {
+  let idx = match kind {
+    Rect | Ellipse | Path => if gradient { 2 } else { 1 }
+    Text(_) => 3
+    _ => 0
+  }
+  let arr = match lower_tables.channels {
+    Some(a) => a
+    None => {
+      let a : FixedArray[Array[Channel]?] = FixedArray::make(4, None)
+      lower_tables.channels = Some(a)
+      a
+    }
+  }
+  match arr[idx] {
+    Some(v) => v
+    None => {
+      let v = make_channels_entry(idx)
+      arr[idx] = Some(v)
+      v
+    }
+  }
+}
+
+///|
+fn make_channel_props(idx : Int32) -> Array[@MotionCore.Prop] {
+  match idx {
+    0 => [Position]
+    1 => [Anchor]
+    2 => [Rotation]
+    3 => [ScaleX]
+    4 => [ScaleY]
+    5 => [Opacity]
+    6 => [Visible]
+    7 => [Size]
+    8 => [Size, CornerRadius]
+    9 => [Shape]
+    10 => [Fill]
+    11 => [Stroke]
+    12 => [StrokeWidth]
+    13 => [TrimStart]
+    14 => [TrimEnd]
+    15 => [Dashes]
+    16 => [DashPhase]
+    17 => [ShadowColor]
+    18 => [ShadowOpacity]
+    19 => [ShadowRadius]
+    20 => [ShadowOffset]
+    21 => [Content]
+    22 => [CornerRadius]
+    _ => [Rotation, ScaleX, ScaleY]
+  }
 }
 
 ///|
@@ -86,38 +233,51 @@ pub fn channel_props(
   kind : @MotionCore.Kind,
   channel : Channel,
 ) -> Array[@MotionCore.Prop] {
-  match channel {
-    Position => [Position]
-    Anchor => [Anchor]
-    Rotation => [Rotation]
-    ScaleX => [ScaleX]
-    ScaleY => [ScaleY]
-    Opacity => [Opacity]
-    Hidden => [Visible]
-    Bounds => [Size]
+  let idx = match channel {
+    Position => 0
+    Anchor => 1
+    Rotation => 2
+    ScaleX => 3
+    ScaleY => 4
+    Opacity => 5
+    Hidden => 6
+    Bounds => 7
     Outline =>
       match kind {
-        Rect => [Size, CornerRadius]
-        Ellipse => [Size]
-        _ => [Shape]
+        Rect => 8
+        Ellipse => 7
+        _ => 9
       }
-    Fill | Gradient => [Fill]
-    Stroke => [Stroke]
-    LineWidth => [StrokeWidth]
-    StrokeStart => [TrimStart]
-    StrokeEnd => [TrimEnd]
-    Dashes => [Dashes]
-    DashPhase => [DashPhase]
-    ShadowColor => [ShadowColor]
-    ShadowOpacity => [ShadowOpacity]
-    ShadowRadius => [ShadowRadius]
-    ShadowOffset => [ShadowOffset]
-    Words => [Content]
-    CornerRadius => [CornerRadius]
-    BackgroundColor => [Fill]
-    BorderWidth => [StrokeWidth]
-    BorderColor => [Stroke]
-    AffineTransform => [Rotation, ScaleX, ScaleY]
+    Fill | Gradient | BackgroundColor => 10
+    Stroke | BorderColor => 11
+    LineWidth | BorderWidth => 12
+    StrokeStart => 13
+    StrokeEnd => 14
+    Dashes => 15
+    DashPhase => 16
+    ShadowColor => 17
+    ShadowOpacity => 18
+    ShadowRadius => 19
+    ShadowOffset => 20
+    Words => 21
+    CornerRadius => 22
+    AffineTransform => 23
+  }
+  let arr = match lower_tables.props {
+    Some(a) => a
+    None => {
+      let a : FixedArray[Array[@MotionCore.Prop]?] = FixedArray::make(24, None)
+      lower_tables.props = Some(a)
+      a
+    }
+  }
+  match arr[idx] {
+    Some(v) => v
+    None => {
+      let v = make_channel_props(idx)
+      arr[idx] = Some(v)
+      v
+    }
   }
 }
 
@@ -139,13 +299,20 @@ pub fn Native::new(scene : @MotionCore.Scene) -> Native {
     if copies.contains(id) {
       continue
     }
-    let written_by = (p : @MotionCore.Prop) => {
-      dynamic.contains(@MotionCore.slot(id, p))
-    }
-    let pose = written_by(Rotation) || written_by(ScaleX) || written_by(ScaleY)
-    for channel in channels_of(node.kind, gradients.contains(id)) {
-      let written = channel_props(node.kind, channel).iter().any(written_by) ||
-        (pose && channel is (Rotation | ScaleX | ScaleY))
+    let pose = dynamic.contains(@MotionCore.slot(id, Rotation)) ||
+      dynamic.contains(@MotionCore.slot(id, ScaleX)) ||
+      dynamic.contains(@MotionCore.slot(id, ScaleY))
+    let has_grad = gradients.contains(id)
+    for channel in channels_of(node.kind, has_grad) {
+      let mut written = pose && channel is (Rotation | ScaleX | ScaleY)
+      if !written {
+        for p in channel_props(node.kind, channel) {
+          if dynamic.contains(@MotionCore.slot(id, p)) {
+            written = true
+            break
+          }
+        }
+      }
       if !written {
         continue
       }
@@ -250,24 +417,18 @@ fn decay_anims(
           continue
         }
         let length = spring_tail(spring, x0, v0, 0.1 * tol / size)
-        let (ts, gs, timings) = fit(
-          s => [spring.motion(x0, v0, s - d.at).0],
+        let (ts, gs, timings) = fit_scalar(
+          s => spring.motion(x0, v0, s - d.at).0,
           d.at,
           d.at + length,
           0.5 * tol / size,
         )
+        let values : Array[Sample] = Array(capacity=gs.length())
+        for g in gs {
+          values.push(sample(vector.map(x => x * g)))
+        }
         out.push(
-          overlay(
-            span_track(
-              node,
-              channel,
-              d.at,
-              length,
-              ts,
-              gs.map(g => sample(vector.map(x => x * g[0]))),
-              timings,
-            ),
-          ),
+          overlay(span_track(node, channel, d.at, length, ts, values, timings)),
         )
       }
       out
@@ -434,14 +595,50 @@ fn input_settle_time(
   let raw = player.input(input, since)
   let eps = 1.0e-9 * @cmp.maximum(1.0, (max - min).abs())
   let step = 1.0 / 120.0
-  let mut last = 0.0
-  for k in 0..<(30 * 120) {
+  let max_k = 30 * 120 - 1
+  let k_start = match player.scene.inputs[input].kind {
+    NumberIn(smooth=Some(blend), ..) if player.input(input, since + 30.0) == raw =>
+      match blend.ease {
+        Spring(sp) => {
+          let w0 = (sp.stiffness / sp.mass).sqrt()
+          let zeta = sp.damping / (2.0 * (sp.stiffness * sp.mass).sqrt())
+          if w0 > 0.0 && zeta > 0.0 && eps > 0.0 {
+            let decay = if (zeta - 1.0).abs() < 1.0e-9 {
+              0.5 * w0
+            } else if zeta < 1.0 {
+              zeta * w0
+            } else {
+              let root = w0 * (zeta * zeta - 1.0).sqrt()
+              zeta * w0 - root
+            }
+            let amp = @cmp.maximum(1.0, (max - min).abs()) * 100.0
+            let t_max = if amp > eps && decay > 0.0 {
+              @math.ln(amp / eps) / decay + 2.0 * step
+            } else {
+              30.0
+            }
+            @cmp.minimum(max_k, @cmp.maximum(0, (t_max / step).ceil().to_int()))
+          } else {
+            max_k
+          }
+        }
+        _ =>
+          @cmp.minimum(
+            max_k,
+            @cmp.maximum(0, (blend.duration / step).ceil().to_int() + 1),
+          )
+      }
+    _ => max_k
+  }
+  let mut k = k_start
+  while k >= 0 {
     let s = k.to_double() * step
     if (player.smoothed(input, since + s) - raw).abs() > eps {
-      last = s
+      return since + s + step
     }
+    k -= 1
   }
-  since + last + step
+  since + step
 }
 
 ///|
@@ -714,10 +911,11 @@ pub fn Native::react(
     let (id, channel) = entry
     let kind = self.scene.nodes[id].kind
     let parts = channel_props(kind, channel).map(p => player.parts(id, p, t))
-    if self.last.get(entry) is Some(before) && before == parts {
+    let key = pack_live_key(id, channel)
+    if self.last.get(key) is Some(before) && before == parts {
       continue
     }
-    self.last[entry] = parts
+    self.last[key] = parts
     ops.push(self.lower(player, id, channel, parts, t))
   }
   ops

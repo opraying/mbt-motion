@@ -2,55 +2,69 @@
 /// Parses a transform list: `matrix`, `translate`, `scale`, `rotate`
 /// (with optional centre), `skewX` and `skewY`, composed left to right.
 fn parse_transform(s : String, warn : (String) -> Unit) -> @MotionCore.Matrix {
-  let chars = s.to_array()
+  let len = s.length()
   let mut m = @MotionCore.identity
   let mut i = 0
-  while i < chars.length() {
-    while i < chars.length() && (is_space(chars[i]) || chars[i] == ',') {
-      i += 1
+  while i < len {
+    while i < len {
+      let cu = s.unsafe_get(i).to_int()
+      if is_space_u16(cu) || cu == 44 {
+        i += 1
+      } else {
+        break
+      }
     }
-    if i >= chars.length() {
+    if i >= len {
       break
     }
     let start = i
-    while i < chars.length() && chars[i] != '(' && !is_space(chars[i]) {
+    while i < len {
+      let cu = s.unsafe_get(i).to_int()
+      if cu == 40 || is_space_u16(cu) {
+        break
+      }
       i += 1
     }
-    let name = String::from_array(chars[start:i])
-    while i < chars.length() && is_space(chars[i]) {
+    let name = s[start:i]
+    while i < len && is_space_u16(s.unsafe_get(i).to_int()) {
       i += 1
     }
-    if i >= chars.length() || chars[i] != '(' {
+    if i >= len || s.unsafe_get(i).to_int() != 40 {
       warn("bad transform '\{s}'")
       return m
     }
     let args_start = i + 1
-    while i < chars.length() && chars[i] != ')' {
+    while i < len && s.unsafe_get(i).to_int() != 41 {
       i += 1
     }
-    if i >= chars.length() {
+    if i >= len {
       warn("bad transform '\{s}'")
       return m
     }
-    let a = numbers(String::from_array(chars[args_start:i]))
+    let a = numbers_sv(s[args_start:i])
     i += 1
-    let next : @MotionCore.Matrix? = match (name, a.length()) {
-      ("matrix", 6) =>
+    let next : @MotionCore.Matrix? = match a.length() {
+      6 if sv_eq_lit(name, "matrix") =>
         Some({ a: a[0], b: a[1], c: a[2], d: a[3], e: a[4], f: a[5], })
-      ("translate", 1) => Some(@MotionCore.Matrix::translate(a[0], 0.0))
-      ("translate", 2) => Some(@MotionCore.Matrix::translate(a[0], a[1]))
-      ("scale", 1) => Some(@MotionCore.Matrix::rotate_scale(0.0, a[0], a[0]))
-      ("scale", 2) => Some(@MotionCore.Matrix::rotate_scale(0.0, a[0], a[1]))
-      ("rotate", 1) => Some(@MotionCore.Matrix::rotate_scale(a[0], 1.0, 1.0))
-      ("rotate", 3) =>
+      1 if sv_eq_lit(name, "translate") =>
+        Some(@MotionCore.Matrix::translate(a[0], 0.0))
+      2 if sv_eq_lit(name, "translate") =>
+        Some(@MotionCore.Matrix::translate(a[0], a[1]))
+      1 if sv_eq_lit(name, "scale") =>
+        Some(@MotionCore.Matrix::rotate_scale(0.0, a[0], a[0]))
+      2 if sv_eq_lit(name, "scale") =>
+        Some(@MotionCore.Matrix::rotate_scale(0.0, a[0], a[1]))
+      1 if sv_eq_lit(name, "rotate") =>
+        Some(@MotionCore.Matrix::rotate_scale(a[0], 1.0, 1.0))
+      3 if sv_eq_lit(name, "rotate") =>
         Some(
           @MotionCore.Matrix::translate(a[1], a[2])
           .multiply(@MotionCore.Matrix::rotate_scale(a[0], 1.0, 1.0))
           .multiply(@MotionCore.Matrix::translate(-a[1], -a[2])),
         )
-      ("skewX", 1) =>
+      1 if sv_eq_lit(name, "skewX") =>
         Some({ ..@MotionCore.identity, c: @math.tan(a[0] * @math.PI / 180.0), })
-      ("skewY", 1) =>
+      1 if sv_eq_lit(name, "skewY") =>
         Some({ ..@MotionCore.identity, b: @math.tan(a[0] * @math.PI / 180.0), })
       _ => None
     }

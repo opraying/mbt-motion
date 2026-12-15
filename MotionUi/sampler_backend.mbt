@@ -18,6 +18,7 @@ priv struct AbsoluteTrack {
   from : @MotionLower.Sample
   to : @MotionLower.Sample
   curve : @MotionCurve.Curve
+  cached : Double
   mut elapsed : Double
 }
 
@@ -26,6 +27,7 @@ priv struct ResidualTrack {
   delta : @MotionLower.Sample
   zero : @MotionLower.Sample
   curve : @MotionCurve.Curve
+  cached : Double
   mut elapsed : Double
 }
 
@@ -45,18 +47,207 @@ priv struct PendingSamplerRetire {
 ///|
 /// Pure zero-FFI batch sampler backend implementing `@MotionUi.Backend`.
 pub struct SamplerBackend {
-  priv channels : Map[(Int32, @MotionLower.Channel), ChannelState]
-  priv models : Map[(Int32, @MotionLower.Channel), @MotionLower.Sample]
-  priv retires : Map[Int32, PendingSamplerRetire]
+  priv channels : Map[Int64, ChannelState]
+  priv models : Map[Int64, @MotionLower.Sample]
+  priv mut retires : Map[Int32, PendingSamplerRetire]?
+  priv scratch_finished : Array[Int64]
 }
 
 ///|
 /// Construct an empty `SamplerBackend`.
 pub fn SamplerBackend::new() -> SamplerBackend {
-  { channels: Map([]), models: Map([]), retires: Map([]), }
+  { channels: Map([]), models: Map([]), retires: None, scratch_finished: [], }
 }
 
 ///|
+#inline
+fn channel_tag(ch : @MotionLower.Channel) -> Int32 {
+  match ch {
+    Position => 0
+    Anchor => 1
+    Rotation => 2
+    ScaleX => 3
+    ScaleY => 4
+    Opacity => 5
+    Hidden => 6
+    Bounds => 7
+    Outline => 8
+    Fill => 9
+    Gradient => 10
+    Stroke => 11
+    LineWidth => 12
+    StrokeStart => 13
+    StrokeEnd => 14
+    Dashes => 15
+    DashPhase => 16
+    ShadowColor => 17
+    ShadowOpacity => 18
+    ShadowRadius => 19
+    ShadowOffset => 20
+    Words => 21
+    BackgroundColor => 22
+    CornerRadius => 23
+    BorderWidth => 24
+    BorderColor => 25
+    AffineTransform => 26
+  }
+}
+
+///|
+#inline
+fn channel_from_tag(tag : Int32) -> @MotionLower.Channel {
+  match tag {
+    0 => Position
+    1 => Anchor
+    2 => Rotation
+    3 => ScaleX
+    4 => ScaleY
+    5 => Opacity
+    6 => Hidden
+    7 => Bounds
+    8 => Outline
+    9 => Fill
+    10 => Gradient
+    11 => Stroke
+    12 => LineWidth
+    13 => StrokeStart
+    14 => StrokeEnd
+    15 => Dashes
+    16 => DashPhase
+    17 => ShadowColor
+    18 => ShadowOpacity
+    19 => ShadowRadius
+    20 => ShadowOffset
+    21 => Words
+    22 => BackgroundColor
+    23 => CornerRadius
+    24 => BorderWidth
+    25 => BorderColor
+    _ => AffineTransform
+  }
+}
+
+///|
+#inline
+fn pack_node_channel(node : Int32, ch : @MotionLower.Channel) -> Int64 {
+  (node.to_int64() << 8) | channel_tag(ch).to_int64()
+}
+
+///|
+#inline
+fn packed_key_node(key : Int64) -> Int32 {
+  (key >> 8).to_int()
+}
+
+///|
+#inline
+fn cache_track_spring(curve : @MotionCurve.Curve) -> Double {
+  match curve {
+    Spring(spring~, play_in~, ..) => {
+      let nat = @MotionCurve.settle(spring)
+      match play_in {
+        Some(d) => if d > 0.0 { nat / d } else { 0.0 }
+        None => nat
+      }
+    }
+    Instant | Timing(..) => 0.0
+  }
+}
+
+///|
+#inline
+fn track_total_duration(curve : @MotionCurve.Curve, cached : Double) -> Double {
+  match curve {
+    Instant => 0.0
+    Timing(duration~, delay~, ..) => delay + duration
+    Spring(play_in~, delay~, ..) =>
+      match play_in {
+        Some(d) => delay + d
+        None => delay + cached
+      }
+  }
+}
+
+///|
+#inline
+fn pow2_cap(n : Int32) -> Int32 {
+  if n <= 4 {
+    4
+  } else if n <= 8 {
+    8
+  } else if n <= 16 {
+    16
+  } else if n <= 32 {
+    32
+  } else if n <= 64 {
+    64
+  } else {
+    let mut cap = 128
+    while cap < n && cap < 1073741824 {
+      cap = cap << 1
+    }
+    cap
+  }
+}
+
+///|
+fn make_absolute_track(
+  from : @MotionLower.Sample,
+  to : @MotionLower.Sample,
+  curve : @MotionCurve.Curve,
+) -> AbsoluteTrack {
+  { from, to, curve, cached: cache_track_spring(curve), elapsed: 0.0, }
+}
+
+///|
+fn make_residual_track(
+  delta : @MotionLower.Sample,
+  zero : @MotionLower.Sample,
+  curve : @MotionCurve.Curve,
+) -> ResidualTrack {
+  { delta, zero, curve, cached: cache_track_spring(curve), elapsed: 0.0, }
+}
+
+///|
+#inline
+fn eval_track_progress(
+  curve : @MotionCurve.Curve,
+  cached : Double,
+  elapsed : Double,
+) -> Double {
+  match curve {
+    Instant => 1.0
+    Timing(duration~, ease~, delay~) => {
+      let active = elapsed - delay
+      if active <= 0.0 {
+        0.0
+      } else if active >= duration {
+        1.0
+      } else {
+        ease.at(active / duration, duration~)
+      }
+    }
+    Spring(spring~, play_in~, delay~) => {
+      let active = elapsed - delay
+      if active <= 0.0 {
+        0.0
+      } else {
+        match play_in {
+          Some(d) =>
+            if !(d > 0.0) || active >= d {
+              1.0
+            } else {
+              spring.progress(active * cached)
+            }
+          None => if active >= cached { 1.0 } else { spring.progress(active) }
+        }
+      }
+    }
+  }
+}
+
+///|
+#inline
 fn lerp_sample(
   from : @MotionLower.Sample,
   to : @MotionLower.Sample,
@@ -68,16 +259,11 @@ fn lerp_sample(
   if p == 1.0 {
     return to
   }
-  let c0 = from.components()
-  let c1 = to.components()
-  let n = c0.length()
-  if n == 0 || n != c1.length() {
-    return if p >= 1.0 { to } else { from }
-  }
-  from.with_components(Array::makei(n, fn(i) { c0[i] + (c1[i] - c0[i]) * p }))
+  @MotionLower.Sample::lerp(from, to, p)
 }
 
 ///|
+#inline
 fn add_sample(
   base : @MotionLower.Sample,
   delta : @MotionLower.Sample,
@@ -85,6 +271,8 @@ fn add_sample(
   match (base, delta) {
     (Scalar(a), Scalar(b)) => Scalar(a + b)
     (Point(x0, y0), Point(x1, y1)) => Point(x0 + x1, y0 + y1)
+    (Rgba(r0, g0, b0, a0), Rgba(r1, g1, b1, a1)) =>
+      Rgba(r0 + r1, g0 + g1, b0 + b1, a0 + a1)
     _ => base
   }
 }
@@ -98,21 +286,13 @@ fn ChannelState::is_active(self : ChannelState) -> Bool {
 fn ChannelState::sample(self : ChannelState) -> @MotionLower.Sample {
   let mut val = match self.absolute {
     Some(abs) => {
-      let p = if abs.elapsed >= abs.curve.total() {
-        1.0
-      } else {
-        abs.curve.progress(abs.elapsed)
-      }
+      let p = eval_track_progress(abs.curve, abs.cached, abs.elapsed)
       lerp_sample(abs.from, abs.to, p)
     }
     None => self.target
   }
   for res in self.residuals {
-    let p = if res.elapsed >= res.curve.total() {
-      1.0
-    } else {
-      res.curve.progress(res.elapsed)
-    }
+    let p = eval_track_progress(res.curve, res.cached, res.elapsed)
     let rem = lerp_sample(res.delta, res.zero, p)
     val = add_sample(val, rem)
   }
@@ -125,7 +305,7 @@ fn SamplerBackend::apply_one(
   node : Int32,
   change : Change,
 ) -> Bool {
-  let key = (node, change.channel)
+  let key = pack_node_channel(node, change.channel)
   self.models[key] = change.to
   if change.from == change.to ||
     change.curve.is_instant() ||
@@ -150,38 +330,24 @@ fn SamplerBackend::apply_one(
           // track starting seamlessly from the current sampled value.
           if st.residuals.length() >= 2 {
             st.residuals.clear()
-            st.absolute = Some({
-              from: cur_sample,
-              to: change.to,
-              curve: change.curve,
-              elapsed: 0.0,
-            })
+            st.absolute = Some(
+              make_absolute_track(cur_sample, change.to, change.curve),
+            )
           } else {
-            st.residuals.push({
-              delta,
-              zero,
-              curve: change.curve,
-              elapsed: 0.0,
-            })
+            st.residuals.push(make_residual_track(delta, zero, change.curve))
           }
         None => {
           st.residuals.clear()
-          st.absolute = Some({
-            from: cur_sample,
-            to: change.to,
-            curve: change.curve,
-            elapsed: 0.0,
-          })
+          st.absolute = Some(
+            make_absolute_track(cur_sample, change.to, change.curve),
+          )
         }
       }
     FromPresentation => {
       st.residuals.clear()
-      st.absolute = Some({
-        from: cur_sample,
-        to: change.to,
-        curve: change.curve,
-        elapsed: 0.0,
-      })
+      st.absolute = Some(
+        make_absolute_track(cur_sample, change.to, change.curve),
+      )
     }
   }
   self.channels[key] = st
@@ -207,7 +373,7 @@ pub fn SamplerBackend::active_residual_count(
   node : Int32,
   channel : @MotionLower.Channel,
 ) -> Int32 {
-  match self.channels.get((node, channel)) {
+  match self.channels.get(pack_node_channel(node, channel)) {
     Some(st) => st.residuals.length().to_int()
     None => 0
   }
@@ -223,10 +389,14 @@ pub fn SamplerBackend::step(
   dt : Double,
 ) -> Array[SampledUpdate] {
   let step_dt = if dt > 0.0 { dt } else { 0.0 }
-  let updates : Array[SampledUpdate] = []
-  let finished_keys : Array[(Int32, @MotionLower.Channel)] = []
+  let n = self.channels.length()
+  let updates : Array[SampledUpdate] = if n == 0 {
+    []
+  } else {
+    Array(capacity=pow2_cap(n))
+  }
+  self.scratch_finished.clear()
   for key, st in self.channels {
-    let (node, channel) = key
     if st.absolute is Some(abs) {
       abs.elapsed = abs.elapsed + step_dt
     }
@@ -234,51 +404,54 @@ pub fn SamplerBackend::step(
       res.elapsed = res.elapsed + step_dt
     }
     let val = st.sample()
-    updates.push({ node, channel, value: val, })
-    if st.absolute is Some(abs) && abs.elapsed >= abs.curve.total() {
+    updates.push({
+      node: packed_key_node(key),
+      channel: channel_from_tag((key & 255L).to_int()),
+      value: val,
+    })
+    if st.absolute is Some(abs) &&
+      abs.elapsed >= track_total_duration(abs.curve, abs.cached) {
       st.absolute = None
     }
-    let kept : Array[ResidualTrack] = []
-    for res in st.residuals {
-      if res.elapsed < res.curve.total() {
-        kept.push(res)
-      }
-    }
-    st.residuals.clear()
-    for r in kept {
-      st.residuals.push(r)
+    if !st.residuals.is_empty() {
+      st.residuals.retain(fn(r) {
+        r.elapsed < track_total_duration(r.curve, r.cached)
+      })
     }
     if !st.is_active() {
-      finished_keys.push(key)
+      self.scratch_finished.push(key)
     }
   }
-  for key in finished_keys {
+  for key in self.scratch_finished {
     self.channels.remove(key)
   }
-  if !self.retires.is_empty() {
-    let settled_nodes : Array[Int32] = []
-    for node, _ in self.retires {
-      let mut still_running = false
-      for key, _ in self.channels {
-        if key.0 == node {
-          still_running = true
-          break
+  match self.retires {
+    Some(retires) if !retires.is_empty() => {
+      let settled_nodes : Array[Int32] = []
+      for node, _ in retires {
+        let mut still_running = false
+        for key, _ in self.channels {
+          if packed_key_node(key) == node {
+            still_running = true
+            break
+          }
+        }
+        if !still_running {
+          settled_nodes.push(node)
         }
       }
-      if !still_running {
-        settled_nodes.push(node)
-      }
-    }
-    for node in settled_nodes {
-      if self.retires.get(node) is Some(entry) {
-        self.retires.remove(node)
-        self.clear_node_models(node)
-        if !entry.fired.val {
-          entry.fired.val = true
-          (entry.finalize)()
+      for node in settled_nodes {
+        if retires.get(node) is Some(entry) {
+          retires.remove(node)
+          self.clear_node_models(node)
+          if !entry.fired.val {
+            entry.fired.val = true
+            (entry.finalize)()
+          }
         }
       }
     }
+    _ => ()
   }
   updates
 }
@@ -288,9 +461,9 @@ fn SamplerBackend::clear_node_models(
   self : SamplerBackend,
   node : Int32,
 ) -> Unit {
-  let stale : Array[(Int32, @MotionLower.Channel)] = []
+  let stale : Array[Int64] = []
   for key, _ in self.models {
-    if key.0 == node {
+    if packed_key_node(key) == node {
       stale.push(key)
     }
   }
@@ -336,7 +509,15 @@ pub fn SamplerBackend::retire(
     finalize()
     return false
   }
-  self.retires[node] = { fired: { val: false, }, finalize, }
+  let retires = match self.retires {
+    Some(m) => m
+    None => {
+      let m : Map[Int32, PendingSamplerRetire] = Map([])
+      self.retires = Some(m)
+      m
+    }
+  }
+  retires[node] = { fired: { val: false, }, finalize, }
   true
 }
 
@@ -356,9 +537,10 @@ fn SamplerBackend::current_point(
   node : Int32,
   channel : @MotionLower.Channel,
 ) -> (Double, Double)? {
-  let sample = match self.channels.get((node, channel)) {
+  let key = pack_node_channel(node, channel)
+  let sample = match self.channels.get(key) {
     Some(st) => Some(st.sample())
-    None => self.models.get((node, channel))
+    None => self.models.get(key)
   }
   match sample {
     Some(Point(a, b)) => Some((a, b))
@@ -393,13 +575,15 @@ pub impl Backend for SamplerBackend with fn presentation_rect(self, node) {
 ///|
 /// Cancel all active tracks and pending retire state for `node`.
 pub fn SamplerBackend::cancel(self : SamplerBackend, node : Int32) -> Unit {
-  if self.retires.get(node) is Some(entry) {
-    entry.fired.val = true
-    self.retires.remove(node)
+  if self.retires is Some(retires) {
+    if retires.get(node) is Some(entry) {
+      entry.fired.val = true
+      retires.remove(node)
+    }
   }
-  let stale : Array[(Int32, @MotionLower.Channel)] = []
+  let stale : Array[Int64] = []
   for key, _ in self.channels {
-    if key.0 == node {
+    if packed_key_node(key) == node {
       stale.push(key)
     }
   }

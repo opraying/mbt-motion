@@ -29,8 +29,9 @@ pub fn cg_color(
   b : Double,
   a : Double,
 ) -> @Objc2Runtime.CFRetained[@CoreGraphics.CGColor] {
+  let comps : FixedArray[Double] = [r, g, b, a]
   let made = extended_srgb.with_raw(space => {
-    @CoreGraphics.cg_color_create(Some(space), Some([r, g, b, a][:]))
+    @CoreGraphics.cg_color_create(Some(space), Some(comps[:]))
   })
   match made {
     Some(color) => color

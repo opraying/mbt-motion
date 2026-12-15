@@ -1,4 +1,6 @@
 ///|
+
+///|
 /// Keyframes for a smooth function of time on `[t0, t1]`: key times, the
 /// function's components at them, and one timing per segment. A segment is
 /// a cubic Hermite in time (timing control points at x = 1/3 and 2/3, so the
@@ -17,7 +19,6 @@ pub fn fit(
   if !(t1 > t0) {
     return (times, values, timings)
   }
-  let checks = [0.125, 0.25, 0.5, 0.75, 0.875]
   fn try_fit(
     a : Double,
     fa : Array[Double],
@@ -29,24 +30,16 @@ pub fn fit(
     let h = dt * 1.0e-4
     let ga = f(a + h)
     let gb = f(b - h)
-    let wants = checks.map(s => f(a + s * dt))
-    let error = (y : (Double) -> Double) => {
-      let mut worst = 0.0
-      for k, s in checks {
-        let u = y(s)
-        for i in 0..<fa.length() {
-          let d = (fa[i] + (fb[i] - fa[i]) * u - wants[k][i]).abs()
-          if !(d <= worst) {
-            worst = d
-          }
-        }
-      }
-      worst
-    }
+    let w0 = f(a + 0.125 * dt)
+    let w1 = f(a + 0.25 * dt)
+    let w2 = f(a + 0.5 * dt)
+    let w3 = f(a + 0.75 * dt)
+    let w4 = f(a + 0.875 * dt)
+    let dims = fa.length()
     let mut dd = 0.0
     let mut s0 = 0.0
     let mut s1 = 0.0
-    for i in 0..<fa.length() {
+    for i in 0..<dims {
       let delta = fb[i] - fa[i]
       dd += delta * delta
       s0 += (ga[i] - fa[i]) / h * delta
@@ -55,13 +48,71 @@ pub fn fit(
     if dd > 1.0e-30 {
       let y1 = s0 / dd * dt / 3.0
       let y2 = 1.0 - s1 / dd * dt / 3.0
-      if y1.abs() < 50.0 &&
-        y2.abs() < 50.0 &&
-        error(s => @MotionCore.bezier(y1, y2, s)) <= tolerance {
-        return Some(Cubic(1.0 / 3.0, y1, 2.0 / 3.0, y2))
+      if y1.abs() < 50.0 && y2.abs() < 50.0 {
+        let u0 = @MotionCore.bezier(y1, y2, 0.125)
+        let u1 = @MotionCore.bezier(y1, y2, 0.25)
+        let u2 = @MotionCore.bezier(y1, y2, 0.5)
+        let u3 = @MotionCore.bezier(y1, y2, 0.75)
+        let u4 = @MotionCore.bezier(y1, y2, 0.875)
+        let mut worst = 0.0
+        for i in 0..<dims {
+          let fa_i = fa[i]
+          let d_i = fb[i] - fa_i
+          let e0 = (fa_i + d_i * u0 - w0[i]).abs()
+          let e1 = (fa_i + d_i * u1 - w1[i]).abs()
+          let e2 = (fa_i + d_i * u2 - w2[i]).abs()
+          let e3 = (fa_i + d_i * u3 - w3[i]).abs()
+          let e4 = (fa_i + d_i * u4 - w4[i]).abs()
+          if !(e0 <= worst) {
+            worst = e0
+          }
+          if !(e1 <= worst) {
+            worst = e1
+          }
+          if !(e2 <= worst) {
+            worst = e2
+          }
+          if !(e3 <= worst) {
+            worst = e3
+          }
+          if !(e4 <= worst) {
+            worst = e4
+          }
+        }
+        if worst <= tolerance {
+          return Some(Cubic(1.0 / 3.0, y1, 2.0 / 3.0, y2))
+        }
       }
     }
-    if error(s => s) <= tolerance || last {
+    if last {
+      return Some(Linear)
+    }
+    let mut worst_lin = 0.0
+    for i in 0..<dims {
+      let fa_i = fa[i]
+      let d_i = fb[i] - fa_i
+      let e0 = (fa_i + d_i * 0.125 - w0[i]).abs()
+      let e1 = (fa_i + d_i * 0.25 - w1[i]).abs()
+      let e2 = (fa_i + d_i * 0.5 - w2[i]).abs()
+      let e3 = (fa_i + d_i * 0.75 - w3[i]).abs()
+      let e4 = (fa_i + d_i * 0.875 - w4[i]).abs()
+      if !(e0 <= worst_lin) {
+        worst_lin = e0
+      }
+      if !(e1 <= worst_lin) {
+        worst_lin = e1
+      }
+      if !(e2 <= worst_lin) {
+        worst_lin = e2
+      }
+      if !(e3 <= worst_lin) {
+        worst_lin = e3
+      }
+      if !(e4 <= worst_lin) {
+        worst_lin = e4
+      }
+    }
+    if worst_lin <= tolerance {
       return Some(Linear)
     }
     None
@@ -107,6 +158,109 @@ pub fn fit(
 }
 
 ///|
+fn fit_scalar(
+  f : (Double) -> Double,
+  t0 : Double,
+  t1 : Double,
+  tolerance : Double,
+) -> (Array[Double], Array[Double], Array[Timing]) {
+  let times = [t0]
+  let values = [f(t0)]
+  let timings : Array[Timing] = []
+  if !(t1 > t0) {
+    return (times, values, timings)
+  }
+  fn try_fit(
+    a : Double,
+    fa : Double,
+    b : Double,
+    fb : Double,
+    last : Bool,
+  ) -> Timing? {
+    let dt = b - a
+    let h = dt * 1.0e-4
+    let ga = f(a + h)
+    let gb = f(b - h)
+    let w0 = f(a + 0.125 * dt)
+    let w1 = f(a + 0.25 * dt)
+    let w2 = f(a + 0.5 * dt)
+    let w3 = f(a + 0.75 * dt)
+    let w4 = f(a + 0.875 * dt)
+    let delta = fb - fa
+    let dd = delta * delta
+    if dd > 1.0e-30 {
+      let s0 = (ga - fa) / h * delta
+      let s1 = (fb - gb) / h * delta
+      let y1 = s0 / dd * dt / 3.0
+      let y2 = 1.0 - s1 / dd * dt / 3.0
+      if y1.abs() < 50.0 && y2.abs() < 50.0 {
+        let e0 = (fa + delta * @MotionCore.bezier(y1, y2, 0.125) - w0).abs()
+        let e1 = (fa + delta * @MotionCore.bezier(y1, y2, 0.25) - w1).abs()
+        let e2 = (fa + delta * @MotionCore.bezier(y1, y2, 0.5) - w2).abs()
+        let e3 = (fa + delta * @MotionCore.bezier(y1, y2, 0.75) - w3).abs()
+        let e4 = (fa + delta * @MotionCore.bezier(y1, y2, 0.875) - w4).abs()
+        if e0 <= tolerance &&
+          e1 <= tolerance &&
+          e2 <= tolerance &&
+          e3 <= tolerance &&
+          e4 <= tolerance {
+          return Some(Cubic(1.0 / 3.0, y1, 2.0 / 3.0, y2))
+        }
+      }
+    }
+    if last ||
+      (
+        (fa + delta * 0.125 - w0).abs() <= tolerance &&
+        (fa + delta * 0.25 - w1).abs() <= tolerance &&
+        (fa + delta * 0.5 - w2).abs() <= tolerance &&
+        (fa + delta * 0.75 - w3).abs() <= tolerance &&
+        (fa + delta * 0.875 - w4).abs() <= tolerance
+      ) {
+      return Some(Linear)
+    }
+    None
+  }
+
+  fn segment(
+    a : Double,
+    fa : Double,
+    b : Double,
+    fb : Double,
+    depth : Int32,
+  ) -> Unit {
+    match try_fit(a, fa, b, fb, depth >= 16) {
+      Some(timing) => {
+        times.push(b)
+        values.push(fb)
+        timings.push(timing)
+      }
+      None => {
+        let m = (a + b) / 2.0
+        let fm = f(m)
+        segment(a, fa, m, fm, depth + 1)
+        segment(m, fm, b, fb, depth + 1)
+      }
+    }
+  }
+
+  let n = @cmp.maximum(1, ((t1 - t0) * 30.0).ceil().to_int())
+  let mut a = t0
+  let mut fa = values[0]
+  for k in 1..<=n {
+    let b = if k == n {
+      t1
+    } else {
+      t0 + (t1 - t0) * k.to_double() / n.to_double()
+    }
+    let fb = f(b)
+    segment(a, fa, b, fb, 0)
+    a = b
+    fa = fb
+  }
+  (times, values, timings)
+}
+
+///|
 /// Seconds after which a spring released at `(x0, v0)` stays within
 /// `epsilon` of rest.
 pub fn spring_tail(
@@ -116,14 +270,107 @@ pub fn spring_tail(
   epsilon : Double,
 ) -> Double {
   let step = 1.0 / 120.0
-  let mut last = 0.0
-  for k in 0..<(30 * 120) {
-    let t = k.to_double() * step
-    if spring.motion(x0, v0, t).0.abs() > epsilon {
-      last = t
+  let max_k = 30 * 120 - 1
+  let w0 = (spring.stiffness / spring.mass).sqrt()
+  let zeta = spring.damping / (2.0 * (spring.stiffness * spring.mass).sqrt())
+  if !(w0 > 0.0) || !(zeta > 0.0) || !(epsilon > 0.0) {
+    let mut k = max_k
+    while k >= 0 {
+      let t = k.to_double() * step
+      if spring.motion(x0, v0, t).0.abs() > epsilon {
+        return t + step
+      }
+      k -= 1
     }
+    return step
   }
-  last + step
+  if (zeta - 1.0).abs() < 1.0e-9 {
+    let b = v0 + w0 * x0
+    let decay = 0.5 * w0
+    let ax = x0.abs() + b.abs() / decay
+    let ratio = ax / epsilon
+    let t_max = (if ratio > 1.0 { @math.ln(ratio) / decay } else { 0.0 }) +
+      2.0 * step
+    let raw_k = (t_max / step).ceil().to_int()
+    let mut k = if raw_k > max_k {
+      max_k
+    } else if raw_k < 0 {
+      0
+    } else {
+      raw_k
+    }
+    while k >= 0 {
+      let t = k.to_double() * step
+      let x = (x0 + b * t) * @math.exp(-w0 * t)
+      if x.abs() > epsilon {
+        return t + step
+      }
+      k -= 1
+    }
+    step
+  } else if zeta < 1.0 {
+    let wd = w0 * (1.0 - zeta * zeta).sqrt()
+    let zw0 = zeta * w0
+    let b = (v0 + zw0 * x0) / wd
+    let ax = (x0 * x0 + b * b).sqrt()
+    let ratio = ax / epsilon
+    let t_max = (if ratio > 1.0 && zw0 > 0.0 {
+        @math.ln(ratio) / zw0
+      } else {
+        0.0
+      }) +
+      2.0 * step
+    let raw_k = (t_max / step).ceil().to_int()
+    let mut k = if raw_k > max_k {
+      max_k
+    } else if raw_k < 0 {
+      0
+    } else {
+      raw_k
+    }
+    while k >= 0 {
+      let t = k.to_double() * step
+      let x = @math.exp(-zw0 * t) *
+        (x0 * @math.cos(wd * t) + b * @math.sin(wd * t))
+      if x.abs() > epsilon {
+        return t + step
+      }
+      k -= 1
+    }
+    step
+  } else {
+    let root = w0 * (zeta * zeta - 1.0).sqrt()
+    let r1 = -zeta * w0 + root
+    let r2 = -zeta * w0 - root
+    let c2 = (v0 - r1 * x0) / (r2 - r1)
+    let c1 = x0 - c2
+    let decay = -r1
+    let ax = c1.abs() + c2.abs()
+    let ratio = ax / epsilon
+    let t_max = (if ratio > 1.0 && decay > 0.0 {
+        @math.ln(ratio) / decay
+      } else {
+        30.0
+      }) +
+      2.0 * step
+    let raw_k = (t_max / step).ceil().to_int()
+    let mut k = if raw_k > max_k {
+      max_k
+    } else if raw_k < 0 {
+      0
+    } else {
+      raw_k
+    }
+    while k >= 0 {
+      let t = k.to_double() * step
+      let x = c1 * @math.exp(r1 * t) + c2 * @math.exp(r2 * t)
+      if x.abs() > epsilon {
+        return t + step
+      }
+      k -= 1
+    }
+    step
+  }
 }
 
 ///|

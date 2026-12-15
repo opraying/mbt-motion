@@ -100,7 +100,7 @@ fn Offset::apply(
     Some(spring) => {
       for i in 0..<comps.length() {
         comps[i] = comps[i] +
-          spring.motion(self.delta[i], self.velocity[i], s).0
+          spring.displacement(self.delta[i], self.velocity[i], s)
       }
       aligned.with_components(comps)
     }
@@ -207,21 +207,43 @@ fn Player::starts_for(
 }
 
 ///|
+#inline
 fn entry_at(list : Array[Entry], t : Double) -> Entry {
-  let mut i = list.length() - 1
-  while i > 0 && list[i].at > t {
-    i -= 1
+  let last = list.length() - 1
+  if list[last].at <= t {
+    return list[last]
   }
-  list[i]
+  let mut lo = 0
+  let mut hi = last
+  while lo < hi {
+    let mid = lo + ((hi - lo) >> 1)
+    if list[mid].at <= t {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  list[if lo > 0 { lo - 1 } else { 0 }]
 }
 
 ///|
+#inline
 fn history_at(list : Array[(Double, Double)], t : Double) -> Double {
-  let mut i = list.length() - 1
-  while i > 0 && list[i].0 > t {
-    i -= 1
+  let last = list.length() - 1
+  if list[last].0 <= t {
+    return list[last].1
   }
-  list[i].1
+  let mut lo = 0
+  let mut hi = last
+  while lo < hi {
+    let mid = lo + ((hi - lo) >> 1)
+    if list[mid].0 <= t {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  list[if lo > 0 { lo - 1 } else { 0 }].1
 }
 
 ///|
@@ -322,17 +344,28 @@ pub fn Player::input(self : Player, i : Int32, t : Double) -> Double {
 /// A number input after smoothing.
 pub fn Player::smoothed(self : Player, i : Int32, t : Double) -> Double {
   let list = self.smooth[i]
-  let mut k = list.length() - 1
-  while k > 0 && list[k].at > t {
-    k -= 1
+  let last = list.length() - 1
+  let r = if list[last].at <= t {
+    list[last]
+  } else {
+    let mut lo = 0
+    let mut hi = last
+    while lo < hi {
+      let mid = lo + ((hi - lo) >> 1)
+      if list[mid].at <= t {
+        lo = mid + 1
+      } else {
+        hi = mid
+      }
+    }
+    list[if lo > 0 { lo - 1 } else { 0 }]
   }
-  let r = list[k]
   guard self.scene.inputs[i].kind is NumberIn(smooth=Some(blend), ..) else {
     return r.raw
   }
   let s = t - r.at
   match spring_of(blend) {
-    Some(spring) => r.raw + spring.motion(r.delta, r.velocity, s).0
+    Some(spring) => r.raw + spring.displacement(r.delta, r.velocity, s)
     None => r.raw + r.delta * blend.remaining(s)
   }
 }

@@ -353,6 +353,7 @@ pub fn same_shape(a : Value, b : Value) -> Bool {
 }
 
 ///|
+#inline
 fn lerp(a : Double, b : Double, u : Double) -> Double {
   a + (b - a) * u
 }
@@ -364,6 +365,22 @@ pub fn mix(a : Value, b : Value, u : Double) -> Value {
   match (a, b) {
     (Num(x), Num(y)) => return Num(lerp(x, y, u))
     (Vec(x0, y0), Vec(x1, y1)) => return Vec(lerp(x0, x1, u), lerp(y0, y1, u))
+    (Color(c0), Color(c1)) =>
+      return Color({
+        r: lerp(c0.r, c1.r, u),
+        g: lerp(c0.g, c1.g, u),
+        b: lerp(c0.b, c1.b, u),
+        a: lerp(c0.a, c1.a, u),
+      })
+    (Paint(Solid(c0)), Paint(Solid(c1))) =>
+      return Paint(
+        Solid({
+          r: lerp(c0.r, c1.r, u),
+          g: lerp(c0.g, c1.g, u),
+          b: lerp(c0.b, c1.b, u),
+          a: lerp(c0.a, c1.a, u),
+        }),
+      )
     _ => ()
   }
   let (a, b) = align(a, b)

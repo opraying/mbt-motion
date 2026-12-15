@@ -9,22 +9,26 @@ pub(all) struct Box {
 }
 
 ///|
+#inline
 pub fn Box::width(self : Box) -> Double {
   self.right - self.left
 }
 
 ///|
+#inline
 pub fn Box::height(self : Box) -> Double {
   self.bottom - self.top
 }
 
 ///|
+#inline
 pub fn Box::center(self : Box) -> (Double, Double) {
   ((self.left + self.right) / 2.0, (self.top + self.bottom) / 2.0)
 }
 
 ///|
 /// The smallest box containing both.
+#inline
 pub fn Box::union(a : Box, b : Box) -> Box {
   {
     left: a.left.min(b.left),
@@ -36,6 +40,7 @@ pub fn Box::union(a : Box, b : Box) -> Box {
 
 ///|
 /// Whether `inner` lies inside `outer` (edges may touch).
+#inline
 pub fn Box::contains(outer : Box, inner : Box) -> Bool {
   inner.left >= outer.left &&
   inner.top >= outer.top &&
@@ -45,12 +50,14 @@ pub fn Box::contains(outer : Box, inner : Box) -> Bool {
 
 ///|
 /// Whether the boxes share area (touching edges do not count).
+#inline
 pub fn Box::overlaps(a : Box, b : Box) -> Bool {
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
 
 ///|
 /// Euclidean distance between the boxes; 0 when they touch or overlap.
+#inline
 pub fn Box::gap(a : Box, b : Box) -> Double {
   let dx = (b.left - a.right).max(a.left - b.right).max(0.0)
   let dy = (b.top - a.bottom).max(a.top - b.bottom).max(0.0)

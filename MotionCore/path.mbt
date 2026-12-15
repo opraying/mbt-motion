@@ -564,6 +564,7 @@ pub fn Path::distance(self : Path, x : Double, y : Double) -> Double {
 }
 
 ///|
+#inline
 pub fn clamp(x : Double, low : Double, high : Double) -> Double {
   if x < low {
     low

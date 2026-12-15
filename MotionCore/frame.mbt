@@ -15,6 +15,7 @@ pub let identity : Matrix = { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0, }
 
 ///|
 /// `m * n`: apply `n` first.
+#inline
 pub fn Matrix::multiply(m : Matrix, n : Matrix) -> Matrix {
   {
     a: m.a * n.a + m.c * n.b,
@@ -44,6 +45,7 @@ pub fn Matrix::rotate_scale(
 }
 
 ///|
+#inline
 pub fn Matrix::apply(self : Matrix, x : Double, y : Double) -> (Double, Double) {
   (self.a * x + self.c * y + self.e, self.b * x + self.d * y + self.f)
 }
@@ -129,6 +131,7 @@ pub(all) struct Frame {
 
 ///|
 /// Corner radius as drawn: never past half the shorter side.
+#inline
 pub fn clamp_radius(w : Double, h : Double, r : Double) -> Double {
   let limit = (if w < h { w } else { h }) / 2.0
   clamp(r, 0.0, if limit > 0.0 { limit } else { 0.0 })
@@ -148,7 +151,7 @@ fn power(m : Matrix, n : Int32) -> Matrix {
 pub fn Player::frame(self : Player, t : Double) -> Frame {
   self.advance(t)
   let scene = self.scene
-  let nodes : Array[NodeFrame] = []
+  let nodes : Array[NodeFrame] = Array(capacity=scene.nodes.length())
   fn visit(
     id : Int32,
     parent : Int32?,
@@ -193,13 +196,17 @@ pub fn Player::frame(self : Player, t : Double) -> Frame {
     }
     let index = nodes.length()
     nodes.push({
-      key: node.name + suffix,
+      key: if suffix.is_empty() {
+        node.name
+      } else {
+        node.name + suffix
+      },
       node: id,
       kind: node.kind,
       parent,
       mask_of,
       instance,
-      replicated: suffix != "",
+      replicated: !suffix.is_empty(),
       matrix,
       world,
       opacity,

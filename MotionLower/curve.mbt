@@ -182,12 +182,17 @@ pub fn keyframes(
     let u0 = bounds[i]
     let u1 = bounds[i + 1]
     let middle = (u0 + u1) / 2.0
-    let mut segment = -1
-    for j in 0..<keys.length() {
-      if keys[j].at <= middle {
-        segment = j
+    let mut lo = 0
+    let mut hi = keys.length()
+    while lo < hi {
+      let mid = lo + ((hi - lo) >> 1)
+      if keys[mid].at <= middle {
+        lo = mid + 1
+      } else {
+        hi = mid
       }
     }
+    let segment = lo - 1
     let hold = (v : @MotionCore.Value) => {
       u0,
       u1,
@@ -210,8 +215,8 @@ pub fn keyframes(
           // Fitted pieces of the closed form, up to the left limit at the
           // segment end (a spring tween lands on its target with a jump).
           let (va, vb) = (value(a), value(b))
-          let (ts, gs, timings) = fit(
-            u => [spring.progress(u - a.at)],
+          let (ts, gs, timings) = fit_scalar(
+            u => spring.progress(u - a.at),
             u0,
             u1,
             1.0e-6,
@@ -220,8 +225,8 @@ pub fn keyframes(
             pieces.push({
               u0: ts[k],
               u1: ts[k + 1],
-              first: @MotionCore.mix(va, vb, gs[k][0]),
-              last: @MotionCore.mix(va, vb, gs[k + 1][0]),
+              first: @MotionCore.mix(va, vb, gs[k]),
+              last: @MotionCore.mix(va, vb, gs[k + 1]),
               timing,
             })
           }

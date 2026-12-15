@@ -93,7 +93,7 @@ pub fn Controller::new(scene : @MotionCore.Scene, id? : String) -> Controller {
     completed: false,
     last_event: -1.0e9,
     dirty: true,
-    states: player.states(0.0),
+    states: [],
     pass: pass_end(scene.autoplay),
     bounded: !loops_forever(scene.autoplay),
     settle: settle_time(scene),
@@ -285,6 +285,9 @@ pub fn Controller::advance(self : Controller, dt : Double) -> Unit {
 
 ///|
 fn Controller::notify(self : Controller) -> Unit {
+  if self.state_callbacks.is_empty() || self.effective.layers.is_empty() {
+    return
+  }
   let now = self.player.states(self.clock)
   let before = self.states
   self.states = now
@@ -351,20 +354,18 @@ pub fn Controller::restart(self : Controller) -> Unit {
 /// timeline's time when it started at 0). Input events after `t` are dropped.
 pub fn Controller::seek(self : Controller, t : Double) -> Unit {
   let t = if t > 0.0 { t } else { 0.0 }
-  let kept = self.log.filter(e => e.at <= t)
-  self.log.clear()
-  for e in kept {
-    self.log.push(e)
-  }
-  self.last_event = if kept.length() > 0 {
-    kept[kept.length() - 1].at
-  } else {
+  self.log.retain(fn(e) { e.at <= t })
+  self.last_event = if self.log.is_empty() {
     -1.0e9
+  } else {
+    self.log[self.log.length() - 1].at
   }
   self.clock = t
   self.completed = false
   self.rebuild()
-  self.states = self.player.states(t)
+  if !self.state_callbacks.is_empty() && !self.effective.layers.is_empty() {
+    self.states = self.player.states(t)
+  }
   self.check_complete(false)
 }
 
@@ -540,6 +541,9 @@ pub fn Controller::on_state_change(
   self : Controller,
   f : (String, String, String) -> Unit,
 ) -> Unit {
+  if self.state_callbacks.is_empty() && !self.effective.layers.is_empty() {
+    self.states = self.player.states(self.clock)
+  }
   self.state_callbacks.push(f)
 }
 

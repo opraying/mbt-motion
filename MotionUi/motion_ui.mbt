@@ -173,6 +173,164 @@ pub fn can_use_native_ca_spring(
 }
 
 ///|
+fn sample_max_delta(a : @MotionLower.Sample, b : @MotionLower.Sample) -> Double {
+  match (a, b) {
+    (Scalar(x0), Scalar(x1)) => (x1 - x0).abs()
+    (Point(x0, y0), Point(x1, y1)) => {
+      let dx = (x1 - x0).abs()
+      let dy = (y1 - y0).abs()
+      if dx > dy {
+        dx
+      } else {
+        dy
+      }
+    }
+    (Rgba(r0, g0, b0, a0), Rgba(r1, g1, b1, a1)) => {
+      let dr = (r1 - r0).abs()
+      let dg = (g1 - g0).abs()
+      let db = (b1 - b0).abs()
+      let da = (a1 - a0).abs()
+      let m0 = if dr > dg { dr } else { dg }
+      let m1 = if db > da { db } else { da }
+      if m0 > m1 {
+        m0
+      } else {
+        m1
+      }
+    }
+    (Shape(Oval(w0, h0)), Shape(Oval(w1, h1))) => {
+      let dw = (w1 - w0).abs()
+      let dh = (h1 - h0).abs()
+      if dw > dh {
+        dw
+      } else {
+        dh
+      }
+    }
+    _ => {
+      let c0 = a.components()
+      let c1 = b.components()
+      let n = c0.length()
+      if n == 0 || n != c1.length() {
+        return 0.0
+      }
+      let mut m = 0.0
+      for i in 0..<n {
+        let d = (c1[i] - c0[i]).abs()
+        if d > m {
+          m = d
+        }
+      }
+      m
+    }
+  }
+}
+
+///|
+fn fit_scalar_unit(
+  progress_at : (Double) -> Double,
+  tol_p : Double,
+) -> (Array[Double], Array[Double], Array[@MotionLower.Timing]) {
+  let times = [0.0]
+  let p0 = progress_at(0.0)
+  let values = [p0]
+  let timings : Array[@MotionLower.Timing] = []
+  fn try_fit(
+    a : Double,
+    fa : Double,
+    b : Double,
+    fb : Double,
+    last : Bool,
+  ) -> @MotionLower.Timing? {
+    let dt = b - a
+    let h = dt * 1.0e-4
+    let u_ga = a + h
+    let ga = if u_ga <= 0.0 {
+      0.0
+    } else if u_ga >= 1.0 {
+      1.0
+    } else {
+      progress_at(u_ga)
+    }
+    let u_gb = b - h
+    let gb = if u_gb <= 0.0 {
+      0.0
+    } else if u_gb >= 1.0 {
+      1.0
+    } else {
+      progress_at(u_gb)
+    }
+    let w0 = progress_at(a + 0.125 * dt)
+    let w1 = progress_at(a + 0.25 * dt)
+    let w2 = progress_at(a + 0.5 * dt)
+    let w3 = progress_at(a + 0.75 * dt)
+    let w4 = progress_at(a + 0.875 * dt)
+    let delta = fb - fa
+    let dd = delta * delta
+    if dd > 1.0e-30 {
+      let s0 = (ga - fa) / h * delta
+      let s1 = (fb - gb) / h * delta
+      let y1 = s0 / dd * dt / 3.0
+      let y2 = 1.0 - s1 / dd * dt / 3.0
+      if y1.abs() < 50.0 && y2.abs() < 50.0 {
+        if (fa + delta * @MotionCore.bezier(y1, y2, 0.125) - w0).abs() <= tol_p &&
+          (fa + delta * @MotionCore.bezier(y1, y2, 0.25) - w1).abs() <= tol_p &&
+          (fa + delta * @MotionCore.bezier(y1, y2, 0.5) - w2).abs() <= tol_p &&
+          (fa + delta * @MotionCore.bezier(y1, y2, 0.75) - w3).abs() <= tol_p &&
+          (fa + delta * @MotionCore.bezier(y1, y2, 0.875) - w4).abs() <= tol_p {
+          return Some(Cubic(1.0 / 3.0, y1, 2.0 / 3.0, y2))
+        }
+      }
+    }
+    if last ||
+      (
+        (fa + delta * 0.125 - w0).abs() <= tol_p &&
+        (fa + delta * 0.25 - w1).abs() <= tol_p &&
+        (fa + delta * 0.5 - w2).abs() <= tol_p &&
+        (fa + delta * 0.75 - w3).abs() <= tol_p &&
+        (fa + delta * 0.875 - w4).abs() <= tol_p
+      ) {
+      return Some(Linear)
+    }
+    None
+  }
+
+  fn segment(
+    a : Double,
+    fa : Double,
+    b : Double,
+    fb : Double,
+    depth : Int32,
+  ) -> Unit {
+    match try_fit(a, fa, b, fb, depth >= 16) {
+      Some(timing) => {
+        times.push(b)
+        values.push(fb)
+        timings.push(timing)
+      }
+      None => {
+        let m = (a + b) / 2.0
+        let fm = progress_at(m)
+        segment(a, fa, m, fm, depth + 1)
+        segment(m, fm, b, fb, depth + 1)
+      }
+    }
+  }
+
+  let n = 30
+  let mut a = 0.0
+  let mut fa = p0
+  for k in 1..<=n {
+    let b = if k == n { 1.0 } else { k.to_double() / n.to_double() }
+    let fb = if k == n { 1.0 } else { progress_at(b) }
+    segment(a, fa, b, fb, 0)
+    a = b
+    fa = fb
+  }
+  (times, values, timings)
+}
+
+///|
 fn fit_curve_keyframes(
   channel : @MotionLower.Channel,
   start_sample : @MotionLower.Sample,
@@ -181,20 +339,55 @@ fn fit_curve_keyframes(
   delay : Double,
   progress_at : (Double) -> Double,
 ) -> @MotionLower.Track {
-  let c0 = start_sample.components()
-  let c1 = end_sample.components()
-  let n = c0.length()
-  let eval = fn(u : Double) -> Array[Double] {
-    let p = if u <= 0.0 { 0.0 } else if u >= 1.0 { 1.0 } else { progress_at(u) }
-    Array::makei(n, fn(i) { c0[i] + (c1[i] - c0[i]) * p })
-  }
   let tol = @MotionLower.tolerance(channel)
-  let (times, raw_vals, timings) = @MotionLower.fit(eval, 0.0, 1.0, tol)
-  let values = raw_vals.map(fn(cs) { start_sample.with_components(cs) })
-  // Snap exact start and landing samples to eliminate boundary drift.
-  if !values.is_empty() {
-    values[0] = start_sample
-    values[values.length() - 1] = end_sample
+  let max_delta = sample_max_delta(start_sample, end_sample)
+  let (times, values, timings) : (
+    Array[Double],
+    Array[@MotionLower.Sample],
+    Array[@MotionLower.Timing],
+  ) = if !(max_delta > 0.0) {
+    ([0.0, 1.0], [start_sample, end_sample], [Linear])
+  } else if start_sample
+    is (Scalar(_)
+    | Point(_, _)
+    | Rgba(_, _, _, _)
+    | Shape(Oval(_, _))
+    | Affine(_)) {
+    let tol_p = tol / max_delta
+    let (ts, ps, tms) = fit_scalar_unit(progress_at, tol_p)
+    let vs : Array[@MotionLower.Sample] = Array(capacity=ps.length())
+    let last_idx = ps.length() - 1
+    for i, p in ps {
+      if i == 0 {
+        vs.push(start_sample)
+      } else if i == last_idx {
+        vs.push(end_sample)
+      } else {
+        vs.push(@MotionLower.Sample::lerp(start_sample, end_sample, p))
+      }
+    }
+    (ts, vs, tms)
+  } else {
+    let c0 = start_sample.components()
+    let c1 = end_sample.components()
+    let n = c0.length()
+    let eval = fn(u : Double) -> Array[Double] {
+      let p = if u <= 0.0 {
+        0.0
+      } else if u >= 1.0 {
+        1.0
+      } else {
+        progress_at(u)
+      }
+      Array::makei(n, fn(i) { c0[i] + (c1[i] - c0[i]) * p })
+    }
+    let (ts, raw_vals, tms) = @MotionLower.fit(eval, 0.0, 1.0, tol)
+    let vs = raw_vals.map(fn(cs) { start_sample.with_components(cs) })
+    if !vs.is_empty() {
+      vs[0] = start_sample
+      vs[vs.length() - 1] = end_sample
+    }
+    (ts, vs, tms)
   }
   let raw_track : @MotionLower.Track = {
     node: 0,

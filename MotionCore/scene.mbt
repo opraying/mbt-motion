@@ -152,6 +152,7 @@ pub fn Prop::default_value(self : Prop) -> Value {
 
 ///|
 /// Slot of a node's property, used as a map key.
+#inline
 pub fn slot(node : Int32, prop : Prop) -> Int32 {
   node * 64 + prop.index()
 }

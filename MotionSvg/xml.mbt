@@ -12,32 +12,27 @@ priv suberror XmlError {
 
 ///|
 priv struct Reader {
-  chars : Array[Char]
+  src : String
+  len : Int32
   mut pos : Int32
 }
 
 ///|
-fn is_space(c : Char) -> Bool {
-  c == ' ' || c == '\n' || c == '\t' || c == '\r'
-}
-
-///|
+#inline
 fn Reader::done(self : Reader) -> Bool {
-  self.pos >= self.chars.length()
+  self.pos >= self.len
 }
 
 ///|
 fn Reader::starts(self : Reader, lit : String) -> Bool {
   let n = lit.length()
-  if self.pos + n > self.chars.length() {
+  if self.pos + n > self.len {
     return false
   }
-  let mut i = 0
-  for c in lit {
-    if self.chars[self.pos + i] != c {
+  for i in 0..<n {
+    if self.src.unsafe_get(self.pos + i) != lit.unsafe_get(i) {
       return false
     }
-    i += 1
   }
   true
 }
@@ -57,7 +52,7 @@ fn Reader::skip_past(self : Reader, lit : String) -> Unit raise XmlError {
 
 ///|
 fn Reader::skip_space(self : Reader) -> Unit {
-  while !self.done() && is_space(self.chars[self.pos]) {
+  while !self.done() && is_space_u16(self.src.unsafe_get(self.pos).to_int()) {
     self.pos += 1
   }
 }
@@ -66,13 +61,13 @@ fn Reader::skip_space(self : Reader) -> Unit {
 fn Reader::name(self : Reader) -> String {
   let start = self.pos
   while !self.done() {
-    let c = self.chars[self.pos]
-    if is_space(c) || c == '=' || c == '>' || c == '/' || c == '<' {
+    let cu = self.src.unsafe_get(self.pos).to_int()
+    if is_space_u16(cu) || cu == 61 || cu == 62 || cu == 47 || cu == 60 {
       break
     }
     self.pos += 1
   }
-  String::from_array(self.chars[start:self.pos])
+  self.src[start:self.pos].to_owned()
 }
 
 ///|
@@ -122,28 +117,26 @@ fn Reader::element(self : Reader) -> Element raise XmlError {
       if self.done() {
         raise Bad("unterminated tag <\{name}>")
       }
-      let quote = self.chars[self.pos]
-      if quote != '"' && quote != '\'' {
+      let quote = self.src.unsafe_get(self.pos).to_int()
+      if quote != 34 && quote != 39 {
         raise Bad("unquoted attribute \{key} in <\{name}>")
       }
       self.pos += 1
       let start = self.pos
-      while !self.done() && self.chars[self.pos] != quote {
+      while !self.done() && self.src.unsafe_get(self.pos).to_int() != quote {
         self.pos += 1
       }
       if self.done() {
         raise Bad("unterminated attribute \{key} in <\{name}>")
       }
-      attrs[key] = decode_entities(
-        String::from_array(self.chars[start:self.pos]),
-      )
+      attrs[key] = decode_entities(self.src[start:self.pos].to_owned())
       self.pos += 1
     } else {
       attrs[key] = ""
     }
   }
   while true {
-    while !self.done() && self.chars[self.pos] != '<' {
+    while !self.done() && self.src.unsafe_get(self.pos).to_int() != 60 {
       self.pos += 1
     }
     if self.done() {
@@ -171,7 +164,7 @@ fn Reader::element(self : Reader) -> Element raise XmlError {
 /// The root element of an XML document; prologs, comments and doctypes are
 /// skipped.
 fn parse_xml(source : String) -> Element raise XmlError {
-  let r : Reader = { chars: source.to_array(), pos: 0, }
+  let r : Reader = { src: source, len: source.length(), pos: 0, }
   while !r.done() {
     if r.starts("<!--") {
       r.skip_past("-->")
@@ -181,13 +174,13 @@ fn parse_xml(source : String) -> Element raise XmlError {
       // A doctype may hold an internal subset in brackets.
       let mut depth = 0
       while !r.done() {
-        let c = r.chars[r.pos]
+        let cu = r.src.unsafe_get(r.pos).to_int()
         r.pos += 1
-        if c == '[' {
+        if cu == 91 {
           depth += 1
-        } else if c == ']' {
+        } else if cu == 93 {
           depth -= 1
-        } else if c == '>' && depth <= 0 {
+        } else if cu == 62 && depth <= 0 {
           break
         }
       }

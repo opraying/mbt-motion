@@ -252,12 +252,17 @@ pub fn sample_keys(
   u : Double,
   start : Value,
 ) -> Value {
-  let mut segment = -1
-  for i in 0..<keys.length() {
-    if keys[i].at <= u {
-      segment = i
+  let mut lo = 0
+  let mut hi = keys.length()
+  while lo < hi {
+    let mid = lo + ((hi - lo) >> 1)
+    if keys[mid].at <= u {
+      lo = mid + 1
+    } else {
+      hi = mid
     }
   }
+  let segment = lo - 1
   if segment < 0 {
     return resolve(keys[0].value, start)
   }

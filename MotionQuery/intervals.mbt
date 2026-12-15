@@ -7,6 +7,7 @@ pub(all) struct Interval {
 }
 
 ///|
+#inline
 pub fn Interval::duration(self : Interval) -> Double {
   self.to - self.from
 }

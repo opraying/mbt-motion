@@ -24,32 +24,85 @@ pub fn Path::interpolate(a : Path, b : Path, t : Double) -> Path {
 ///|
 /// Axis-aligned bounds of every control point, or `(0,0,0,0)` when empty.
 pub fn Path::bounds(self : Path) -> (Double, Double, Double, Double) {
-  let pts : Array[Double] = []
-  self.points_into(pts)
-  if pts.is_empty() {
+  let contours = self.contours
+  if contours.is_empty() {
     return (0.0, 0.0, 0.0, 0.0)
   }
-  let mut x1 = pts[0]
-  let mut y1 = pts[1]
+  let mut x1 = contours[0].start.0
+  let mut y1 = contours[0].start.1
   let mut x2 = x1
   let mut y2 = y1
-  let mut i = 0
-  while i + 1 < pts.length() {
-    let x = pts[i]
-    let y = pts[i + 1]
-    if x < x1 {
-      x1 = x
+  for c in contours {
+    let sx = c.start.0
+    let sy = c.start.1
+    if sx < x1 {
+      x1 = sx
     }
-    if y < y1 {
-      y1 = y
+    if sy < y1 {
+      y1 = sy
     }
-    if x > x2 {
-      x2 = x
+    if sx > x2 {
+      x2 = sx
     }
-    if y > y2 {
-      y2 = y
+    if sy > y2 {
+      y2 = sy
     }
-    i += 2
+    for seg in c.segments {
+      match seg {
+        Line(x, y) => {
+          if x < x1 {
+            x1 = x
+          }
+          if y < y1 {
+            y1 = y
+          }
+          if x > x2 {
+            x2 = x
+          }
+          if y > y2 {
+            y2 = y
+          }
+        }
+        Cubic(ax, ay, bx, by, x, y) => {
+          if ax < x1 {
+            x1 = ax
+          }
+          if ay < y1 {
+            y1 = ay
+          }
+          if ax > x2 {
+            x2 = ax
+          }
+          if ay > y2 {
+            y2 = ay
+          }
+          if bx < x1 {
+            x1 = bx
+          }
+          if by < y1 {
+            y1 = by
+          }
+          if bx > x2 {
+            x2 = bx
+          }
+          if by > y2 {
+            y2 = by
+          }
+          if x < x1 {
+            x1 = x
+          }
+          if y < y1 {
+            y1 = y
+          }
+          if x > x2 {
+            x2 = x
+          }
+          if y > y2 {
+            y2 = y
+          }
+        }
+      }
+    }
   }
   (x1, y1, x2, y2)
 }
