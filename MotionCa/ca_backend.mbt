@@ -30,6 +30,7 @@ pub struct CABackend {
   priv serial : Ref[Int32]
   priv additive_keys : Map[(Int32, String), Array[String]]
   priv retires : Map[Int32, PendingRetire]
+  priv active_nodes : Map[Int32, Bool]
   /// Runs a callback after a delay in seconds (an `NSTimer` on the main run
   /// loop). Arms the retire deadline so `finalize` runs even when the
   /// transaction's completion block never fires (window off screen, layer
@@ -56,6 +57,7 @@ pub fn CABackend::new(
     serial: { val: 1, },
     additive_keys: Map([]),
     retires: Map([]),
+    active_nodes: Map([]),
     schedule_after: None,
   }
 }
@@ -78,19 +80,34 @@ pub fn CABackend::pending_retire_count(self : CABackend) -> Int32 {
 }
 
 ///|
+fn CABackend::maybe_prune_active_node(self : CABackend, node : Int32) -> Unit {
+  if self.retires.contains(node) {
+    return
+  }
+  for k, _ in self.additive_keys {
+    if k.0 == node {
+      return
+    }
+  }
+  self.active_nodes.remove(node)
+}
+
+///|
 /// Finalize every pending retire now (for example before tearing a window
 /// down, or in tests whose layer clock is frozen).
 pub fn CABackend::finish_retires(self : CABackend) -> Unit {
-  let pending : Array[PendingRetire] = []
-  for _, entry in self.retires {
-    pending.push(entry)
+  let pending : Array[(Int32, PendingRetire)] = []
+  for nid, entry in self.retires {
+    pending.push((nid, entry))
   }
   self.retires.clear()
-  for entry in pending {
+  for pair in pending {
+    let (nid, entry) = pair
     if !entry.fired.val {
       entry.fired.val = true
       (entry.finalize)()
     }
+    self.maybe_prune_active_node(nid)
   }
 }
 
@@ -341,6 +358,7 @@ fn CABackend::scavenge_expired_retires(self : CABackend) -> Unit {
       entry.fired.val = true
       (entry.finalize)()
     }
+    self.maybe_prune_active_node(nid)
   }
 }
 
@@ -442,6 +460,7 @@ pub fn CABackend::apply(
   if changes.is_empty() {
     return
   }
+  self.active_nodes[node] = true
   @QuartzCore.CATransaction::without_actions(fn() {
     for ch in changes {
       self.emit_change(node, ch, false)
@@ -484,6 +503,7 @@ pub fn CABackend::retire(
   self.serial.val = gen + 1
   let fired : Ref[Bool] = { val: false, }
   let deadline = @QuartzCore.ca_current_media_time() + max_total + 0.25
+  self.active_nodes[node] = true
   self.retires[node] = { gen, deadline, fired, finalize, }
   let complete_once = fn() {
     if fired.val {
@@ -494,6 +514,7 @@ pub fn CABackend::retire(
         self.retires.remove(node)
         fired.val = true
         finalize()
+        self.maybe_prune_active_node(node)
       }
       _ => ()
     }
@@ -552,6 +573,10 @@ pub impl @MotionUi.Backend for CABackend with fn presentation_rect(self, node) {
 ///|
 /// Cancel all active animations and pending retire callbacks for `node`.
 pub fn CABackend::cancel(self : CABackend, node : Int32) -> Unit {
+  if !self.active_nodes.contains(node) && !self.retires.contains(node) {
+    return
+  }
+  self.active_nodes.remove(node)
   // Remove any pending retire entry without re-invoking finalize (caller owns teardown).
   if self.retires.get(node) is Some(entry) {
     entry.fired.val = true

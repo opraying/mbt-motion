@@ -275,3 +275,44 @@ test "CABackend retire: scheduler arms the deadline, finish_retires finalizes on
   assert_eq(cancelled.val, 0)
   assert_eq(backend.pending_retire_count(), 0)
 }
+
+///|
+test "Wave5C [P1-3]: CABackend::cancel skips inactive nodes with 0 resolve_layer calls" {
+  let (window, clock) = make_offscreen_frozen_host()
+  defer window.close()
+  let layer = @QuartzCore.CALayer::new()
+  layer.set_frame(@CoreFoundation.CGRect::new(0.0, 0.0, 40.0, 20.0))
+  clock.add_sublayer(layer)
+  let resolves = Ref(0)
+  let backend = @MotionCa.CABackend::new(
+    fn(id, _ch) {
+      resolves.val += 1
+      if id == 1 {
+        Some(layer)
+      } else {
+        None
+      }
+    },
+    clock_origin=1000.0,
+  )
+  // Untouched node 99 must exit O(1) without touching resolve_layer.
+  backend.cancel(99)
+  assert_eq(resolves.val, 0)
+
+  // Direct apply registers node 1 so cancel clears it, and a second cancel is O(1).
+  backend.apply(1, [
+    @MotionUi.Change::new(
+      Opacity,
+      from=Scalar(0.0),
+      to=Scalar(1.0),
+      curve=@MotionCurve.Curve::timing(0.2, ease=Linear),
+    ),
+  ])
+  let after_apply = resolves.val
+  assert_true(after_apply > 0)
+  backend.cancel(1)
+  assert_true(resolves.val > after_apply)
+  let after_cancel = resolves.val
+  backend.cancel(1)
+  assert_eq(resolves.val, after_cancel)
+}
