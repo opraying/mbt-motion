@@ -28,4 +28,4 @@ source scripts/setup-env.sh
 - **Core zero-FFI packages (`native+js`)**: `MotionCore`, `MotionCurve`, `Motion`, `MotionSvg`, `MotionLower`, `MotionUi`, `MotionWidget`, `examples/MotionExamples`, `cmd/MotionCli` (`MotionBench` lives in `mbt-platforms/benchmarks/MotionBench/`).
 - **Apple backend (`native`, `opraying/objc2`)**: `MotionCa` (+ dev tools `cmd/MotionVerify`, `cmd/MotionPreview`; `MotionCaBench` & `MotionSpike` live in `mbt-platforms/{benchmarks,spikes}/`).
 - **Web backend (`js`, `opraying/js`)**: `MotionWaapi`.
-- **UI-Native host bridges**: Live in `opraying/ui-native` (`UiMotionAppKit`, `UiMotionUIKit`, `UiMotionSampler`, `UiMotionDom`, `examples/motion_demo`, `examples/motion_web_demo`) to keep the dependency DAG acyclic.
+- **UI-Native host bridges**: Live in `opraying/ui-native` (`UiMotionAppKit`, `UiMotionUIKit`, `UiMotionSampler`, `UiMotionDom`) to keep the dependency DAG acyclic.
