@@ -1,0 +1,33 @@
+{
+  "$schema": "https://raw.githubusercontent.com/opraying/mbt-xtool/main/schemas/mx.schema.json",
+  "schema_version": 1,
+  "app": {
+    "name": "Motion Showcase Studio",
+    "slug": "motion-playground",
+    "id": "dev.opraying.motion.playground",
+    "version": "0.1.0",
+    "build_number": 1,
+    "publisher": "Opraying",
+    "copyright": "Copyright 2026 Opraying"
+  },
+  "entry": {
+    "model": "native",
+    "macos": "motion_demo",
+    "web": "motion_web_demo"
+  },
+  "apple": {
+    "signing": "adhoc",
+    "macos": {
+      "min_os": "14.0",
+      "category": "public.app-category.developer-tools",
+      "formats": ["dmg"],
+      "hardened_runtime": false,
+      "notarize": false
+    }
+  },
+  "web": {
+    "formats": ["web"],
+    "html": "motion_web_demo/index.html",
+    "coop_coep": false
+  }
+}
