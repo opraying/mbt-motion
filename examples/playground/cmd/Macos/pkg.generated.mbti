@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "opraying/motion-playground/motion_demo"
+package "opraying/motion-playground/cmd/Macos"
 
 import {
   "opraying/motion/MotionWidget",

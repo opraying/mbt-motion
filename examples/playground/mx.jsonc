@@ -12,8 +12,8 @@
   },
   "entry": {
     "model": "native",
-    "macos": "motion_demo",
-    "web": "motion_web_demo"
+    "macos": "cmd/Macos",
+    "web": "cmd/Web"
   },
   "apple": {
     "signing": "adhoc",
@@ -27,7 +27,7 @@
   },
   "web": {
     "formats": ["web"],
-    "html": "motion_web_demo/index.html",
+    "html": "cmd/Web/index.html",
     "coop_coep": false
   }
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build and launch the Motion Showcase Studio.
 #
-#   scripts/demo.sh [native-mode]     # AppKit, default --live (see motion_demo usage)
+#   scripts/demo.sh [native-mode]     # AppKit, default --live (see cmd/Macos usage)
 #   scripts/demo.sh web [--port PORT] # WAAPI bundle served locally
 set -euo pipefail
 PLAYGROUND_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,17 +26,17 @@ if [[ "${1:-}" == "web" ]]; then
         ;;
     esac
   done
-  echo "==> building motion_web_demo (js --release)"
-  MBT_TARGET=js moon build --target js --release motion_web_demo
+  echo "==> building cmd/Web (js --release)"
+  MBT_TARGET=js moon build --target js --release cmd/Web
   out_dir="${REPO_ROOT}/scratchpad/motion-web-demo"
   mkdir -p "${out_dir}"
-  cp "${BUILD_ROOT}/js/release/build/opraying/motion-playground/motion_web_demo/motion_web_demo.js" "${out_dir}/motion-web-demo.js"
-  cp "${PLAYGROUND_DIR}/motion_web_demo/index.html" "${out_dir}/index.html"
+  cp "${BUILD_ROOT}/js/release/build/opraying/motion-playground/cmd/Web/Web.js" "${out_dir}/motion-web-demo.js"
+  cp "${PLAYGROUND_DIR}/cmd/Web/index.html" "${out_dir}/index.html"
   echo "==> serving http://127.0.0.1:${port}/"
   exec python3 -m http.server "${port}" --bind 127.0.0.1 --directory "${out_dir}"
 fi
 
 mode="${1:---live}"
-echo "==> building motion_demo (MBT_TARGET=macos)"
-MBT_TARGET=macos moon build --target native motion_demo
-exec "${BUILD_ROOT}/native/debug/build/opraying/motion-playground/motion_demo/motion_demo.exe" "${mode}"
+echo "==> building cmd/Macos (MBT_TARGET=macos)"
+MBT_TARGET=macos moon build --target native cmd/Macos
+exec "${BUILD_ROOT}/native/debug/build/opraying/motion-playground/cmd/Macos/Macos.exe" "${mode}"

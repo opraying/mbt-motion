@@ -19,13 +19,13 @@ rm -rf "${DEMO_DIR}/frames" "${SC_DIR}/frames" "${NB_DIR}/frames"
 mkdir -p "${DEMO_DIR}/frames" "${SC_DIR}/frames" "${NB_DIR}/frames"
 
 echo "=== [QA 1/5] Recording Motion Showcase Studio (920x640 @ 60fps, presentation_layer) ==="
-MBT_TARGET=macos moon run --release --target native motion_demo -- --record-showcase "${SC_DIR}"
+MBT_TARGET=macos moon run --release --target native cmd/Macos -- --record-showcase "${SC_DIR}"
 
 echo "=== [QA 2/5] Recording Kestrel Travel Notebook (1180x760 @ 60fps, presentation_layer) ==="
-MBT_TARGET=macos moon run --release --target native motion_demo -- --record-notebook "${NB_DIR}"
+MBT_TARGET=macos moon run --release --target native cmd/Macos -- --record-notebook "${NB_DIR}"
 
 echo "=== [QA 3/5] Recording Motion Demo (460x540 @ 60fps, presentation_layer) ==="
-MBT_TARGET=macos moon run --release --target native motion_demo -- --record-motion "${DEMO_DIR}"
+MBT_TARGET=macos moon run --release --target native cmd/Macos -- --record-motion "${DEMO_DIR}"
 
 echo "=== [QA 4/5] Encoding 60fps MP4 & WebP via ffmpeg ==="
 ffmpeg -y -loglevel error -framerate 60 -i "${SC_DIR}/frames/frame_%04d.png" \

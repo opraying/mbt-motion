@@ -8,8 +8,8 @@ depends on `ui-native`.
 
 | Package | Target | Role |
 | --- | --- | --- |
-| `motion_demo` | `native` | AppKit showcase: `--live`, `--live-notebook`, `--verify-{motion,showcase,notebook,guardrails}`, `--record-{motion,showcase,notebook} DIR`, `--snapshot out.png` |
-| `motion_web_demo` | `js` | WAAPI showcase (`?app=showcase` / `?app=notebook`) with a `window.__motionWebQa` probe |
+| `cmd/Macos` | `native` | AppKit showcase: `--live`, `--live-notebook`, `--verify-{motion,showcase,notebook,guardrails}`, `--record-{motion,showcase,notebook} DIR`, `--snapshot out.png` |
+| `cmd/Web` | `js` | WAAPI showcase (`?app=showcase` / `?app=notebook`) with a `window.__motionWebQa` probe |
 
 The notebook modes mount `ui-native`'s cross-host notebook app as a realistic
 motion workload.
