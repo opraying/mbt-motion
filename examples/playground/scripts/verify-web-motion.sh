@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Runs from cmd/playground inside the shared workspace (the module is a
-# workspace member; see cmd/playground/README.md).
+# Runs from examples/playground inside the shared workspace (the module is a
+# workspace member; see examples/playground/README.md).
 PLAYGROUND_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_ROOT="$(cd "${PLAYGROUND_DIR}/../.." && pwd)"
 # shellcheck source=/dev/null

@@ -17,6 +17,7 @@
 **/.DS_Store
 /bench/
 /cmd/
+/examples/
 /docs/
 /scripts/
 /Internal/
@@ -50,3 +51,4 @@
 *.yaml
 *.supp
 /scratchpad/
+/.github/

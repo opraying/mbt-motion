@@ -3,7 +3,7 @@
 Motion Showcase Studio for `opraying/motion` on real hosts: Core Animation via
 `ui-native`'s `UiMotionAppKit`, and WAAPI in the browser via `UiMotionDom`.
 Development-only: its own module (`opraying/motion-playground`), excluded from
-the published archive (`.moonignore` → `/cmd/`), so `opraying/motion` never
+the published archive (`.moonignore` → `/examples/`), so `opraying/motion` never
 depends on `ui-native`.
 
 | Package | Target | Role |
@@ -16,7 +16,7 @@ motion workload.
 
 ## Run
 
-Attach once as a workspace member (`mbt-workspace ws init … --extra-member <path-to>/mbt-motion/cmd/playground`), then:
+Attach once as a workspace member (`mbt-workspace ws init … --extra-member <path-to>/mbt-motion/examples/playground`), then:
 
 ```bash
 scripts/demo.sh                 # AppKit, --live
