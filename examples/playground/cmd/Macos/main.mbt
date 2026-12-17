@@ -357,7 +357,7 @@ fn run_live_notebook() -> Int32 {
   )
   let (surface, root) = @UiAppKit.mount_window(
     window,
-    @app.notebook_app(),
+    @App.notebook_app(),
     (),
     setup=fn(s) { ignore(@UiMotionAppKit.AppKitMotion::attach(s)) },
   )

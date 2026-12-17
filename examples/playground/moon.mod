@@ -16,6 +16,7 @@ import {
   "opraying/ui-core@0.1.0",
   "opraying/ui-runtime@0.1.0",
   "opraying/ui-native@0.14.18",
+  "opraying/notebook@0.1.0",
   "opraying/objc2@0.9.9",
   "opraying/js@0.2.3",
 }

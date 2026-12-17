@@ -1,6 +1,6 @@
 ///|
 /// Headless macOS AppKit Core Animation 0-tick verifier for the real flagship
-/// Kestrel Travel Notebook (`@app.notebook_app()`) driven by
+/// Kestrel Travel Notebook (`@App.notebook_app()`) driven by
 /// `@UiMotionAppKit.AppKitMotion::attach(surface)`.
 fn verify_notebook() -> Int32 {
   let app = @AppKit.ns_app()
@@ -20,7 +20,7 @@ fn verify_notebook() -> Int32 {
   let appkit_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
   let (surface, root) = @UiAppKit.mount_window(
     window,
-    @app.notebook_app(),
+    @App.notebook_app(),
     (),
     setup=fn(s) {
       appkit_motion_ref.val = Some(@UiMotionAppKit.AppKitMotion::attach(s))
@@ -40,7 +40,7 @@ fn verify_notebook() -> Int32 {
   }
 
   // 2. Select another doc card -> with_motion visual diff + pinned badge retire
-  root.send(@app.SelectDoc("naples"))
+  root.send(@App.SelectDoc("naples"))
   root.flush()
   root.relayout()
   @QuartzCore.CATransaction::flush()
@@ -70,7 +70,7 @@ fn verify_notebook() -> Int32 {
 
   // 3. Switch sidebar section -> matched_geometry("notebook-filter-pill") slide
   let frames_before_sec = ui_motion.stats().frame_anims
-  root.send(@app.SetSection("All Notes"))
+  root.send(@App.SetSection("All Notes"))
   root.flush()
   root.relayout()
   @QuartzCore.CATransaction::flush()
@@ -99,7 +99,7 @@ fn verify_notebook() -> Int32 {
 
   // 4. Filter switches (Today -> Upcoming -> All)
   for f in ["Today", "Upcoming", "All"] {
-    root.send(@app.SetFilter(f))
+    root.send(@App.SetFilter(f))
     root.flush()
     root.relayout()
     @QuartzCore.CATransaction::flush()
@@ -113,7 +113,7 @@ fn verify_notebook() -> Int32 {
 
   // 5. Copy note -> reader-toast with_presence enter, then SetSection("Tasks") -> delayed CA retire + physical destroy
   let enters_before_toast = ui_motion.stats().enter_anims
-  root.send(@app.CopySelectedNote)
+  root.send(@App.CopySelectedNote)
   root.flush()
   root.relayout()
   @QuartzCore.CATransaction::flush()
@@ -143,7 +143,7 @@ fn verify_notebook() -> Int32 {
   }
 
   let retires_before_toast_exit = ui_motion.stats().retire_anims
-  root.send(@app.SetSection("Tasks"))
+  root.send(@App.SetSection("Tasks"))
   root.flush()
   root.relayout()
   @QuartzCore.CATransaction::flush()
@@ -169,7 +169,7 @@ fn verify_notebook() -> Int32 {
 
   // 6. ToggleSidebar FLIP layout transition (0 main-thread ticks)
   let frames_before_sidebar = ui_motion.stats().frame_anims
-  root.send(@app.ToggleSidebar)
+  root.send(@App.ToggleSidebar)
   root.flush()
   root.relayout()
   @QuartzCore.CATransaction::flush()

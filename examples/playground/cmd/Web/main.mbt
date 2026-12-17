@@ -94,7 +94,7 @@ fn main {
     let (_surface, root) = @UiNativeDom.mount(
       doc,
       container,
-      @app.notebook_app(),
+      @App.notebook_app(),
       (),
       setup=fn(s) { dm_ref.val = Some(@UiMotionDom.DomMotion::attach(s)) },
     )

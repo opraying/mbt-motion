@@ -8,7 +8,7 @@ import {
   "opraying/ui-runtime/UiNative",
   "opraying/ui-native/UiNativeDom",
   "opraying/ui-runtime/UiNativeReconciler",
-  "opraying/ui-native/examples/notebook/app",
+  "opraying/notebook/App",
   "opraying/ui-native/UiMotionDom",
 }
 

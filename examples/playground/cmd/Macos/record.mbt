@@ -479,7 +479,7 @@ fn record_notebook(out_dir : String) -> Int32 {
   let ui_motion_ref : Ref[@UiMotionAppKit.AppKitMotion?] = { val: None, }
   let (surface, root) = @UiAppKit.mount_window(
     window,
-    @app.notebook_app(),
+    @App.notebook_app(),
     (),
     setup=fn(s) {
       ui_motion_ref.val = Some(
@@ -498,12 +498,12 @@ fn record_notebook(out_dir : String) -> Int32 {
   window.display_if_needed()
   @QuartzCore.CATransaction::flush()
 
-  let events : Array[(Double, @app.NotebookMsg)] = [
-    (0.20, @app.SelectDoc("naples")),
-    (0.65, @app.SetSection("All Notes")),
-    (1.15, @app.CopySelectedNote),
-    (1.60, @app.ToggleSidebar),
-    (2.05, @app.SetSection("Tasks")),
+  let events : Array[(Double, @App.NotebookMsg)] = [
+    (0.20, @App.SelectDoc("naples")),
+    (0.65, @App.SetSection("All Notes")),
+    (1.15, @App.CopySelectedNote),
+    (1.60, @App.ToggleSidebar),
+    (2.05, @App.SetSection("Tasks")),
   ]
   let keyframes : Map[Int32, String] = Map([
     (0, "\{out_dir}/nb_01_initial.png"),
