@@ -185,7 +185,7 @@ fn CABackend::live_additive_keys(
       match layer.animation_keys() {
         Some(ns_keys) =>
           for k in ns_keys.to_array() {
-            active_set.add(k.to_string())
+            active_set.insert(k.to_string())
           }
         None => ()
       }
@@ -596,7 +596,7 @@ pub fn CABackend::cancel(self : CABackend, node : Int32) -> Unit {
     if (self.resolve_layer)(node, ch) is Some(layer) {
       let ptr_key = layer.as_object().raw_ptr().addr()
       if !seen.contains(ptr_key) {
-        seen.add(ptr_key)
+        seen.insert(ptr_key)
         layer.remove_all_animations()
       }
     }

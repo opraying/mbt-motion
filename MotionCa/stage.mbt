@@ -288,7 +288,7 @@ pub fn Stage::new(
   // the last copy lags behind copy 0.
   let delays : Map[Int32, (Double, Double)] = Map([])
   fn mark(id : Int32, delay : (Double, Double)) {
-    inside.add(id)
+    inside.insert(id)
     delays[id] = delay
     for c in scene.nodes[id].children {
       mark(c, delay)
