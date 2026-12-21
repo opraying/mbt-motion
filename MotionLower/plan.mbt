@@ -150,7 +150,7 @@ pub fn gradient_nodes(scene : @MotionCore.Scene) -> Array[Int32] {
   let out = @set.Set([])
   let check = (node : Int32, v : @MotionCore.Value) => {
     if v is Paint(Linear(..) | Radial(..)) {
-      out.add(node)
+      out.insert(node)
     }
   }
   let timeline = (t : @MotionCore.Timeline) => {
@@ -236,7 +236,7 @@ fn timed(
           Start => start
           Set(v) => v
         }
-        lengths.add(v.dashes().length())
+        lengths.insert(v.dashes().length())
       }
     }
     if lengths.length() > 1 {
@@ -801,7 +801,7 @@ fn lower_nodes(
     let note = (p : @MotionCore.Prop, s : Source) => {
       if s is Sampled(why) {
         out.sampled.push("\{node.name}.\{p.name()}: \{why}")
-        out.sampled_nodes.add(id)
+        out.sampled_nodes.insert(id)
       }
     }
     let add = (p : @MotionCore.Prop, channel : Channel, s : Source) => {
@@ -909,7 +909,7 @@ fn lower_nodes(
                 out.sampled.push(
                   "\{node.name}.size: size and radius animate on different keyframes",
                 )
-                out.sampled_nodes.add(id)
+                out.sampled_nodes.insert(id)
               }
             _ => ()
           }
@@ -943,7 +943,7 @@ fn lower_nodes(
             out.sampled.push(
               "\{node.name}.\{u.name}: shader uniform (GPU, set per tick)",
             )
-            out.sampled_nodes.add(id)
+            out.sampled_nodes.insert(id)
           }
         }
       _ => ()
@@ -961,7 +961,7 @@ fn replicator_candidates(scene : @MotionCore.Scene) -> Array[Int32] {
   for id, node in scene.nodes {
     if node.kind is Replicator(_) {
       for c in subtree(scene, id) {
-        inside.add(c)
+        inside.insert(c)
       }
     }
   }
@@ -990,7 +990,7 @@ fn lower_static(
     for id, node in scene.nodes {
       if node.kind is Replicator(_) && !natives.contains(id) {
         for c in subtree(scene, id) {
-          copies.add(c)
+          copies.insert(c)
         }
       }
     }
