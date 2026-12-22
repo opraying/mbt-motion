@@ -17,15 +17,12 @@ ROOT_PKGS=(
   MotionQuery
   examples/MotionExamples
   cmd/MotionCli
-  bench/MotionBench
 )
 
 APPLE_PKGS=(
   MotionCa
   cmd/MotionVerify
   cmd/MotionPreview
-  bench/MotionCaBench
-  Internal/Spike/MotionSpike
 )
 
 WEB_PKGS=(
